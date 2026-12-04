@@ -367,6 +367,19 @@ class SearchTimingTests(unittest.TestCase):
                 out = self.advance_nops(search, out, [self.reply(axis, lag=3)] * replies)
                 self.assertEqual(out.cmd, vh.CLEAR)
 
+    def test_forward_drain_that_never_ends_hits_the_axis_time_limit(self):
+        # The joint is already driving during the drain, so a controller whose echo never
+        # advances must end in the MaxTime error, not an endless wait.
+        axis = vh.BASE
+        search = self.at_forward_drive(axis)
+        late = vh.AXES[axis].max_time_s + 1
+        stuck = vh.Reply((0,) * 6, 0, late, lag=2, echo=254)
+        search.send(vh.Reply((0,) * 6, 0, 0, lag=2, echo=254))
+        with self.assertRaises(vh.HomeError) as caught:
+            for _ in range(5):
+                search.send(stuck)
+        self.assertEqual(caught.exception.code, vh.ERR_TIMEOUT)
+
     def test_forward_switch_off_is_followed_by_five_replies(self):
         for axis in (vh.BASE, vh.WRIST_M1):
             with self.subTest(axis=axis):

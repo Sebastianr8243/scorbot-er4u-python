@@ -219,16 +219,23 @@ class _Run:
         for _ in range(count):
             yield from self.cycle()
 
-    def drain(self):
-        """Wait for the last queued command's echo, excluding idle polls from the boundary."""
+    def drain(self, axis=None):
+        """Wait for the last queued command's echo, excluding idle polls from the boundary.
+
+        With ``axis``, the axis's ``MaxTime`` bounds the wait: the DLL's own wait can fail
+        (the gripper drive checks its result), and the joint is already driving here."""
         polls = 0
         while self.reply.echo == 0:
             yield from self.cycle()
+            if axis is not None:
+                self.check_time(axis)
             polls += 1
         pending = self.reply.lag - polls
         echo = self.reply.echo
         while pending > 0:
             yield from self.cycle()
+            if axis is not None:
+                self.check_time(axis)
             if self.reply.echo != 0:
                 # Only controller progress counts, even if our idle poll IDs wrap.
                 pending -= (self.reply.echo - echo) % ID_RING
@@ -295,7 +302,7 @@ class _Run:
         yield from self.mode_t(axis)
         start = self.reply.counts[axis]
         yield from self.drive(axis, cfg.velocity, axis_first=False)
-        yield from self.drain()
+        yield from self.drain(axis)
         yield from self.wait(5)
         if cfg.type == 14:
             start = self.reply.counts[axis]
