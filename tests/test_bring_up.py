@@ -203,11 +203,11 @@ class BringUpTests(unittest.TestCase):
 
     def test_each_velocity_jog_waits_for_an_ok_and_declining_skips_it(self):
         robot = SimulatedScorbot()
-        ask = mock.Mock(side_effect=("EMPTY", "CLEAR", "HOME", "JOG", "no", "JOG"))
+        ask = mock.Mock(side_effect=("HOME", "JOG", "no", "JOG"))
         result, lines, rows = self.run_ladder(options(simulate=False, online=True, velocity_jog=True),
                                              lambda **kw: robot, ask)
         self.assertEqual(result, 0, lines)
-        self.assertEqual(ask.call_count, 6)
+        self.assertEqual(ask.call_count, 4)
         self.assertEqual([row["step"] for row in rows if row["event"] == "step_skipped"], ["shoulder velocity jog"])
         jogged = {row["joint"] for row in rows if row["event"] == "velocity_jog_start"}
         self.assertEqual(jogged, {"base", "elbow"})
@@ -269,7 +269,7 @@ class BringUpTests(unittest.TestCase):
             return dataclasses.replace(state, collision_bits=1) if seen["reads"] <= 3 else state
 
         robot.start_stream, robot._motion_state = streaming, state_with_flag
-        ask = mock.Mock(side_effect=("EMPTY", "CLEAR", "HOME"))
+        ask = mock.Mock(side_effect=("HOME",))
         result, lines, rows = self.run_ladder(options(simulate=False, online=True, stream=True),
                                              lambda **kw: robot, ask)
         self.assertEqual(result, 1, lines)
@@ -328,12 +328,12 @@ class BringUpTests(unittest.TestCase):
         factory.assert_not_called()
         self.assertEqual(rows[-1]["passed"], False)
 
-    def test_vendor_typed_empty_clear_home(self):
-        ask = mock.Mock(side_effect=("EMPTY", "CLEAR", "HOME"))
+    def test_vendor_home_needs_one_typed_home(self):
+        ask = mock.Mock(side_effect=("HOME",))
         result, lines, rows = self.run_ladder(options(simulate=False, online=True),
                                              SimulatedScorbot, ask)
         self.assertEqual(result, 0, lines)
-        self.assertEqual(ask.call_count, 3)
+        self.assertEqual(ask.call_count, 1)
         complete = next(row for row in rows if row["event"] == "home_complete")
         self.assertEqual(complete["method"], "vendor")
 

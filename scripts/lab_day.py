@@ -8,7 +8,7 @@
 
 Step H (the vendor Home, Stack 1) comes first and is run by hand: this script never loads the vendor DLL.
 Every step that connects to the arm waits for a typed GO; declining skips that step and continues.
-G's own prompts (EMPTY, CLEAR, HOME) still follow, then JOG before each low-speed velocity jog of
+G's own prompt (HOME) still follow, then JOG before each low-speed velocity jog of
 base, shoulder and elbow. It stops at the first FAIL (exit 1), and at a FINDING from T (exit 4: empty reads at
 once; it prints the probe command and ``--from S``). Every log goes in one new folder,
 ``logs/lab-<UTC time>/``, indexed by ``lab-day.jsonl`` for ``lab_summary.py --sheet``.

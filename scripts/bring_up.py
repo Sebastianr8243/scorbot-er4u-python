@@ -158,9 +158,7 @@ def run(args, handle, *, robot_factory=None, ask=None, emit=print):
             record("probe", state=asdict(state), raw_hex=packet.hex())
 
         def home():
-            confirm("EMPTY", "Gripper jaws empty")
-            confirm("CLEAR", "Wrist and gripper path clear")
-            confirm("HOME", "Vendor Home moves every axis; operator at physical stop")
+            confirm("HOME", "Vendor Home moves every axis: jaws empty, path clear, operator at physical stop")
             robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
 
         def jog(target):
