@@ -1,0 +1,2 @@
+{"event": "lab_day_start", "timestamp_utc": "2026-11-13T01:33:59.608426+00:00", "data_source": "real", "simulated": false, "options": {"simulate": false, "online": true, "transport": "auto", "start": "S", "x": false, "logs": null}}
+{"event": "lab_day_end", "timestamp_utc": "2026-11-13T01:39:42.320140+00:00", "data_source": "real", "simulated": false, "exit": 130, "interrupted": true}

@@ -1,0 +1,48 @@
+{"t": 0.0008, "wall": "2026-11-12T22:52:47.613+00:00", "event": "start", "source": "vendor_dll", "mode": "online", "operator": null}
+{"t": 0.0954, "wall": "2026-11-12T22:52:47.708+00:00", "event": "dll", "source": "vendor_dll", "path": "C:\\scratch\\bin\\USBC.dll", "size": 532576, "sha256": "6118465d2ab2aaa33d72bb85fdf63db9b9cb601de7185b1feeebba97f7bbd821", "modified": "2014-06-12T01:39:12+00:00", "python": "3.13.5", "ini": {"dll_dir": {"USBC.INI": true, "ER4CONF.INI": true}, "python_dir": {"USBC.INI": true, "ER4CONF.INI": true}}}
+{"t": 0.0955, "wall": "2026-11-12T22:52:47.708+00:00", "event": "unknown_dll", "source": "vendor_dll", "sha256": "6118465d2ab2aaa33d72bb85fdf63db9b9cb601de7185b1feeebba97f7bbd821"}
+{"t": 0.6831, "wall": "2026-11-12T22:52:48.296+00:00", "event": "init_returned", "source": "vendor_dll", "value": true}
+{"t": 0.7333, "wall": "2026-11-12T22:52:48.346+00:00", "event": "init_done", "source": "vendor_dll"}
+{"t": 0.7336, "wall": "2026-11-12T22:52:48.346+00:00", "event": "emergency", "source": "vendor_dll", "active": false}
+{"t": 1.8431, "wall": "2026-11-12T22:52:49.456+00:00", "event": "control_on", "source": "vendor_dll", "ok": true}
+{"t": 1.8541, "wall": "2026-11-12T22:52:49.467+00:00", "event": "home_start", "source": "vendor_dll", "group": "A"}
+{"t": 2.075, "wall": "2026-11-12T22:52:49.687+00:00", "event": "home_progress", "source": "vendor_dll", "value": 255, "meaning": "homing started"}
+{"t": 27.0088, "wall": "2026-11-12T22:53:14.621+00:00", "event": "home_progress", "source": "vendor_dll", "value": 2, "meaning": "axis 2"}
+{"t": 40.8171, "wall": "2026-11-12T22:53:28.430+00:00", "event": "home_progress", "source": "vendor_dll", "value": 3, "meaning": "axis 3"}
+{"t": 57.1909, "wall": "2026-11-12T22:53:44.803+00:00", "event": "home_progress", "source": "vendor_dll", "value": 5, "meaning": "axis 5"}
+{"t": 85.6728, "wall": "2026-11-12T22:54:13.285+00:00", "event": "home_progress", "source": "vendor_dll", "value": 4, "meaning": "axis 4"}
+{"t": 101.406, "wall": "2026-11-12T22:54:29.018+00:00", "event": "home_progress", "source": "vendor_dll", "value": 1, "meaning": "axis 1"}
+{"t": 110.7592, "wall": "2026-11-12T22:54:38.372+00:00", "event": "home_progress", "source": "vendor_dll", "value": 6, "meaning": "axis 6"}
+{"t": 117.7856, "wall": "2026-11-12T22:54:45.398+00:00", "event": "home_progress", "source": "vendor_dll", "value": 64, "meaning": "homing ended"}
+{"t": 117.8168, "wall": "2026-11-12T22:54:45.429+00:00", "event": "home_returned", "source": "vendor_dll", "ok": true, "stopped": false}
+{"t": 117.8186, "wall": "2026-11-12T22:54:45.431+00:00", "event": "serving", "source": "vendor_dll", "host": "127.0.0.1", "port": 8765, "homed": true, "box": "C:\\Users\\englab\\robot\\scorbot-er4u-python\\calibration\\arm.json"}
+{"t": 250.6523, "wall": "2026-11-12T22:56:58.265+00:00", "event": "client_connected", "source": "vendor_dll", "peer": ["127.0.0.1", 52874]}
+{"t": 250.6528, "wall": "2026-11-12T22:56:58.265+00:00", "event": "command", "source": "vendor_dll", "line": "{\"op\": \"where\", \"id\": 1}"}
+{"t": 250.6536, "wall": "2026-11-12T22:56:58.266+00:00", "event": "reply", "source": "vendor_dll", "id": 1, "ok": true, "xyz": [169030, 0, 504328, -63548, 0, 0, 0, 0]}
+{"t": 250.654, "wall": "2026-11-12T22:56:58.266+00:00", "event": "client_disconnected", "source": "vendor_dll"}
+{"t": 250.8825, "wall": "2026-11-12T22:56:58.495+00:00", "event": "client_connected", "source": "vendor_dll", "peer": ["127.0.0.1", 52875]}
+{"t": 250.8827, "wall": "2026-11-12T22:56:58.495+00:00", "event": "command", "source": "vendor_dll", "line": "{\"op\": \"speed\", \"id\": 1, \"percent\": 20}"}
+{"t": 250.8856, "wall": "2026-11-12T22:56:58.498+00:00", "event": "reply", "source": "vendor_dll", "id": 1, "ok": true}
+{"t": 250.886, "wall": "2026-11-12T22:56:58.498+00:00", "event": "client_disconnected", "source": "vendor_dll"}
+{"t": 251.1129, "wall": "2026-11-12T22:56:58.725+00:00", "event": "client_connected", "source": "vendor_dll", "peer": ["127.0.0.1", 52876]}
+{"t": 251.1131, "wall": "2026-11-12T22:56:58.726+00:00", "event": "command", "source": "vendor_dll", "line": "{\"op\": \"move_by\", \"id\": 1, \"dx\": 2.0, \"dy\": 0.0, \"dz\": 0.0}"}
+{"t": 251.1164, "wall": "2026-11-12T22:56:58.729+00:00", "event": "position_before", "source": "vendor_dll", "ok": true, "encoder": [0, 0, 0, 0, 0, 0, 0, 0], "joint": [0, -120278, 95021, 88805, 0, 0, 0, 0], "xyz": [169030, 0, 504328, -63548, 0, 0, 0, 0]}
+{"t": 251.1172, "wall": "2026-11-12T22:56:58.730+00:00", "event": "point_taught", "source": "vendor_dll", "delta_um": [2000, 0, 0, 0, 0], "relative": true}
+{"t": 251.1174, "wall": "2026-11-12T22:56:58.730+00:00", "event": "move_start", "source": "vendor_dll", "op": "move_by", "mm": [2.0, 0.0, 0.0]}
+{"t": 251.1685, "wall": "2026-11-12T22:56:58.781+00:00", "event": "move_returned", "source": "vendor_dll", "ok": true, "stopped": false}
+{"t": 255.5905, "wall": "2026-11-12T22:57:03.203+00:00", "event": "position_after", "source": "vendor_dll", "ok": true, "encoder": [0, -53, 30, 0, 0, 0, 0, 0], "joint": [0, -119812, 94818, 88541, 0, 0, 0, 0], "xyz": [171022, 0, 504307, -63548, 0, 0, 0, 0]}
+{"t": 255.5911, "wall": "2026-11-12T22:57:03.204+00:00", "event": "position_delta", "source": "vendor_dll", "encoder": [0, -53, 30, 0, 0, 0, 0, 0], "joint": [0, 466, -203, -264, 0, 0, 0, 0], "xyz": [1992, 0, -21, 0, 0, 0, 0, 0]}
+{"t": 255.5916, "wall": "2026-11-12T22:57:03.204+00:00", "event": "reply", "source": "vendor_dll", "id": 1, "ok": true, "code": 0, "timing_s": {"define": 0.0003, "read": 0.0005, "teach": 0.0005, "move": 0.0513, "settle": 4.4218}, "xyz": [171022, 0, 504307, -63548, 0, 0, 0, 0]}
+{"t": 255.593, "wall": "2026-11-12T22:57:03.205+00:00", "event": "client_disconnected", "source": "vendor_dll"}
+{"t": 255.8183, "wall": "2026-11-12T22:57:03.431+00:00", "event": "client_connected", "source": "vendor_dll", "peer": ["127.0.0.1", 52877]}
+{"t": 255.8185, "wall": "2026-11-12T22:57:03.431+00:00", "event": "command", "source": "vendor_dll", "line": "{\"op\": \"gripper\", \"id\": 1, \"open\": true}"}
+{"t": 255.8194, "wall": "2026-11-12T22:57:03.432+00:00", "event": "gripper", "source": "vendor_dll", "open": true, "ok": true}
+{"t": 257.0235, "wall": "2026-11-12T22:57:04.636+00:00", "event": "reply", "source": "vendor_dll", "id": 1, "ok": true, "code": 0, "timing_s": {"call": 0.0005, "settle": 1.2039}, "xyz": [171022, 0, 504307, -63548, 0, 0, 0, 0]}
+{"t": 257.024, "wall": "2026-11-12T22:57:04.636+00:00", "event": "client_disconnected", "source": "vendor_dll"}
+{"t": 257.2668, "wall": "2026-11-12T22:57:04.879+00:00", "event": "client_connected", "source": "vendor_dll", "peer": ["127.0.0.1", 52878]}
+{"t": 257.267, "wall": "2026-11-12T22:57:04.879+00:00", "event": "command", "source": "vendor_dll", "line": "{\"op\": \"gripper\", \"id\": 1, \"open\": false}"}
+{"t": 257.7778, "wall": "2026-11-12T22:57:05.390+00:00", "event": "dll_error_callback", "source": "vendor_dll", "code": 911, "message": "Motion in progress"}
+{"t": 257.778, "wall": "2026-11-12T22:57:05.390+00:00", "event": "gripper", "source": "vendor_dll", "open": false, "ok": false}
+{"t": 257.7782, "wall": "2026-11-12T22:57:05.391+00:00", "event": "reply", "source": "vendor_dll", "id": 1, "ok": false, "code": 7, "timing_s": {"call": 0.5108, "settle": 0.0}}
+{"t": 257.7786, "wall": "2026-11-12T22:57:05.391+00:00", "event": "client_disconnected", "source": "vendor_dll"}
+{"t": 805.3179, "wall": "2026-11-12T23:06:12.930+00:00", "event": "control_off", "source": "vendor_dll", "ok": true}

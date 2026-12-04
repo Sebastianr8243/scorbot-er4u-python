@@ -1,0 +1,3 @@
+{"event": "lab_day_start", "timestamp_utc": "2026-11-12T23:08:20.055319+00:00", "data_source": "real", "simulated": false, "options": {"simulate": false, "online": true, "transport": "auto", "start": "T", "x": false, "logs": null}}
+{"event": "lab_step", "timestamp_utc": "2026-11-12T23:08:20.290406+00:00", "data_source": "real", "simulated": false, "step": "T", "result": "fail", "problems": ["read_timeout_check did not PASS (see the line above)"], "logs": []}
+{"event": "lab_day_end", "timestamp_utc": "2026-11-12T23:08:20.306029+00:00", "data_source": "real", "simulated": false, "exit": 1, "interrupted": false}
