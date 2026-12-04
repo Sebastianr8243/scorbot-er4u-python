@@ -122,7 +122,7 @@ class CodecTests(unittest.TestCase):
     def test_an_impact_error_names_the_flagged_motors_and_carries_counts_and_error_words(self):
         # The next lab failure must leave its evidence in the message itself, with no behaviour change.
         with self.assertRaises(vh.HomeError) as caught:
-            run(Plant(), on_cycle=lambda n, p: setattr(p, "impact", 0x12 if 60 < n < 70 else 0))
+            run(Plant(), on_cycle=lambda n, p: setattr(p, "impact", 0x12 if n > 60 else 0))
         text = str(caught.exception)
         self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
         self.assertIn("flag 0x12", text)
@@ -162,26 +162,49 @@ class CouplingTests(unittest.TestCase):
 
 
 class SafetyTests(unittest.TestCase):
+    def test_opposite_count_direction_still_uses_the_dll_time_limit(self):
+        with self.assertRaises(vh.HomeError) as caught:
+            run(Plant(gain=-0.1), axes=(vh.SHOULDER,), cycle_s=0.1)
+        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
+
+    def test_a_type_14_search_that_exhausts_its_passes_still_zeroes(self):
+        plant = Plant(bands={}, frozen={vh.ELBOW})
+        outs, result = run(plant, axes=(vh.ELBOW,))
+        self.assertEqual(result.axes_done, (vh.ELBOW,))
+        self.assertEqual([o.mask for o in outs if o.cmd == vh.SET_POSITION], [8, 16, 4])
+        self.assertEqual([o.arg32 for o in outs if o.cmd == vh.MOVE and o.mask == 4 and o.arg32],
+                         [100, -100, -100, 100])
+
+    def test_a_planner_move_finishes_its_setpoints_without_waiting_for_measured_counts(self):
+        plant = Plant(frozen={vh.SHOULDER})
+        outs, _ = run_generator(lambda first: vh._Run(first, 0).ramp({vh.SHOULDER: 100}, vh.SHOULDER),
+                                plant, max_cycles=30)
+        self.assertEqual(outs[-1].cmd, vh.CLEAR)
+        self.assertEqual(outs[-1].setpoints[vh.SHOULDER], plant.reported(vh.SHOULDER) + 100)
+
+    def test_type_17_countdown_closes_and_zeroes_without_a_stall(self):
+        outs, result = run(Plant(gripper_range=(-10**6, 10**6)), axes=(vh.GRIPPER,))
+        drives = [i for i, o in enumerate(outs) if o.cmd == vh.MOVE and o.mask == 0x20]
+        self.assertEqual([outs[i].arg32 for i in drives], [-165, 0, 165, 0])
+        for start, stop in zip(drives[::2], drives[1::2]):
+            self.assertEqual(stop - start - 1, 120)
+            self.assertEqual(outs[stop - 1].cmd, vh.NOP)  # PL23: no clear at countdown expiry
+        self.assertEqual([o.mask for o in outs if o.cmd == vh.SET_POSITION], [0x20])
+        self.assertEqual(result.axes_done, (vh.GRIPPER,))
+
     def test_emergency_input_raises_300_at_once(self):
         plant = Plant()
         with self.assertRaises(vh.HomeError) as caught:
             run(plant, on_cycle=lambda n, p: setattr(p, "emergency", n > 50))
         self.assertEqual(caught.exception.code, vh.ERR_EMERGENCY)
 
-    def test_an_impact_flag_during_a_planner_move_raises_201(self):
+    def test_an_impact_after_an_offset_move_raises_before_zeroing(self):
         plant = Plant()
-        plant.mode[vh.SHOULDER] = "S"
         with self.assertRaises(vh.HomeError) as caught:
-            run_generator(lambda first: vh._Run(first, 0).ramp({vh.SHOULDER: 100}, vh.SHOULDER), plant,
-                          on_cycle=lambda n, p: setattr(p, "impact", 0x02 if n > 3 else 0))
-        self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
-
-    def test_an_impact_during_a_type_14_search_reverses_like_a_stall_and_never_zeroes_unfound(self):
-        # A hard stop during the elbow's forward pass is the vendor's cue to reverse; a later phase that
-        # then cannot find its switch is a fault, not a zero.
-        with self.assertRaises(vh.HomeError) as caught:
-            run(Plant(), on_cycle=lambda n, p: setattr(p, "impact", 0x04 if n > 900 else 0))
-        self.assertIn(caught.exception.code, (vh.ERR_NOT_FOUND, vh.ERR_IMPACT))
+            run_generator(lambda first: vh._Run(first, 0).tail(vh.SHOULDER, -190), plant,
+                          on_cycle=lambda n, p: setattr(p, "impact", 0x02 if n > 15 else 0))
+        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_IMPACT, vh.SHOULDER))
+        self.assertNotIn(vh.SET_POSITION, [o.cmd for o in caught.exception.outs])
 
     def test_a_switch_that_never_trips_ends_in_a_timeout(self):
         with self.assertRaises(vh.HomeError) as caught:
@@ -201,17 +224,15 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
         self.assertNotIn(vh.SET_POSITION, [o.cmd for o in caught.exception.outs])
 
-    def test_a_jammed_wrist_motor_never_lets_the_home_finish(self):
-        with self.assertRaises(vh.HomeError) as caught:
-            run(Plant(frozen={vh.WRIST_M1}))
-        self.assertEqual(caught.exception.code, vh.ERR_TIMEOUT)
-
-    def test_a_wrong_drive_sign_stops_the_home_within_a_few_degrees(self):
-        plant = Plant(gain=-0.1)                                   # a positive 4D RAISES the counts
-        with self.assertRaises(vh.HomeError) as caught:
-            run(plant, max_cycles=5000)
-        self.assertEqual(caught.exception.code, vh.ERR_DIRECTION)
-        self.assertLess(max(abs(x) for x in plant.phys[:5]), 600)  # far less than one switch band (the gripper starts at 3000)
+    def test_type_15_stall_reverses_after_two_quiet_samples_then_zeroes(self):
+        outs, result = run(Plant(bands={}, frozen={vh.WRIST_M1}), axes=(vh.WRIST_M1,))
+        drives = [i for i, o in enumerate(outs) if o.cmd == vh.MOVE and o.mask == 0x08 and o.arg32]
+        self.assertEqual([outs[i].arg32 for i in drives], [90, -90])
+        for drive in drives:
+            clear = next(i for i in range(drive + 1, len(outs)) if outs[i].cmd == vh.CLEAR)
+            self.assertEqual(sum(o.cmd == vh.NOP for o in outs[drive + 1:clear]), 4)
+        self.assertEqual([o.mask for o in outs if o.cmd == vh.SET_POSITION], [16, 8])
+        self.assertEqual(result.axes_done, (vh.WRIST_M1,))
 
     def test_a_controller_that_answers_late_does_not_look_like_a_stall(self):
         # The controller may run about 47 messages behind (docs/protocol/BRING_UP_SEQUENCE.md): after a drive
@@ -221,53 +242,9 @@ class SafetyTests(unittest.TestCase):
         outs, result = run(Plant(), on_cycle=late)
         self.assertEqual(result.axes_done, vh.HOMING_SEQUENCE)
 
-    def test_a_motor_that_starts_late_in_a_must_find_search_is_not_a_missed_switch(self):
-        # The wrist's reach phases used the vendor's 2-cycle impact tick with a stall limit of 1: an arm that
-        # took 8 cycles to answer a new wrist drive (every motor lags together, the commands go out one
-        # message apart) ended the home with "switch not found".
-        state = {"drive": None, "since": 0}
-
-        def sluggish_wrist(n, plant):
-            if plant.drive[vh.WRIST_M1] != state["drive"]:
-                state["drive"], state["since"] = plant.drive[vh.WRIST_M1], n
-            late = state["drive"] and n - state["since"] < 8
-            plant.frozen = set(range(6)) if late else set()
-        outs, result = run(Plant(), on_cycle=sluggish_wrist)
-        self.assertEqual(result.axes_done, vh.HOMING_SEQUENCE)
-        self.assertEqual(commands(outs), [list(s) for s in FIXTURE["steps"]])
-
-    def test_a_motor_that_runs_away_while_settling_ends_on_the_time_limit(self):
-        plant = Plant(frozen={vh.SHOULDER})
-        plant.mode[vh.SHOULDER] = "S"
-
-        def runaway(n, p):
-            if n > 20:
-                p.phys[vh.SHOULDER] -= 21
-        with self.assertRaises(vh.HomeError) as caught:
-            run_generator(lambda first: vh._Run(first, 0).ramp({vh.SHOULDER: 100}, vh.SHOULDER), plant,
-                          on_cycle=runaway, cycle_s=0.1)
-        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
-
-    def test_the_credit_for_a_slow_controller_is_bounded_by_what_the_home_will_accept(self):
-        # A stuck motor must not be allowed most of the 1050-count pre-pass move because of an unverified lag.
-        self.assertLessEqual(vh.MAX_LAG, 60)
-
     def test_every_axis_uses_the_vendors_own_distance_and_time(self):
         self.assertEqual([a.max_distance for a in vh.AXES], [99999, 30000, 10000, 10000, 10000, 10000])
         self.assertEqual([a.max_time_s for a in vh.AXES], [110.0, 60.0, 90.0, 55.0, 75.0, 15.0])
-
-    def test_an_impact_during_a_type_16_search_is_a_fault(self):
-        with self.assertRaises(vh.HomeError) as caught:
-            run(Plant(), on_cycle=lambda n, p: setattr(p, "impact", 0x02 if 60 < n < 70 else 0))
-        self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
-
-    def test_a_move_that_never_settles_ends_on_the_time_limit(self):
-        plant = Plant()
-        plant.mode[vh.SHOULDER] = "S"
-        plant.frozen = {vh.SHOULDER}
-        with self.assertRaises(vh.HomeError) as caught:
-            run_generator(lambda first: vh._Run(first, 0).ramp({vh.SHOULDER: 100}, vh.SHOULDER), plant, cycle_s=0.1)
-        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
 
     def test_a_creep_that_never_finds_the_edge_ends_on_the_time_limit(self):
         plant = Plant(bands={}, frozen={vh.SHOULDER})
@@ -281,11 +258,6 @@ class SafetyTests(unittest.TestCase):
         # The lab-day ALIGNED check, not the home, is what catches that.
         outs, result = run(Plant(frozen={vh.GRIPPER}))
         self.assertEqual(result.axes_done, vh.HOMING_SEQUENCE)
-
-    def test_a_gripper_impact_ends_the_drive_normally(self):
-        outs, _ = run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), Plant(),
-                                on_cycle=lambda n, p: setattr(p, "impact", 0x20))
-        self.assertEqual(outs[-1].cmd, vh.MOTORS)
 
     def test_a_gripper_stall_ends_like_the_vendor_clear_first_and_within_a_few_cycles(self):
         # The lab DLL checks every ImpactCondTicks (2) cycles for at most ImpactCondEnc (2) counts of motion,
@@ -305,63 +277,17 @@ class SafetyTests(unittest.TestCase):
         run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), plant, on_cycle=late, lag=40)
         self.assertEqual(plant.reported(vh.GRIPPER), 3000)                   # half open to the open stop
 
-    def test_repeated_replies_mid_travel_are_not_a_gripper_stall(self):
-        # A controller that sends the same reply twice (same echoed ID, same counts) after the gripper has moved
-        # far enough must not end the drive and zero the gripper half way.
-        class Repeats(Plant):
-            n, last = 0, None
-
-            def exchange(self, data):
-                self.n += 1
-                fresh = super().exchange(data)
-                if self.last is not None and self.n in (19, 20, 21):
-                    return self.last
-                self.last = fresh
-                return fresh
-        plant = Repeats()
-        run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), plant)
-        self.assertEqual(plant.reported(vh.GRIPPER), 3000)                   # it reached the open stop
-
     def test_one_quiet_check_ends_the_gripper_drive_as_the_vendors_does(self):
         frozen = set(range(20, 23))                  # 3 fresh replies standing still: one whole quiet 2-reply check
         plant = Plant()
         run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), plant,
                       on_cycle=lambda n, p: setattr(p, "frozen", {vh.GRIPPER} if n in frozen else set()))
         self.assertLess(plant.reported(vh.GRIPPER), 3000)
-        self.assertEqual(vh.GRIPPER_STALL_CHECKS, 1)
-
-    def test_a_gripper_that_keeps_moving_ends_on_the_vendors_budget(self):
-        with self.assertRaises(vh.HomeError) as caught:
-            run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), Plant(gripper_range=(-10**6, 10**6)))
-        self.assertEqual(caught.exception.code, vh.ERR_GRIPPER)
-
-    def test_a_gripper_that_jitters_at_its_stop_is_stopped_at_the_vendors_budget(self):
-        # Feedback that moves 3 counts every reply never meets the 2-count stall rule. The vendor stops after
-        # 120 replies anyway; here that is ERR_GRIPPER, raised before any 48.
-        def jitter(n, p):
-            p.off[vh.GRIPPER] = -3000 + (3 if n // 2 % 2 else 0)            # 2-reply samples always 3 apart
-        with self.assertRaises(vh.HomeError) as caught:
-            run_generator(lambda first: vh._Run(first, 0).gripper_drive(-165), Plant(), on_cycle=jitter)
-        self.assertEqual(caught.exception.code, vh.ERR_GRIPPER)
-        outs = caught.exception.outs
-        drive = next(i for i, o in enumerate(outs) if o.cmd == vh.MOVE and o.arg32)
-        self.assertLessEqual(len(outs) - drive, vh.GRIPPER_MAX_CYCLES + 12)  # the budget plus the stop messages
-        self.assertNotIn(vh.SET_POSITION, [o.cmd for o in outs])
 
     def test_the_reply_carries_the_echoed_id(self):
         packet = bytearray(64)
         packet[0] = 77
         self.assertEqual(vh.decode_reply(bytes(packet), 0.0).echo, 77)
-
-    def test_a_switch_that_is_not_found_in_a_later_phase_is_a_fault_not_a_zero(self):
-        # No elbow band at all: the first forward pass runs into its distance bound and reverses,
-        # then the phase that must find the switch cannot.
-        bands = {k: v for k, v in Plant().bands.items() if k != vh.ELBOW}
-        with self.assertRaises(vh.HomeError) as caught:
-            run(Plant(bands=bands))
-        self.assertIn(caught.exception.code, (vh.ERR_NOT_FOUND, vh.ERR_TIMEOUT, vh.ERR_TRAVEL, vh.ERR_STALL))
-        zeroings = [o for o in caught.exception.outs if o.cmd == vh.SET_POSITION and o.mask == 1 << vh.ELBOW]
-        self.assertEqual(len(zeroings), 1)          # only the shoulder's tail zeroed it, never the elbow's own
 
     def test_every_error_first_sends_the_stop_then_raises(self):
         plant = Plant()

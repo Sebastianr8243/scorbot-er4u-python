@@ -19,8 +19,7 @@ does I/O. Everything else, including what a stop means, lives here:
 * Pacing (the Home only: ``queue_limit=pacing.HOMING_BUFFERS``). ``pace(sent_id, reply)`` is the wait the
   worker sleeps after each reply, at least its legacy 5 ms ``READ``: half a ``PCPeriod`` (8 ms) when 20 or more
   messages are in flight, like the vendor's ``HomingBuffers`` (LEDGER PL03). It is 0 (so the legacy wait) once a
-  stop, a cancel or an abort is under way: pacing never slows a stop. It is a rate limit, not a cap; a
-  controller slower than one message per 16 ms still falls behind and ``MAX_LAG`` ends the home.
+  stop, a cancel or an abort is under way. Lag is also recorded for diagnostics.
   ``pace`` is ``None`` without ``queue_limit``: the other orders on this loop keep the legacy timing.
 
 None of this is an emergency stop: it needs a live USB link and a responsive worker.
@@ -135,15 +134,7 @@ class VendorHomeSource:
         now = self.clock()
         if self.generator is None:
             self.started = now
-            lag = self._measure_lag(reply_bytes, sequence)
-            if lag is None and len(reply_bytes) >= vh.REPLY_MIN_LENGTH:
-                self.error = vh.HomeError(vh.ERR_LAG, "the reply echoes no message ID of ours, so the controller's "
-                                                      "lag cannot be known; nothing was sent")
-                return ("stop",)
-            if lag is not None and lag > vh.MAX_LAG:
-                self.error = vh.HomeError(vh.ERR_LAG, f"the controller is {lag} messages behind; its replies are too "
-                                                      f"stale to trust, so nothing was sent")
-                return ("stop",)
+            self._measure_lag(reply_bytes, sequence)
             first = self.last_reply = self._decode(reply_bytes, now)
             if self.start is None:
                 self.generator = vh.vendor_home(first, version=self.version, axes=self.axes)
@@ -158,7 +149,7 @@ class VendorHomeSource:
             return self._send(out, sequence)
         reply = None
         interruption_reply = None
-        lag = self._measure_lag(reply_bytes, sequence)
+        self._measure_lag(reply_bytes, sequence)
         try:
             if self.aborting:
                 # The home is already stopping the motors (its own fault, or an interrupt thrown earlier):
@@ -178,10 +169,6 @@ class VendorHomeSource:
                             interruption_reply = self._decode(reply_bytes, now)
                         except ValueError:
                             pass  # an interruption still wins over an unreadable reply
-                    if self.interrupted is None and lag is not None and lag > vh.MAX_LAG:
-                        self.interrupted = (vh.ERR_LAG, f"the controller fell {lag} messages behind")
-                    elif self.interrupted is None and lag is None and len(reply_bytes) >= vh.REPLY_MIN_LENGTH:
-                        self.interrupted = (vh.ERR_LAG, "a reply echoed no message ID of ours: its freshness is unknown")
                     self._thrown = False
                 thrown = self.interrupted if self.interrupted is not None and not self._thrown else None
                 if thrown is None:

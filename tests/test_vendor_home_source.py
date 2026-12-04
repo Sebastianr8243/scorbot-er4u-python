@@ -84,29 +84,35 @@ def natural_abort(plant_factory, *, garble=False, stop=False):
     raise AssertionError("the source never ended")
 
 
+def emergency_plant():
+    plant = Plant()
+    plant.emergency = True
+    return plant
+
+
 class NaturalAbortTests(unittest.TestCase):
-    """A fault the home found itself (here a stall) starts an abort the source did not ask for."""
+    """A controller emergency starts an abort the source did not ask for."""
 
     def test_a_natural_fault_runs_the_whole_abort_and_keeps_its_own_error(self):
-        step, abort, source = natural_abort(lambda: Plant(gain=-0.1))
+        step, abort, source = natural_abort(emergency_plant)
         self.assertEqual(step, ("stop",))
-        self.assertEqual(source.error.code, vh.ERR_DIRECTION)
+        self.assertEqual(source.error.code, vh.ERR_EMERGENCY)
         self.assertTrue(any(p[4] == vh.CLEAR for p in abort))
         self.assertGreaterEqual(sum(1 for p in abort if p[4] == vh.MOVE and p[8:12] == bytes(4)), 6)
 
     def test_unreadable_replies_during_a_natural_abort_do_not_cut_it_short(self):
-        clean = natural_abort(lambda: Plant(gain=-0.1))[1]
-        step, garbled, source = natural_abort(lambda: Plant(gain=-0.1), garble=True)
+        clean = natural_abort(emergency_plant)[1]
+        step, garbled, source = natural_abort(emergency_plant, garble=True)
         self.assertEqual(step, ("stop",))
         self.assertEqual([p[4:12] for p in garbled], [p[4:12] for p in clean])
-        self.assertEqual(source.error.code, vh.ERR_DIRECTION)
+        self.assertEqual(source.error.code, vh.ERR_EMERGENCY)
 
     def test_a_stop_request_during_a_natural_abort_does_not_cut_it_short(self):
-        clean = natural_abort(lambda: Plant(gain=-0.1))[1]
-        step, stopped, source = natural_abort(lambda: Plant(gain=-0.1), stop=True)
+        clean = natural_abort(emergency_plant)[1]
+        step, stopped, source = natural_abort(emergency_plant, stop=True)
         self.assertEqual(step, ("stop",))
         self.assertEqual([p[4:12] for p in stopped], [p[4:12] for p in clean])
-        self.assertEqual(source.error.code, vh.ERR_DIRECTION)
+        self.assertEqual(source.error.code, vh.ERR_EMERGENCY)
 
 
 def reply_with_echo(plant, echo):
@@ -122,6 +128,16 @@ def ring_back(sent, lag):
 
 
 class LagTests(unittest.TestCase):
+    def test_homing_buffers_paces_late_replies_without_aborting(self):
+        plant, source = Plant(), VendorHomeSource(queue_limit=20)
+        for sent, echo in ((1, 0), (2, ring_back(2, 61)), (3, ring_back(3, 100)), (4, 0)):
+            with self.subTest(sent=sent, echo=echo):
+                reply = reply_with_echo(plant, echo)
+                self.assertEqual(source(reply, sent + 1)[0], "send")
+                self.assertEqual(source.pace(sent, reply), 0.008)
+                self.assertFalse(source.aborting)
+        self.assertEqual((source.lag_first, source.lag_max), (61, 100))
+
     def test_the_lag_is_the_last_id_sent_minus_the_id_the_reply_echoes(self):
         source = VendorHomeSource()
         source(reply_with_echo(Plant(), 5), 52)                  # the last message sent was 51, answered: 5
@@ -132,33 +148,6 @@ class LagTests(unittest.TestCase):
         source(reply_with_echo(Plant(), 250), 3)                 # sent 2, echo 250: 7 messages behind across the wrap
         self.assertEqual(source.lag_first, 7)
 
-    def test_a_first_reply_that_echoes_no_id_is_refused_before_anything_is_sent(self):
-        # Our IDs run 1 to 255, so an echo of 0 answers nothing we sent: the lag cannot be known.
-        source = VendorHomeSource()
-        step = source(reply_with_echo(Plant(), 0), 52)
-        self.assertEqual(step, ("stop",))
-        self.assertEqual(source.error.code, vh.ERR_LAG)
-        self.assertIsNone(source.generator)
-        self.assertIsNone(source.lag_first)
-
-    def test_a_reply_that_stops_echoing_an_id_mid_home_aborts_with_the_stop_messages(self):
-        plant, source = Plant(), VendorHomeSource()
-        reply = plant.exchange(vh.encode_out(vh.Out(vh.NOP), 1))
-        sequence, sent = 1, []
-        for _ in range(100000):
-            sequence = sequence % 255 + 1
-            echoless = len(sent) == 200
-            step = source(reply_with_echo_from(reply, 0) if echoless else reply, sequence)
-            if step[0] != "send":
-                break
-            sent.append(step[1])
-            reply = plant.exchange(step[1])
-        self.assertEqual(step, ("stop",))
-        self.assertEqual(source.error.code, vh.ERR_LAG)
-        after = sent[200:]
-        self.assertTrue(any(p[4] == vh.CLEAR for p in after))
-        self.assertGreaterEqual(sum(1 for p in after if p[4] == vh.MOVE and p[8:12] == bytes(4)), 6)
-
     def test_the_largest_lag_seen_is_kept(self):
         plant, source = Plant(), VendorHomeSource()
         step = source(reply_with_echo(plant, ring_back(10, 3)), 11)
@@ -166,33 +155,6 @@ class LagTests(unittest.TestCase):
             step = source(reply_with_echo(plant, ring_back(sent, lag)), sent + 1)
             self.assertEqual(step[0], "send")
         self.assertEqual((source.lag_first, source.lag_max), (3, 40))
-
-    def test_a_controller_far_behind_at_the_start_is_refused_before_anything_is_sent(self):
-        source = VendorHomeSource()
-        step = source(reply_with_echo(Plant(), ring_back(50, vh.MAX_LAG + 1)), 51)
-        self.assertEqual(step, ("stop",))
-        self.assertEqual(source.error.code, vh.ERR_LAG)
-        self.assertIsNone(source.generator)                      # no motion message was ever built
-
-    def test_a_lag_that_grows_during_the_home_aborts_it_with_the_stop_messages(self):
-        plant = Plant()
-        source = VendorHomeSource()
-        reply = plant.exchange(vh.encode_out(vh.Out(vh.NOP), 1))
-        sequence, sent = 1, []
-        for _ in range(100000):
-            sequence = sequence % 255 + 1
-            prev = sequence - 1 if sequence > 1 else 255
-            behind = 0 if len(sent) < 200 else 150               # the controller falls far behind after 200 messages
-            step = source(reply_with_echo_from(reply, ring_back(prev, behind)), sequence)
-            if step[0] != "send":
-                break
-            sent.append(step[1])
-            reply = plant.exchange(step[1])
-        self.assertEqual(step, ("stop",))
-        self.assertEqual(source.error.code, vh.ERR_LAG)
-        after = sent[200:]
-        self.assertTrue(any(p[4] == vh.CLEAR for p in after))
-        self.assertGreaterEqual(sum(1 for p in after if p[4] == vh.MOVE and p[8:12] == bytes(4)), 6)
 
     def test_a_modest_lag_is_just_measured_and_the_home_completes(self):
         plant, source = Plant(), VendorHomeSource()

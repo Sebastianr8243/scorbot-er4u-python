@@ -288,17 +288,9 @@ class VendorHomeRunTests(unittest.TestCase):
             self.comm.vendor_home_run(10, wire, wire, buffer, reads, results, source)
         return wire, results
 
-    def test_without_pace_the_draining_fake_falls_behind_until_max_lag_stops_the_home(self):
-        # The problem pacing fixes, and MAX_LAG still guarding it (HP07): more than 20 in flight, then ERR_LAG.
-        source = VendorHomeSource()
-        wire, results = self.run_draining(source)
-        self.assertGreater(source.lag_max, pacing.HOMING_BUFFERS)
-        self.assertEqual(source.error.code, vh.ERR_LAG)
-        self.assertEqual(results.get_nowait(), 1)
-
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP01 to HP04. The legacy pair (8 ms write, 5 ms read) sends a message every 13 ms; a controller that
-        # takes 16 ms each falls behind until MAX_LAG ends the home. Paced at HomingBuffers it holds at 20.
+        # takes 16 ms each holds at 20 in flight with HomingBuffers pacing.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
         wire, results = self.run_draining(source)
         self.assertIsNone(source.error)

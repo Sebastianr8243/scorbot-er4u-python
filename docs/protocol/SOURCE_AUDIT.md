@@ -113,18 +113,10 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_home.PREPASS_PITCH_COUNTS` | 1050 | vendor | ER-4u pre-pass (`0x1000808b`): wrist m1 `Offset` + 200 | `VENDOR_HOMING_TRACE.md` section 1 |
 | `vendor_home.COUPLED` | coupled motors per axis | vendor | drive scaling `0x100072c9`, `48` with coupling `0x1000758e` | `VENDOR_HOMING_TRACE.md`; `VENDOR_COUPLING_TRACE.md` |
 | `vendor_home.GRIPPER_MAX_CYCLES` | 120 | vendor | gripper countdown `0x78` (`0x1000d693`) | PL20, PL21 |
-| `vendor_home.GRIPPER_GRACE_CYCLES` | 10 | vendor | the stall check runs from 109 ticks left (`0x1002539c`); plus our measured lag | PL22 |
-| `vendor_home.GRIPPER_STALL_CHECKS` | 1 | vendor | one quiet check ends the drive | PL22; PL26 (amended) |
 | `vendor_home.ERR_EMERGENCY`, `vendor_home.ERR_IMPACT`, `vendor_home.ERR_TIMEOUT` | 300, 201, 561 | vendor | the per-axis routine's errors | `VENDOR_HOMING_TRACE.md` section 3 |
-| `vendor_home.ERR_NOT_FOUND` | 563 | vendor | the vendor's "home switch not found" number; the vendor never raises it in these routines, we do | `VENDOR_HOMING_TRACE.md` section 3 |
-| `vendor_home.ERR_STALL`, `vendor_home.ERR_DIRECTION`, `vendor_home.ERR_TRAVEL`, `vendor_home.ERR_GRIPPER`, `vendor_home.ERR_BAD_REPLY`, `vendor_home.ERR_USB`, `vendor_home.ERR_LAG` | 570, 571, 572, 574, 575, 577, 578 | ours | our fault codes, in 570 to 579, a block the vendor's own list leaves unused | PL60 |
+| `vendor_home.ERR_TRAVEL`, `vendor_home.ERR_BAD_REPLY`, `vendor_home.ERR_USB` | 572, 575, 577 | ours | our fault codes, in 570 to 579, a block the vendor's own list leaves unused | PL60 |
 | `vendor_home.ERR_STOPPED` | 14 | ours | the worker's `STOPPED`, added to `openScorbot/libcomm.py` in `2612bd1`; not a vendor number (the vendor's aborted Home is 569) | PL60 |
 | `vendor_home.RAMP_COUNTS_PER_CYCLE` | 6 | ours | planner moves are straight ramps, not the vendor's S-curve (module docstring) | n/a |
-| `vendor_home.SETTLE_COUNTS` | 8 | ours | settle band; the vendor's `ExactEpsilon` is 5 or 20 per axis | **unverified** |
-| `vendor_home.DIRECTION_FAULT_COUNTS` | 150 | ours | stops a wrong `4D` sign within a few degrees | n/a |
-| `vendor_home.TICK_GRACE_CYCLES`, `vendor_home.TICK_GRACE_MARGIN` | 60, 15 | ours | the controller may run about 47 messages behind | PL07 |
-| `vendor_home.MAX_LAG` | 60 | ours | second guard since 2026-11-07: the Home now paces at `HomingBuffers` 20 like the vendor (PL116), but a controller slower than one message per 16 ms still falls behind | PL03, PL07, PL116 |
-| `vendor_home.TICK_STALL_LIMIT` | 4 | ours | a type 16 search has no stall check in the vendor; 4 copies its type 14 counter | `VENDOR_HOMING_TRACE.md` section 3 |
 | `vendor_home_source.VENDOR_HOME_ORDER` | 22 | ours | internal worker order code (`68fe9f1`), never on the wire | n/a |
 | `vendor_home_source.TOTAL_SECONDS` | 800 | ours | bound on the whole Home: every `MaxTime` in both passes adds to about 730 s | `VENDOR_HOMING_TRACE.md` section 3 table |
 | `vendor_home_model.DRIVE_GAIN`, `vendor_home_model.FOLLOW_STEP`, `vendor_home_model.BANDS`, `vendor_home_model.GRIPPER_GAIN`, `vendor_home_model.GRIPPER_START` | 0.1, 400, switch bands, 0.5, 3000 | ours | the fake arm the Home is tested against (same model as `tools/usbc_fake`); not physics | n/a |
@@ -158,7 +150,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_manual.ERR_LEAD`, `manual_jog.WINDOW_MARGIN_COUNTS` | 579, 2 | ours | the lead fault's code (570 to 579 are unused by the vendor, PL60); the window cut short of the cap and limits | n/a |
 | `vendor_manual.MANUAL_ORDER` | 26 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire | n/a |
 | `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers | n/a |
-| `vendor_torque.MAX_MESSAGES` | 80 | ours | `57` messages to send before giving up on an answer; above `vendor_home.MAX_LAG` (60) | n/a |
+| `vendor_torque.MAX_MESSAGES` | 80 | ours | `57` messages to send before giving up on an answer | n/a |
 | `vendor_torque.TOTAL_SECONDS` | 5.0 | ours | bound on one reading | n/a |
 
 ### Streaming, pacing and the policy clamp
@@ -260,14 +252,14 @@ None of these reach the controller.
 
 - **Order 21 (stream) and order 22 (vendor Home) are ours, not legacy.** Both were added to `openScorbot/libcomm.py` by this project (`f4b0613`, `68fe9f1`), as was `STOPPED = 14` (`2612bd1`). None is a wire byte: they are codes on the worker's own queue. `MAX_ERROR = 40` is genuinely legacy (`43b03b1`).
 - **The motors-off gap is closed, shutdown is not.** `DESK_BYTE_CHECK.md` already compared both: the 26-message disable matches the DLL. The shutdown differs by one extra group.
-- **`LEDGER.md` PL26 was stale** ("quiet twice in a row"; since #72 `GRIPPER_STALL_CHECKS` is 1, the vendor's value), and so was most of PL27. Both are now marked amended. The `vendor_home.py` docstring no longer names `STALL_CYCLES` and `GRIPPER_MIN_TRAVEL`, which #72 removed.
+- **`LEDGER.md` PL26 was stale** ("quiet twice in a row"; #72 changed the stall rule to one quiet check, matching the DLL), and so was most of PL27. Both are now marked amended. The `vendor_home.py` docstring no longer names `STALL_CYCLES` and `GRIPPER_MIN_TRAVEL`, which #72 removed.
 - **Gripper `MaxTime`.** `AXES` turns every other axis's `MaxTime` from milliseconds into seconds (110000 to 110.0), but the gripper's 15 into 15.0 s. Settled 2026-11-01 (`LEDGER.md` PL58): the 15 is milliseconds, and the vendor's gripper home (type 17) never reads it. So 15.0 s is a bound of ours, not the vendor's. The gripper ends on its 120-reply countdown first, so it does not change behaviour today. Post-lab: label it ours, or drop it (PL59).
 
 ## 4. Ranked to-do
 
 Ranked by whether the gap reaches the controller, then by how soon it runs on the arm.
 
-1. **Done 2026-11-07 (PL116): pace the vendor Home at `HomingBuffers` (20).** The order-22 loop now waits half a `PCPeriod` (8 ms) after a reply with 20 or more in flight, as the vendor does (PL03), and the legacy 5 ms otherwise; stops and aborts are never slowed. On a fake that drains one message per 16 ms the Home holds at 20 in flight and still sends the lab DLL's command sequence (PL10). `MAX_LAG` 60 stays as a second guard. Unverified on the arm (PL92). Requirements: `docs/requirements/home-pacing.md`.
+1. **Done 2026-11-07 (PL116): pace the vendor Home at `HomingBuffers` (20).** The order-22 loop now waits half a `PCPeriod` (8 ms) after a reply with 20 or more in flight, as the vendor does (PL03), and the legacy 5 ms otherwise; stops and aborts are never slowed. On a fake that drains one message per 16 ms the Home holds at 20 in flight and still sends the lab DLL's command sequence (PL10). Issue #246 removed the additional lag fault. Unverified on the arm (PL92). Requirements: `docs/requirements/home-pacing.md`.
 2. **Done 2026-11-01: the extra disconnect group.** `scorbotoff` sent `47 4F FF 53 73 20 42 20 64 61` that the DLL does not. Every command in it repeats the stop group sent just before, so it was dropped and disconnect now matches the DLL's close (PL96, `DESK_BYTE_CHECK.md`).
 3. **Done 2026-11-01 (PL94): the per-axis flag word at `+0x83e` is the homed mask; see PL40 to PL50 in `LEDGER.md`.** It decides when the vendor zeroes the gripper count after a close (`48 20 0`, PL24) and when `OpenGripper` makes a 70 mm position move instead of a drive (PL28).
 4. **Gripper `MaxTime` unit: done 2026-11-01** (`LEDGER.md` PL58): milliseconds, and the vendor's gripper home never reads it. The post-lab relabel is in PL59.

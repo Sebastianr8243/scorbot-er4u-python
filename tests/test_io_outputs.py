@@ -203,8 +203,8 @@ class QueuedOutputTests(unittest.TestCase):
 
     def test_timer_phase_echoes_keep_the_drain_current(self):
         # The controller catches up during the 100 ms phases: last must follow it, or a fresh echo far past the
-        # last counted one (10 -> 76 here) reads as more than MAX_LAG ahead and the drain never ends.
-        # Each reply 10 ms apart moves 7 IDs: 11 replies after the last counted one is 77 > MAX_LAG.
+        # last counted one (10 -> 76 here) reads as more than 60 IDs ahead and the drain never ends.
+        # Each reply 10 ms apart moves 7 IDs: 11 replies after the last counted one is 77 > 60 IDs.
         sent, seconds = self.drive(vendor_io.digital_messages(0x08, immediate=False), 0.01,
                                    echo=lambda n: (7 * n) % 255 + 1, limit=500)
         self.assertEqual(sent[-1].cmd, vendor_io.SET_DIGITAL)
@@ -235,8 +235,8 @@ class QueuedOutputTests(unittest.TestCase):
 
     def test_advanced_is_a_small_forward_step_on_the_ring(self):
         self.assertTrue(vendor_io.advanced(255, 1))
-        self.assertTrue(vendor_io.advanced(7, 7 + vh.MAX_LAG))
-        for last, echo in ((1, 255), (7, 7), (7, 6), (7, 8 + vh.MAX_LAG), (-1, 3), (3, -1), (0, 1)):
+        self.assertTrue(vendor_io.advanced(7, 7 + 60))
+        for last, echo in ((1, 255), (7, 7), (7, 6), (7, 8 + 60), (-1, 3), (3, -1), (0, 1)):
             with self.subTest(last=last, echo=echo):
                 self.assertFalse(vendor_io.advanced(last, echo))
 

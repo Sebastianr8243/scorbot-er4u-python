@@ -83,7 +83,6 @@ def run(legacy, call, arm=None, b_1=10, media=None):
     """Run ``call(comm, b_1, arm, buffer, reads, results)`` and return everything it left behind."""
     arm = arm or Arm()
     libdef = legacy["libdef"]
-    libdef.reset_count_guard()
     libdef.ultimo_hold = None
     buffer = bytearray(arm.reply)
     reads, results, sleeps = queue.Queue(), queue.Queue(), []
@@ -223,7 +222,6 @@ class LegacyGoldenTests(unittest.TestCase):
         cls.legacy = load_legacy()
 
     def tearDown(self):
-        self.legacy["libdef"].reset_count_guard()
         self.legacy["libdef"].ultimo_hold = None
 
     def test_every_flow_has_a_fixture_and_every_fixture_a_flow(self):

@@ -267,20 +267,10 @@ class FailureTests(Case):
                                          for p in tail))
                     self.assertLessEqual(len(robot.sim.vendor_packets), pressed_at + 10)
 
-    def test_an_impact_during_a_search_stops_and_latches(self):
-        robot, error = self.fail(hook=lambda n, p: setattr(p, "impact", 0x02 if 60 < n < 70 else 0))
+    def test_an_impact_at_the_axis_tail_stops_and_latches(self):
+        robot, error = self.fail(hook=lambda n, p: setattr(p, "impact", 0x02 if n > 60 else 0))
         self.check_failure(robot, error, vh.ERR_IMPACT, "shoulder")
         self.assert_stop_sent(robot)
-
-    def test_a_wrong_drive_sign_is_caught_within_a_few_degrees(self):
-        plant = Plant(gain=-0.1)
-        robot, error = self.fail(plant=plant)
-        self.check_failure(robot, error, vh.ERR_DIRECTION, "moves against its drive")
-        self.assertLess(max(abs(x) for x in plant.phys[:5]), 600)      # the gripper starts at 3000
-
-    def test_a_wrong_drive_sign_on_the_shoulder_is_a_direction_fault(self):
-        robot, error = self.fail(plant=Plant(gain=-0.1))
-        self.check_failure(robot, error, vh.ERR_DIRECTION, "shoulder")
 
     def test_a_stop_request_that_lands_after_the_last_message_still_latches_and_switches_off(self):
         # The controller's counters were already zeroed by 48, so the session cannot go on as "not homed".
@@ -330,7 +320,7 @@ class FailureTests(Case):
 
     def test_the_failure_text_does_not_claim_the_motors_are_off(self):
         # The motors-off messages may themselves have failed to get through; only the LED shows it.
-        robot, error = self.fail(plant=Plant(frozen={vh.WRIST_M1}))
+        robot, error = self.fail(hook=lambda n, p: setattr(p, "emergency", n > 200))
         self.assertNotIn("were switched off", robot._fault)
         self.assertIn("MOTORS LED", robot._fault)
 
@@ -341,7 +331,7 @@ class FailureTests(Case):
         self.assertIn("lag_first", complete)
         self.assertIn("lag_max", complete)
         failing = self.robot()
-        failing.sim.vendor_plant = Plant(frozen={vh.WRIST_M1})
+        failing.sim.vendor_hook = lambda n, p: setattr(p, "emergency", n > 200)
         with self.assertRaises(ScorbotError):
             failing.vendor_home(**CONFIRMED)
         self.assertIn("lag_max", self.events("home_failed")[-1])
@@ -357,8 +347,7 @@ class FailureTests(Case):
         self.assertLess(len(robot.sim.vendor_packets), 300)
 
     def test_a_home_that_never_finds_a_switch_ends_in_an_error_not_a_hang(self):
-        # Hard stops as a real arm has: without them the shoulder's search (no distance check, as the
-        # vendor's) can wrap the 24-bit count before its MaxTime on a fast machine, which reads as 571.
+        # Type 16 uses MaxTime when its switch never trips.
         robot, error = self.fail(plant=Plant(bands={}, stops={n: (-30000, 30000) for n in range(5)}))
         self.assertIn(f"error {vh.ERR_TIMEOUT}", str(error), str(error))
         self.assertFalse(robot._homed)
