@@ -23,6 +23,7 @@ section 6), the same counts as ``scorbot.state``'s ``signed_encoder_counts`` sin
 from collections.abc import Generator
 from dataclasses import dataclass
 
+from .pacing import ID_RING
 from .packet import PENDANT_ABORT
 from .state import COUNT_ZERO, ERROR_OFFSETS, signed_error_word
 
@@ -199,7 +200,6 @@ class _Run:
         self.cycles = 0
         self.t0 = first.now
         self.axis_t0 = first.now
-        self.axis_origin = list(first.counts)
         self.aborting = False
 
     # --- primitives ---------------------------------------------------------------------------
@@ -218,6 +218,21 @@ class _Run:
     def wait(self, count):
         for _ in range(count):
             yield from self.cycle()
+
+    def drain(self):
+        """Wait for the last queued command's echo, excluding idle polls from the boundary."""
+        polls = 0
+        while self.reply.echo == 0:
+            yield from self.cycle()
+            polls += 1
+        pending = self.reply.lag - polls
+        echo = self.reply.echo
+        while pending > 0:
+            yield from self.cycle()
+            if self.reply.echo != 0:
+                # Only controller progress counts, even if our idle poll IDs wrap.
+                pending -= (self.reply.echo - echo) % ID_RING
+                echo = self.reply.echo
 
     def hold(self):
         self.setp = list(self.reply.counts)
@@ -269,32 +284,38 @@ class _Run:
 
     # --- waiting for a switch ------------------------------------------------------------------
     def wait_switch(self, axis, want):
-        """Return False when a type 14 or 15 pass exhausts its stall or distance check."""
-        cfg = AXES[axis]
-        limit = {14: 4, 15: 1}.get(cfg.type)
-        pending = self.reply.lag
-        tick_position = self.reply.counts[axis]
-        ticks = stalled_ticks = 0
         while self.on(axis) != want:
             yield from self.cycle()
             self.check_time(axis)
-            if limit is None:
-                continue
-            position = self.reply.counts[axis]
-            if abs(position - self.axis_origin[axis]) > cfg.max_distance:
-                return False
-            # Sample after the outstanding drive messages can have reached the controller.
-            if pending:
-                pending -= 1
-                tick_position = position
-                continue
-            ticks += 1
-            if ticks == cfg.impact_ticks:
-                stalled_ticks = stalled_ticks + 1 if abs(position - tick_position) < cfg.impact_enc else 0
-                tick_position, ticks = position, 0
-                if stalled_ticks > limit:
-                    return False
-        return True
+
+    def forward_search(self, axis):
+        """Search through the switch for types 14 and 15, or return early to reverse."""
+        cfg = AXES[axis]
+        limit = 4 if cfg.type == 14 else 1
+        yield from self.mode_t(axis)
+        start = self.reply.counts[axis]
+        yield from self.drive(axis, cfg.velocity, axis_first=False)
+        yield from self.drain()
+        yield from self.wait(5)
+        if cfg.type == 14:
+            start = self.reply.counts[axis]
+        prev = start
+        stalls = 0
+        while not self.on(axis):
+            # The DLL pumps while its comm thread runs. The generator samples on each idle reply.
+            yield from self.cycle()
+            self.check_time(axis)
+            cur = self.reply.counts[axis]
+            if abs(cur - prev) < cfg.impact_enc:
+                stalls += 1
+                yield from self.wait(cfg.impact_ticks)
+            else:
+                stalls = 0
+            if stalls > limit or abs(self.reply.counts[axis] - start) > cfg.max_distance:
+                return
+            prev = cur
+        yield from self.wait_switch(axis, False)
+        yield from self.wait(5)
 
     # --- the four search types -----------------------------------------------------------------
     def coarse_16(self, a):
@@ -306,16 +327,12 @@ class _Run:
             yield from self.stop(a, clear=False)
         yield from self.mode_h(a)
         yield from self.drive(a, -v, axis_first=True)
-        found = yield from self.wait_switch(a, True)
+        yield from self.wait_switch(a, True)
         yield from self.stop(a)
-        return found
 
     def coarse_14(self, a):
         v = AXES[a].velocity
-        yield from self.mode_t(a)
-        yield from self.drive(a, v, axis_first=False)
-        if (yield from self.wait_switch(a, True)):
-            yield from self.wait_switch(a, False)
+        yield from self.forward_search(a)
         yield from self.stop(a)
         yield from self.mode_h(a)
         yield from self.drive(a, -v, axis_first=True)
@@ -326,35 +343,29 @@ class _Run:
         yield from self.stop(a)
         yield from self.mode_h(a)
         yield from self.drive(a, v, axis_first=True)
-        found = yield from self.wait_switch(a, True)
+        yield from self.wait_switch(a, True)
         yield from self.stop(a)
-        return found
 
     def coarse_15(self, a):
         v = AXES[a].velocity
-        yield from self.mode_t(a)
-        yield from self.drive(a, v, axis_first=False)
-        if (yield from self.wait_switch(a, True)):
-            yield from self.wait_switch(a, False)
+        yield from self.forward_search(a)
         yield from self.stop(a)
         yield from self.mode_h(a)
         yield from self.drive(a, -v, axis_first=True)
-        found = yield from self.wait_switch(a, True)
+        yield from self.wait_switch(a, True)
         yield from self.stop(a)
-        return found
 
     def gripper_drive(self, value):
         """Drive until the vendor's stall check or countdown ends (LEDGER PL20–PL25)."""
         yield from self.send(MOTORS, 1 << GRIPPER, 1)
         yield from self.modes(MODE_T, (GRIPPER,))
         yield from self.send(MOVE, 1 << GRIPPER, 0, value)
+        yield from self.drain()
         cfg = AXES[GRIPPER]
-        # Let the queued drive reach the controller before sampling for stall.
-        sample_after = 109 - self.reply.lag
         sample = self.reply.counts[GRIPPER]
         for remaining in range(GRIPPER_MAX_CYCLES - 1, -1, -1):
             yield from self.cycle()
-            if remaining > sample_after:
+            if remaining > 109:
                 sample = self.reply.counts[GRIPPER]
             elif remaining >= 4 and remaining % cfg.impact_ticks == 0:
                 position = self.reply.counts[GRIPPER]
@@ -443,15 +454,14 @@ class _Run:
 
     def axis(self, a, *, slave, fine, offset):
         self.axis_t0 = self.reply.now
-        self.axis_origin = list(self.reply.counts)
         if slave:
             yield from self.slave_pairs(a)
-        found = yield from self.COARSE[AXES[a].type](self, a)
+        yield from self.COARSE[AXES[a].type](self, a)
         if AXES[a].type == 17:
             yield from self.send(SET_POSITION, 1 << a)
             yield from self.wait(20)
             return
-        if fine and found:
+        if fine:
             yield from self.fine(a)
         yield from self.tail(a, offset)
 

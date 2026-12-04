@@ -11,6 +11,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scorbot import vendor_home as vh
 from tests.vendor_home_plant import Plant, commands, run, run_generator
@@ -167,13 +168,14 @@ class SafetyTests(unittest.TestCase):
             run(Plant(gain=-0.1), axes=(vh.SHOULDER,), cycle_s=0.1)
         self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
 
-    def test_a_type_14_search_that_exhausts_its_passes_still_zeroes(self):
+    def test_a_type_14_reverse_wait_on_a_frozen_axis_times_out(self):
         plant = Plant(bands={}, frozen={vh.ELBOW})
-        outs, result = run(plant, axes=(vh.ELBOW,))
-        self.assertEqual(result.axes_done, (vh.ELBOW,))
-        self.assertEqual([o.mask for o in outs if o.cmd == vh.SET_POSITION], [8, 16, 4])
-        self.assertEqual([o.arg32 for o in outs if o.cmd == vh.MOVE and o.mask == 4 and o.arg32],
-                         [100, -100, -100, 100])
+        with self.assertRaises(vh.HomeError) as caught:
+            run(plant, axes=(vh.ELBOW,), cycle_s=0.1)
+        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.ELBOW))
+        outs = caught.exception.outs
+        self.assertNotIn(vh.SET_POSITION, [o.cmd for o in outs])
+        self.assertEqual([o.arg32 for o in outs if o.cmd == vh.MOVE and o.mask == 4 and o.arg32], [100, -100])
 
     def test_a_planner_move_finishes_its_setpoints_without_waiting_for_measured_counts(self):
         plant = Plant(frozen={vh.SHOULDER})
@@ -224,15 +226,11 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.SHOULDER))
         self.assertNotIn(vh.SET_POSITION, [o.cmd for o in caught.exception.outs])
 
-    def test_type_15_stall_reverses_after_two_quiet_samples_then_zeroes(self):
-        outs, result = run(Plant(bands={}, frozen={vh.WRIST_M1}), axes=(vh.WRIST_M1,))
-        drives = [i for i, o in enumerate(outs) if o.cmd == vh.MOVE and o.mask == 0x08 and o.arg32]
-        self.assertEqual([outs[i].arg32 for i in drives], [90, -90])
-        for drive in drives:
-            clear = next(i for i in range(drive + 1, len(outs)) if outs[i].cmd == vh.CLEAR)
-            self.assertEqual(sum(o.cmd == vh.NOP for o in outs[drive + 1:clear]), 4)
-        self.assertEqual([o.mask for o in outs if o.cmd == vh.SET_POSITION], [16, 8])
-        self.assertEqual(result.axes_done, (vh.WRIST_M1,))
+    def test_a_type_15_reverse_wait_on_a_frozen_axis_times_out(self):
+        with self.assertRaises(vh.HomeError) as caught:
+            run(Plant(bands={}, frozen={vh.WRIST_M1}), axes=(vh.WRIST_M1,), cycle_s=0.1)
+        self.assertEqual((caught.exception.code, caught.exception.axis), (vh.ERR_TIMEOUT, vh.WRIST_M1))
+        self.assertNotIn(vh.SET_POSITION, [o.cmd for o in caught.exception.outs])
 
     def test_a_controller_that_answers_late_does_not_look_like_a_stall(self):
         # The controller may run about 47 messages behind (docs/protocol/BRING_UP_SEQUENCE.md): after a drive
@@ -317,6 +315,125 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaises(vh.HomeError):
             run(plant, on_cycle=watch)
         self.assertLess(len(sent), 200)
+
+
+class SearchTimingTests(unittest.TestCase):
+    @staticmethod
+    def reply(axis, position=0, *, on=False, lag=0, echo=-1):
+        counts = [0] * 6
+        counts[axis] = position
+        return vh.Reply(tuple(counts), (1 << axis) if on else 0, 0, lag=lag, echo=echo)
+
+    def at_forward_drive(self, axis, *, mode_position=0):
+        cfg = vh.AXES[axis]
+        home = vh._Run(self.reply(axis), 0)
+        search = home.COARSE[cfg.type](home, axis)
+        out = next(search)
+        while (out.cmd, out.mask) != (vh.MOVE, 1 << axis):
+            out = search.send(self.reply(axis, mode_position))
+        self.assertEqual(out.arg32, cfg.velocity)
+        return search
+
+    def advance_nops(self, search, out, replies):
+        for reply in replies:
+            self.assertEqual(out.cmd, vh.NOP)
+            out = search.send(reply)
+        return out
+
+    def test_gripper_drain_waits_even_when_idle_ids_wrap_past_a_stale_echo(self):
+        axis = vh.GRIPPER
+        drive = vh._Run(self.reply(axis), 0).gripper_drive(-165)
+        self.assertEqual(next(drive).cmd, vh.MOTORS)
+        self.assertEqual(drive.send(self.reply(axis)).cmd, vh.MODE)
+        self.assertEqual(drive.send(self.reply(axis)).cmd, vh.MOVE)
+        out = drive.send(self.reply(axis, lag=2, echo=254))
+        stale = [self.reply(axis, lag=(2 + i) % 255, echo=254) for i in range(1, 256)]
+        out = self.advance_nops(drive, out, stale)
+        out = self.advance_nops(drive, out, [self.reply(axis, lag=2, echo=255), self.reply(axis, lag=2, echo=1)])
+        out = self.advance_nops(drive, out, [self.reply(axis, lag=2)] * 12)
+        self.assertEqual(out.cmd, vh.CLEAR)
+
+    def test_forward_drain_waits_for_drive_echo_then_five_replies(self):
+        for axis in (vh.BASE, vh.WRIST_M1):
+            with self.subTest(axis=axis):
+                search = self.at_forward_drive(axis)
+                # Last drive has ID 1 after wrap. A stale echo delays the drain even though
+                # polling adds new idle packets and the live lag never reaches zero.
+                out = search.send(self.reply(axis, lag=2, echo=254))
+                for lag, echo in ((3, 254), (3, 255), (3, 1)):
+                    out = self.advance_nops(search, out, [self.reply(axis, lag=lag, echo=echo)])
+                stalled_passes = 5 if axis == vh.BASE else 2
+                replies = 5 + stalled_passes * (1 + vh.AXES[axis].impact_ticks)
+                out = self.advance_nops(search, out, [self.reply(axis, lag=3)] * replies)
+                self.assertEqual(out.cmd, vh.CLEAR)
+
+    def test_forward_switch_off_is_followed_by_five_replies(self):
+        for axis in (vh.BASE, vh.WRIST_M1):
+            with self.subTest(axis=axis):
+                search = self.at_forward_drive(axis)
+                on = self.reply(axis, on=True)
+                out = self.advance_nops(search, search.send(on), [on] * 5)
+                out = self.advance_nops(search, out, [self.reply(axis)] * 6)
+                self.assertEqual(out.cmd, vh.CLEAR)
+
+    def test_type_14_distance_starts_after_grace(self):
+        axis = vh.BASE
+        far = vh.AXES[axis].max_distance
+        search = self.at_forward_drive(axis)
+        out = search.send(self.reply(axis))
+        out = self.advance_nops(search, out, [self.reply(axis, -far)] * 5)
+        out = self.advance_nops(search, out, [self.reply(axis, -far - 2)])
+        self.assertEqual(out.cmd, vh.NOP)
+        out = search.send(self.reply(axis, -2 * far - 1))
+        self.assertEqual(out.cmd, vh.CLEAR)
+
+    def test_type_15_distance_starts_before_drive(self):
+        axis = vh.WRIST_M1
+        far = vh.AXES[axis].max_distance
+        search = self.at_forward_drive(axis, mode_position=-500)
+        out = search.send(self.reply(axis, -500 - far + 4))
+        out = self.advance_nops(search, out, [self.reply(axis, -500 - far + 4)] * 5)
+        out = self.advance_nops(search, out, [self.reply(axis, -500 - far)])
+        self.assertEqual(out.cmd, vh.NOP)
+        self.assertEqual(search.send(self.reply(axis, -500 - far - 2)).cmd, vh.CLEAR)
+
+    def test_type_15_stall_samples_each_pass_and_resets_on_motion(self):
+        axis = vh.WRIST_M1
+        search = self.at_forward_drive(axis)
+        out = search.send(self.reply(axis))
+        out = self.advance_nops(search, out, [self.reply(axis)] * 5)
+        # Quiet pass (1), two wait replies (40, 50), moving pass (50, measured
+        # from 1), then two quiet passes each followed by its two wait replies.
+        positions = [1, 40, 50, 50, 51, 80, 100, 52, 90, 99]
+        out = self.advance_nops(search, out, [self.reply(axis, p) for p in positions])
+        self.assertEqual(out.cmd, vh.CLEAR)
+
+    def test_fine_flag_alone_controls_fine_search(self):
+        def reverse_completed(home, axis):
+            yield from home.cycle()
+
+        home = vh._Run(self.reply(vh.BASE, on=True), 0)
+        with mock.patch.dict(home.COARSE, {14: reverse_completed}):
+            search = home.axis(vh.BASE, slave=False, fine=True, offset=0)
+            self.assertEqual(next(search).cmd, vh.NOP)
+            self.assertEqual(search.send(self.reply(vh.BASE, on=True)).cmd, vh.CLEAR)
+
+    def test_gripper_counts_down_from_drive_echo_and_samples_in_that_window(self):
+        for moving, countdown in ((True, 120), (False, 12)):
+            with self.subTest(moving=moving):
+                axis = vh.GRIPPER
+                home = vh._Run(self.reply(axis), 0).gripper_drive(-165)
+                out = next(home)
+                for command in (vh.MOTORS, vh.MODE):
+                    self.assertEqual(out.cmd, command)
+                    out = home.send(self.reply(axis))
+                self.assertEqual(out.cmd, vh.MOVE)
+                out = home.send(self.reply(axis, lag=2, echo=254))
+                for lag, echo in ((3, 254), (3, 255), (3, 1)):
+                    out = self.advance_nops(home, out, [self.reply(axis, lag=lag, echo=echo)])
+                out = self.advance_nops(
+                    home, out, [self.reply(axis, n * 3 if moving else 0, lag=3) for n in range(1, countdown + 1)])
+                self.assertEqual(out.cmd, vh.MOVE if moving else vh.CLEAR)
 
 
 class VariantTests(unittest.TestCase):

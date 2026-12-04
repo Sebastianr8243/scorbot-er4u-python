@@ -179,28 +179,29 @@ The same builder serves `MoveTorque` and the gripper. Units of `Velocity` are no
 
 So homing m1 is a pitch motion (motors opposite) and homing m2 is a roll motion (motors together). Why the shoulder and elbow fractions are halves and quarters, when the position moves below use whole and half counts, was not resolved.
 
-**Search per Type (V, `0x1000826d`).** "Wait on" and "wait off" mean waiting for the axis's bit in reply byte 5 to be set or clear.
+**Search per Type (V, lab build `0x1000823d`).** "Wait on" and "wait off" mean waiting for the axis's bit in reply byte 5 to be set or clear.
 
 - **Type 14** (base, elbow):
-  1. Mode T, drive +V, wait on, then keep going and wait off. The search continues **through** the switch.
+  1. Mode T, drive +V, drain, and wait 5 replies. Search for switch on with stall and distance checks. If the switch comes on, keep driving through it with a plain wait off, then wait 5 replies.
   2. Stop. Mode H, drive -V, wait on.
   3. Mode T, drive -V, wait off.
   4. Stop. Mode H, drive +V, wait on. Stop.
-- **Type 15** (wrist m1): Mode T, drive +V, wait on, then wait off. Stop. Mode H, drive -V, wait on. Stop.
+- **Type 15** (wrist m1): Mode T, sample the encoder, drive +V, drain, and wait 5 replies. Search for switch on with stall and distance checks. If the switch comes on, wait off and then wait 5 replies. Stop. Mode H, drive -V, wait on. Stop.
 - **Type 16** (shoulder, wrist m2):
   1. Mode T. If already on the switch, drive +V and wait off.
   2. Mode H, drive -V, wait on. Stop.
 
   This type has no stall or distance check.
-- **Type 17** (gripper): open, wait for the gripper routine to report done, wait 15 cycles, close, wait, wait 20. What ends a gripper move was traced on 2026-10-31 in another build (`LEDGER.md` PL20 to PL25): a stall check or a 120-reply countdown, and neither wait fails the home.
+- **Type 17** (gripper): open, wait for the gripper routine to report done, wait 15 cycles, close, wait, wait 20. On the ER-4u, the lab build's drive routine (`0x1000d913`) queues motor on (`42`), mode T (`4F`) and drive (`4D`), then drains (`0x1004004b`). The 120-reply countdown starts after that drain. Stall sampling runs with 109 through 4 replies remaining, at the `ImpactCondTicks` interval (LEDGER.md PL22). A stall or countdown expiry ends the drive without a homing error.
 - Types 10, 18 and 19 exist (other robots) and are not used on an ER-4u.
 
-**Stall and distance reversal (types 14 and 15).** On each pass the search loop does two checks:
+**Stall and distance reversal (types 14 and 15).** This applies only to the initial forward wait on. The lab build (`6118465d...bd821`, decoded 2026-12-04) uses `0x1004004b` to wait for the last queued command's reply and `0x1003fedb` to wait 5 more replies. Type 14 takes its start and previous encoder samples after those waits. Type 15 takes both samples after setting mode T, before sending the drive.
 
-- If the position changed by less than `ImpactCondEnc` since the last check, a counter goes up and the loop waits `ImpactCondTicks` cycles. Otherwise the counter resets.
-- If the counter goes past 4 (type 14) or 1 (type 15), or the axis has moved more than `MaxDistance` from its start, the routine skips the rest of the forward pass and goes straight to the reverse step.
+- While the switch is off, the loop pumps Windows messages (`0x1001471a`, which has no reply wait), checks abort, emergency and time, then samples the encoder.
+- If the sample differs from the previous one by less than `ImpactCondEnc` (`0x1000b320`), the consecutive stall count goes up and the routine waits `ImpactCondTicks` replies using `0x1003fedb`. A moving pass resets the count. The sample taken before the wait becomes the previous sample for the next pass.
+- A count greater than 4 (type 14) or 1 (type 15), or travel greater than `MaxDistance` from the start (`0x1000b2c0`), skips the rest of the forward pass and goes straight to reverse. The routine continues homing and runs the fine search if its flag is set.
 
-I: hitting a hard stop or running too far without finding the switch makes it search the other way.
+All other switch waits use the lab build's plain helpers (`0x1000b260` for on, `0x1000b290` for off). They check only axis time (561), emergency (300) and abort (569). Type 16 uses plain waits throughout.
 
 **Stops (V).**
 
@@ -211,7 +212,7 @@ I: hitting a hard stop or running too far without finding the switch makes it se
 
 On a stop during the coarse search the DLL sends `4D` value 0 to the axis and its coupled motors. Error **563** ("home switch not found") is never raised by these routines (not found).
 
-**Fine edge search (V, `0x1000ad3c`).** It runs after the coarse search in the normal loop; the pre-pass switches it off. It starts by holding the setpoints at the measured position and sending `47` and `4F FF 53`, so all axes are in Mode S and follow the PC.
+**Fine edge search (V, `0x1000ad3c`).** It runs after the coarse search whenever the fine flag is set, including after a stall or distance reversal. The pre-pass clears the flag. Fine search starts by holding the setpoints at the measured position and sending `47` and `4F FF 53`, so all axes are in Mode S and follow the PC.
 
 1. **Back off until off.** Steps of `max(10, |NoEnc90| / 450)` counts, with the first step three times as large: base 28 (first 84), shoulder and elbow 22 (66), wrist motors 10 (30). Each step is a planner point move (`0x10009f52`).
 2. **Creep until on.** Steps of 2 counts, or 1 on wrist motors 3 and 4. Each step is written straight into the setpoint table at `0x10077768` (`0x1000a75c`); there is no planner. After each it waits for the queue to drain and 3 cycles, then sends `47`.
@@ -417,7 +418,7 @@ These are recorded here only; the other files were not edited.
 The vendor's edge finding and back-off use only legacy bytes: `47`, `4F FF 53` and `0D` setpoints. So a home can follow them without a capture.
 
 1. The vendor order, with or without the ER-4u pre-pass.
-2. The coarse search as the legacy code does it (`0D` streaming), in the directions above, which match the legacy ones. Add the vendor's timeouts. Stall and `MaxDistance` reversal are optional.
+2. The `4D` coarse search in the directions above, with the lab DLL's switch waits, timeouts, and stall and `MaxDistance` reversal rules.
 3. The fine edge search, done with setpoints: back off in steps of `max(10, |NoEnc90|/450)` counts (first step three times as large) until the bit is clear, then creep 2 counts (1 on the wrist motors) until it is set. In the vendor code both kinds of step move the coupled motors too, by the same rules as the offset vectors in section 5.
 4. The offset move as a slow joint move to the count vectors in section 5, coupled motors included.
 5. No `48`. Record the counts at the end as the session home, which the SDK already does. Section 10 of VENDOR_DLL_PROTOCOL.md maps those counts to angles if the home is taken as the vendor zero.
@@ -440,7 +441,6 @@ Safety points before any of this runs on the arm:
 - The switch bit's polarity on our controller: watch byte 5 while pressing one switch by hand with the motors off.
 - Where `SystemType` lives in the lab's installation (`USBC.INI` was not available), and so whether the ER-4u pre-pass runs.
 - Not traced in the dump:
-  - what ends a gripper move;
   - what clears the homing flag from outside;
   - the peripheral check's string compare;
   - the unit of `Velocity`;

@@ -5,7 +5,7 @@ import unittest
 from scorbot import vendor_home as vh
 from scorbot.state import ERROR_OFFSETS, IMPACT_DETECT_COUNTS, JOINTS
 from tests.test_vendor_home import FIXTURE
-from tests.vendor_home_plant import Plant, commands, run
+from tests.vendor_home_plant import Plant, commands, run, run_generator
 
 THRESHOLDS = (70, 70, 70, 70, 70, 300)
 
@@ -62,6 +62,44 @@ class ImpactModelTests(unittest.TestCase):
         packet = plant.exchange(vh.encode_out(vh.Out(vh.NOP, setpoints=(10000,) * 6), 1))
         self.assertEqual(errors(packet), (0,) * 6)
         self.assertEqual(packet[59], 0)
+
+    def test_forward_off_wait_keeps_driving_through_a_stall_on_the_switch(self):
+        def check(axis):
+            plant = Plant(impact_detect=THRESHOLDS)
+            cfg = vh.AXES[axis]
+            held = []
+
+            def hesitate(n, p):
+                if len(held) < 30 and p.switch_bits() & (1 << axis):
+                    held.append(p.drive[axis])
+                    p.frozen = {axis}
+                else:
+                    p.frozen = set()
+
+            run_generator(lambda first: vh._Run.COARSE[cfg.type](vh._Run(first, 0), axis), plant, on_cycle=hesitate)
+            self.assertEqual(held, [cfg.velocity] * 30)
+
+        for axis in (vh.BASE, vh.WRIST_M1):
+            with self.subTest(axis=axis):
+                check(axis)
+
+    def test_fine_search_runs_after_forward_stall_and_reverse_reentry(self):
+        axis = vh.BASE
+        plant = Plant(bands={axis: (200, 500)}, stops={axis: (-300, 10000)}, impact_detect=THRESHOLDS)
+        held = []
+
+        def hesitate(n, p):
+            if len(held) < 30 and p.drive[axis] < 0 and p.mode[axis] == "H":
+                held.append(n)
+                p.frozen = {axis}
+            else:
+                p.frozen = set()
+
+        outs, _ = run(plant, axes=(axis,), on_cycle=hesitate)
+        self.assertEqual(len(held), 30)
+        zero = next(i for i, out in enumerate(outs) if out.cmd == vh.SET_POSITION)
+        self.assertTrue(any((out.cmd, out.mask, out.arg16) == (vh.MODE, 0xFF, vh.MODE_S) for out in outs[:zero]))
+        self.assertIn(plant.phys[axis], range(498, 501))
 
     def test_shoulder_impact_in_the_elbow_prepass_keeps_the_dll_sequence(self):
         plant = Plant(impact_detect=THRESHOLDS)
