@@ -122,8 +122,6 @@ class LegacyStreamTests(unittest.TestCase):
         sleeping = mock.patch("time.sleep")
         sleeping.start()
         self.addCleanup(sleeping.stop)
-        self.libdef.reset_count_guard()
-        self.addCleanup(self.libdef.reset_count_guard)
 
     def matches(self, packet, text):
         """Whether ``packet`` is the message ``text`` (a libhex template), ignoring the sequence byte."""
@@ -148,7 +146,6 @@ class LegacyStreamTests(unittest.TestCase):
         hold = bytes.fromhex(self.libdef.get_hold(answer()))
         for buffer in (answer(), array("B", answer())):
             with self.subTest(buffer=type(buffer).__name__):
-                self.libdef.reset_count_guard()
                 wire = ShortReadWire(FAIL_AT)
                 reads, results, _ = self.run_stream(wire, buffer=buffer)
                 recovery = wire.sent[FAIL_AT:]
@@ -163,7 +160,6 @@ class LegacyStreamTests(unittest.TestCase):
     def test_a_short_motors_off_read_restores_the_last_complete_reply_and_media(self):
         for buffer in (answer(), array("B", answer())):
             with self.subTest(buffer=type(buffer).__name__):
-                self.libdef.reset_count_guard()
                 # The stream read fails, then four stop replies succeed before motors-off fails.
                 wire = ShortReadWire(FAIL_AT, FAIL_AT + 5)
                 reads, results, _ = self.run_stream(wire, buffer=buffer)
@@ -180,7 +176,6 @@ class LegacyStreamTests(unittest.TestCase):
     def test_a_failed_stop_read_consumes_its_packet_id_and_retries_that_message(self):
         for sequence in (1, 248):     # also cross 255 -> 1 during recovery
             with self.subTest(sequence=sequence):
-                self.libdef.reset_count_guard()
                 wire = ShortReadWire(FAIL_AT, FAIL_AT + 2)
                 _, results, returned = self.run_stream(wire, sequence=sequence)
                 self.assertEqual(results.get_nowait(), 1)
@@ -224,7 +219,6 @@ class LegacyStreamTests(unittest.TestCase):
         for count, following in ((20, (16, self.comm.EXIT)), (20, (self.comm.EXIT,)),
                                  (0, (16, self.comm.EXIT)), (0, (self.comm.EXIT,))):
             with self.subTest(count=count, following=following):
-                self.libdef.reset_count_guard()
                 wire = FlakyWire()
                 encoder_low = 2000 if count == 0 else 0
 
@@ -365,7 +359,6 @@ class LegacyStreamTests(unittest.TestCase):
         hold = bytes.fromhex(self.libdef.get_hold(answer()))
         for buffer in (answer(), array("B", answer())):
             with self.subTest(buffer=type(buffer).__name__):
-                self.libdef.reset_count_guard()
                 wire = ShortReadWire(1)
                 reads, results, _ = self.run_stream(wire, buffer=buffer)
                 recovery = wire.sent[1:]
@@ -399,7 +392,6 @@ class LegacyStreamTests(unittest.TestCase):
     def test_a_failed_motors_off_read_returns_the_last_packet_id_used(self):
         for sequence in (1, 240):     # also cross 255 -> 1
             with self.subTest(sequence=sequence):
-                self.libdef.reset_count_guard()
                 # The stream read fails, the four stop replies succeed, motors-off's third read fails.
                 wire = ShortReadWire(FAIL_AT, FAIL_AT + 4 + 3)
                 _, results, returned = self.run_stream(wire, sequence=sequence)

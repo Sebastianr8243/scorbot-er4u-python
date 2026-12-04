@@ -27,7 +27,7 @@ RESULT_OFFSET = 244
 ALL_ARM_AXES = 0x3F
 """The mask the DLL sends for ``'A'``: the six arm axes, gripper included."""
 MAX_MESSAGES = 80
-"""Ours: ``57`` messages to send before giving up, above ``vendor_home.MAX_LAG`` (60)."""
+"""Ours: ``57`` messages to send before giving up."""
 TOTAL_SECONDS = 5.0
 """Ours: bound on one reading."""
 

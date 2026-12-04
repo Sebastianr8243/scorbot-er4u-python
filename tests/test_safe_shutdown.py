@@ -32,8 +32,6 @@ class LegacyCase(unittest.TestCase):
         sleeping = mock.patch("time.sleep")
         sleeping.start()
         self.addCleanup(sleeping.stop)
-        self.libdef.reset_count_guard()
-        self.addCleanup(self.libdef.reset_count_guard)
 
     def matches(self, packet, text):
         body = bytes.fromhex(text.format("00"))
@@ -72,7 +70,6 @@ class LegacyOrderErrorTests(LegacyCase):
             self.run_order(self.jog(orden), clean)
             for fail_at in (1, 2, 5, clean.writes - 2):
                 with self.subTest(order=orden, fail_at=fail_at):
-                    self.libdef.reset_count_guard()
                     wire = FailWritesWire(fail_at)
                     reads, results, _ = self.run_order(self.jog(orden), wire)
                     self.assert_recovered(reads, results, wire)
@@ -86,7 +83,6 @@ class LegacyOrderErrorTests(LegacyCase):
             self.run_order(self.clamp(orden), clean)
             for fail_at in (1, 3, 6, clean.writes - 1):
                 with self.subTest(order=orden, fail_at=fail_at):
-                    self.libdef.reset_count_guard()
                     wire = FailWritesWire(fail_at)
                     reads, results, _ = self.run_order(self.clamp(orden), wire)
                     self.assert_recovered(reads, results, wire)
@@ -108,7 +104,6 @@ class LegacyOrderErrorTests(LegacyCase):
         self.run_order(stream, clean)
         for fail_at in (clean.writes, clean.writes - 1):    # inside closeMov
             with self.subTest(fail_at=fail_at):
-                self.libdef.reset_count_guard()
                 wire = FailWritesWire(fail_at)
                 reads, results, _ = self.run_order(stream, wire)
                 self.assert_recovered(reads, results, wire)

@@ -58,9 +58,9 @@ def analog_messages(number: int, value: int) -> list[tuple[int, int, int]]:
 
 
 def advanced(last: int, echo: int) -> bool:
-    """Whether ``echo`` is a newer message ID than ``last`` on the 1..255 ring, at most ``MAX_LAG`` ahead.
+    """Whether ``echo`` is a newer message ID than ``last`` on the 1..255 ring, at most 60 IDs ahead.
     A repeated, backward or missing echo is not progress (ours: the DLL counts any reply)."""
-    return 1 <= last <= ID_RING and 1 <= echo <= ID_RING and 1 <= (echo - last) % ID_RING <= vh.MAX_LAG
+    return 1 <= last <= ID_RING and 1 <= echo <= ID_RING and 1 <= (echo - last) % ID_RING <= 60
 
 
 def _check(reply, faulted):
