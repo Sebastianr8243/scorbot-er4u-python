@@ -37,7 +37,7 @@ Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture
 ```
 
 Real runs need `--online`, like the vendor tools; without it they refuse. No other typed gate.
-Vendor Home requires exact `EMPTY`, `CLEAR`, `HOME` at its step. A mismatch aborts.
+Vendor Home requires exact `HOME` at its step (jaws empty, path clear, operator at the stop). A mismatch aborts.
 `--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb;
 `auto` tries device_file and falls back only when the device name is missing.
 
