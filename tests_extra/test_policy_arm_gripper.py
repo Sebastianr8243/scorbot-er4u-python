@@ -19,7 +19,6 @@ from tests.desk_wire import record_gripper
 
 GOLDEN = json.loads((Path(__file__).resolve().parents[1] / "tests/fixtures/dll_lab_gripper.json")
                     .read_text(encoding="utf-8"))["calls"]
-CONFIRMED = dict(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
 
 
 @unittest.skipUnless(find_spec("ruckig"), "needs the planning extra")
@@ -31,7 +30,7 @@ class PolicyArmGripperTests(unittest.TestCase):
         arm = PolicyArm(robot, **kwargs)
         self.addCleanup(arm.close)
         if connect:
-            arm.connect(**CONFIRMED)
+            arm.connect()
         return arm
 
     def test_open_close_and_stream_resume(self):
@@ -133,7 +132,7 @@ class PolicyArmGripperTests(unittest.TestCase):
             with self.assertRaises(ConnectionError):
                 method()
         self.assertEqual(arm.robot.sim.commands, [])
-        arm.connect(**CONFIRMED)
+        arm.connect()
         for flags in ((False, False), (True, False), (False, True)):
             arm.robot._homed, arm.robot._gripper_homed = flags
             before = list(arm.robot.sim.commands)
@@ -288,7 +287,7 @@ class PolicyArmGripperTests(unittest.TestCase):
         robot = SimulatedScorbot(log_path=Path(tmp.name) / "e.jsonl", robot_id="t").__enter__()
         self.addCleanup(robot.__exit__, None, None, None)
         robot.enable()
-        robot.vendor_home(**CONFIRMED)
+        robot.vendor_home()
         stream = robot.start_stream()
         self.reach(robot, stream, self.FAR)
         return robot, stream
@@ -330,7 +329,7 @@ class PolicyArmGripperTests(unittest.TestCase):
             robot.disconnect()
             robot.connect()
             robot.enable()
-            robot.vendor_home(**CONFIRMED)
+            robot.vendor_home()
             robot.sim.counts.update(left)            # back exactly where the stream ended
             with self.assertRaisesRegex(ScorbotError, far):
                 robot.start_stream(resume=True)

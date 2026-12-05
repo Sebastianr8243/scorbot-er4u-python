@@ -1,5 +1,20 @@
 # Contributing
 
+## Rules (2026-12-05)
+
+Goal: control the ScorBot ER-4U from Python (Stack 2, Intelitek's USB driver, no DLL) for LeRobot.
+
+1. One start command: `python scripts/arm.py`. Connect, enable, one Enter to Home, ready.
+2. The red physical stop is the safety. No typed-word prompts or confirmation flags in code.
+3. Copy USBC.dll exactly (decode with REA). No extra checks the DLL does not do.
+4. Keep only what the LeRobot path uses. Delete tools, scripts and docs nothing on that path needs.
+5. Code that moves the arm gets a test on the simulated arm before it runs on the real one.
+
+Verify: `python -m pytest -n 2 -q tests`
+
+Nothing moves the real arm unless the owner is at the red stop and says so.
+
+
 Python SDK, legacy USB protocol code, lab tools and offline research tools for the Intelitek ScorBot ER-4U arm (USB `09F1:0007`, original Controller-USB). The vendor Home through Intelitek's DLL ran on the real arm on 2026-10-20; everything else is unverified on hardware. **To move the arm: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md)** (the vendor-DLL tools in `tools/`). Deeper docs: [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md), [docs/protocol/PROTOCOL.md](docs/protocol/PROTOCOL.md), [docs/manual/HARDWARE_REFERENCE.md](docs/manual/HARDWARE_REFERENCE.md). Old plans, specs, checklists and evidence were in `docs/archive/`, removed in #49; read one with `git show dab41a0^:docs/archive/<file>`.
 
 Each subdirectory has a README.md with module-level rules. Read it before editing there.

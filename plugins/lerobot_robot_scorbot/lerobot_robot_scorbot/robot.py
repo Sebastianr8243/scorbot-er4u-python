@@ -95,10 +95,6 @@ class ScorbotRobotConfig(RobotConfig):
     log_dir: Path = Path("rehearsal/lerobot")
     robot_id: str = "lab-er4u-1"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
-    # The vendor Home on connect (moves the wrist, closes the gripper) needs all three, passed as given.
-    operator_at_stop: bool = False  # an operator is at the physical stop
-    jaws_empty: bool = False        # the gripper jaws are empty
-    wrist_clear: bool = False       # the wrist's path is clear
 
 
 class ScorbotRobot(Robot):
@@ -151,9 +147,6 @@ class ScorbotRobot(Robot):
             raise RuntimeError(f"{self} is already connected.")
         if not self.config.simulate and not self.config.real_arm_confirmed:
             raise ValueError(REAL_ARM_REFUSED)
-        if not (self.config.operator_at_stop and self.config.jaws_empty and self.config.wrist_clear):
-            raise ValueError("Confirm an operator is at the physical stop, the gripper jaws are "
-                             "empty and the wrist's path is clear first")
         log = Path(self.config.log_dir) / f"lerobot-{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}.jsonl"
         try:
             if self.config.simulate:
@@ -169,8 +162,7 @@ class ScorbotRobot(Robot):
                             speed_pct=self.config.speed_pct,
                             step_limit=self.config.step_limit, wrist=True)
             self._arm = arm
-            arm.connect(operator_at_stop=self.config.operator_at_stop, jaws_empty=self.config.jaws_empty,
-                        wrist_clear=self.config.wrist_clear)    # PolicyArm unwinds a partial connection
+            arm.connect()    # PolicyArm unwinds a partial connection
             twins = [cam for cam in self.cameras.values() if hasattr(cam, "attach")]
             if twins:
                 from .sim_cameras import TwinScene

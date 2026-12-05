@@ -439,7 +439,7 @@ class SdkStreamTests(unittest.TestCase):
         self.addCleanup(self.robot.disconnect)
         self.robot.STOP_SETTLE_INTERVAL_S = 0.001
         self.robot.enable()
-        self.robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        self.robot.vendor_home()
 
     def test_a_usb_error_faults_without_close_and_is_reported_once(self):
         link = self.robot.dry_link

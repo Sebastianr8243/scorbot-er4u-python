@@ -334,8 +334,8 @@ def connect_and_home(robot, write, rec, prompt, command: OpenCommand, declined_a
     observe_leds("after_enable", write, rec, expect_motors="lit",
                  expect_power="green", require_expected=True)
     if vendor:
-        command.start("home", {"method": "vendor", "jaws_empty": True, "wrist_clear": True})
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        command.start("home", {"method": "vendor"})
+        robot.vendor_home()
     else:
         command.start("home", {"start_position_confirmed": True})
         robot.home(start_position_confirmed=True)

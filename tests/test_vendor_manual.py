@@ -440,7 +440,7 @@ class Planner(unittest.TestCase):
 def ready():
     robot = SimulatedScorbot().connect()
     robot.enable()
-    robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+    robot.vendor_home()
     return robot
 
 

@@ -113,9 +113,8 @@ def _run() -> int:
                 robot.enable()
                 observe_leds("after_enable", write, rec, expect_motors="lit",
                              expect_power="green", require_expected=True)
-                confirmed = dict(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
                 command.start("home", {"method": "vendor", **confirmed})
-                robot.vendor_home(**confirmed)
+                robot.vendor_home()
                 command_id = command.take()
                 home_state = robot.get_state()
                 write("home_complete", method="vendor", state=asdict(home_state))

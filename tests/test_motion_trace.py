@@ -128,7 +128,7 @@ class JogTraceTests(unittest.TestCase):
         robot = SimulatedScorbot(controller=controller, log_path=self.log).connect()
         robot._trace = controller.trace = PacketTrace()
         robot.enable()
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         return robot
 
     def test_jog_logs_the_packets_it_exchanged(self):
@@ -242,7 +242,7 @@ class JogTraceTests(unittest.TestCase):
         robot = SimulatedScorbot(log_path=self.log).connect()
         try:
             robot.enable()
-            robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            robot.vendor_home()
             robot.jog_joint("base", 1.0)
         finally:
             robot.disconnect()

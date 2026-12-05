@@ -28,7 +28,6 @@ except ImportError:                                     # plain `unittest discov
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "dll_lab_gripper.json").read_text(encoding="utf-8"))
 GOLDEN = FIXTURE["calls"]
 JAW = json.loads((Path(__file__).parent / "fixtures" / "dll_lab_jaw.json").read_text(encoding="utf-8"))["jaw"]
-CONFIRMED = dict(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
 REFUSAL = "Home the arm before moving the gripper"
 
 
@@ -248,7 +247,7 @@ class Simulated(unittest.TestCase):
             pass
 
     def test_after_a_vendor_home_open_then_close_reach_the_targets(self):
-        self.robot.vendor_home(**CONFIRMED)
+        self.robot.vendor_home()
         opened = self.robot.open_gripper()
         self.assertTrue(opened.full_travel)
         self.assertGreater(opened.moved_counts, vg.RANGE_ENC - vg.AT_TARGET_COUNTS)
@@ -267,7 +266,7 @@ class Simulated(unittest.TestCase):
             self.robot.open_gripper()
 
     def test_jaw_to_a_width_in_mm(self):
-        self.robot.vendor_home(**CONFIRMED)
+        self.robot.vendor_home()
         half = self.robot.move_gripper_mm(40)
         self.assertEqual(half.direction, "open")
         self.assertAlmostEqual(half.planned_counts, 2857, delta=1)   # from where the jaw is, not from 0
@@ -278,7 +277,7 @@ class Simulated(unittest.TestCase):
         self.assertAlmostEqual(narrower.planned_counts, 2857 - 714, delta=1)
 
     def test_a_width_queued_behind_another_move_picks_its_direction_after_it(self):
-        self.robot.vendor_home(**CONFIRMED)
+        self.robot.vendor_home()
         result = {}
 
         def queued():
@@ -302,14 +301,14 @@ class Simulated(unittest.TestCase):
             self.robot.move_gripper_mm(40)
 
     def test_a_fault_clears_the_gripper_home(self):
-        self.robot.vendor_home(**CONFIRMED)
+        self.robot.vendor_home()
         self.robot._latch_fault("test")
         with self.assertRaises(ScorbotError):
             self.robot.open_gripper()
         self.assertFalse(self.robot._homed and self.robot._gripper_homed)
 
     def test_a_stop_request_ends_it_with_motion_stopped(self):
-        self.robot.vendor_home(**CONFIRMED)
+        self.robot.vendor_home()
         self.robot.sim.vendor_hook = lambda count, plant: count == 8 and self.robot.request_stop()
         with self.assertRaises(MotionStopped):
             self.robot.open_gripper()

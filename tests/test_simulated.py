@@ -13,7 +13,7 @@ def ready_robot(**kwargs):
     from scorbot.simulated import SimulatedScorbot
     robot = SimulatedScorbot(**kwargs).connect()
     robot.enable()
-    robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+    robot.vendor_home()
     return robot
 
 
@@ -110,7 +110,7 @@ class SimulatedRobotTests(unittest.TestCase):
             robot = SimulatedScorbot(controller=controller, log_path=log).connect()
             try:
                 robot.enable()
-                robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+                robot.vendor_home()
                 robot.jog_joint("base", 1.0)
             finally:
                 robot.disconnect()

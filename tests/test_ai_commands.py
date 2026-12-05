@@ -6,7 +6,6 @@ import unittest
 from unittest import mock
 
 from scripts import ai_commands
-from scorbot import cli
 
 
 def preview(*args):
@@ -44,8 +43,7 @@ class CommandTests(unittest.TestCase):
         for sim in ([], ["--sim"]):
             output = preview("rollout", "--model", "models/act", *sim)
             for flag in ("lerobot-rollout", "--strategy.type=base", "--policy.path=models/act",
-                         "--robot.type=scorbot", "--return_to_initial_position=false",
-                         *cli.ROBOT_SAFETY_FLAGS):
+                         "--robot.type=scorbot", "--return_to_initial_position=false"):
                 self.assertIn(flag, output)
             self.assertEqual("--robot.simulate=true" in output, bool(sim))
             self.assertIn("--device=cpu", output)

@@ -36,7 +36,6 @@ If activation is unavailable, call `python.exe`, `lerobot-record.exe` and `lerob
 ```powershell
 lerobot-record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_joint_keys `
   --robot.cameras="{front: {type: scorbot_twin, camera: front, width: 320, height: 240}, wrist: {type: scorbot_twin, camera: wrist, width: 320, height: 240}}" `
-  --robot.operator_at_stop=true --robot.jaws_empty=true --robot.wrist_clear=true `
   --dataset.repo_id=local/my_first_sim_demo --dataset.root=rehearsal/my_first_sim_demo --dataset.single_task="move the arm" `
   --dataset.push_to_hub=false --dataset.num_episodes=2 --dataset.episode_time_s=20 --dataset.reset_time_s=5 --dataset.fps=10 `
   --dataset.video=false --play_sounds=false
@@ -55,7 +54,6 @@ Replay episode 0 with the same simulator robot and camera arguments:
 ```powershell
 lerobot-replay --robot.type=scorbot --robot.simulate=true `
   --robot.cameras="{front: {type: scorbot_twin, camera: front, width: 320, height: 240}, wrist: {type: scorbot_twin, camera: wrist, width: 320, height: 240}}" `
-  --robot.operator_at_stop=true --robot.jaws_empty=true --robot.wrist_clear=true `
   --dataset.repo_id=local/my_first_sim_demo --dataset.root=rehearsal/my_first_sim_demo --dataset.episode=0 --dataset.fps=10 `
   --play_sounds=false
 ```
@@ -70,7 +68,6 @@ After those checks, the existing record command can select the real `scorbot.Sco
 
 ```powershell
 --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
-  --robot.operator_at_stop=true --robot.jaws_empty=true --robot.wrist_clear=true `
   --robot.log_dir=logs/lerobot-real
 ```
 
@@ -111,7 +108,7 @@ local synthetic MJPEG server; **unverified on real ESP32 hardware**.
 |---|---|
 | Observation | `base.pos`, `shoulder.pos`, `elbow.pos`, `pitch.pos`, `roll.pos`: measured degrees from home (vendor prior, uncalibrated), plus one `(height, width, 3)` frame per camera. Pitch is the gripper's angle to the floor and roll its roll, both from the two coupled wrist motors through `scorbot.source_model` (`PolicyArm(wrist=True)`); holding pitch while the shoulder or elbow moves leaves the wrist motors still. Signs from the source model (positive pitch lifts), unverified; the legacy wrist-pitch jog moves about 1.22 times further per degree than the model says. `gripper.pos`: the measured jaw in percent open, `100 x count / RangeEnc` (0 closed, 100 open) |
 | Action | the same six keys. `gripper.pos` is binary: below 50 closes, 50 or more opens, missing or not a number holds; a change pauses the stream for the blocking vendor gripper move and restarts it (that frame is slow), and `send_action` returns the value applied, 0 or 100. A fault during the move disconnects. The five joints are an absolute target. `PolicyArm` clamps it: 0.5 degree per call (or, with `step_limit=speed`, what `speed_pct` of the vendor's MaxSpeed covers since the last call, at most 1.5 degrees), both Intelitek travel windows (ROB_4u joint angles and EncLimit absolute counts) after vendor Home, 1.5 degrees ahead of the measured joint; for pitch and roll each, one wrist motor carrying both. Call at least every 0.5 s or the stream holds |
-| Config | `simulate` (true for rehearsal; false requires `real_arm_confirmed=true`, default false), `operator_at_stop`, `jaws_empty`, `wrist_clear` (all three must be true, default false: connect runs the vendor Home, which moves the wrist and closes the gripper), `log_dir` (the controller event log, default `rehearsal/lerobot`), `robot_id`, `cameras`, plus LeRobot's `id` and `calibration_dir` |
+| Config | `simulate` (true for rehearsal; false requires `real_arm_confirmed=true`, default false) (connect runs the vendor Home, which moves the wrist and closes the gripper), `log_dir` (the controller event log, default `rehearsal/lerobot`), `robot_id`, `cameras`, plus LeRobot's `id` and `calibration_dir` |
 | Name | `scorbot_sim` for simulation, `scorbot` for real sessions; `lerobot-record` writes this as the dataset's `robot_type` (a v3 dataset has no `data_source` field) |
 
 ## Teleoperators
