@@ -13,7 +13,7 @@ from scorbot.lab.session import EXIT_OK, LabSession
 from scorbot.simulated import SimulatedController
 
 PROFILE = LabProfile("lab-er4u-1", "A-12", "C-3", "WinUSB", "SR")
-TO_LOOP = ["y"] * 4 + ["n", "g", "pose matches photo", "EMPTY", "CLEAR", "HOME", "y", "g", "all axes homed", "y"]
+TO_LOOP = ["y"] * 4 + ["n", "g", "pose matches photo", "HOME", "y", "g", "all axes homed", "y"]
 ARM = ["a", "door", "y", "g", "ARM"]
 FINISH = ["x", "n", "g"]
 JOG_ORDERS = set(range(4, 14))

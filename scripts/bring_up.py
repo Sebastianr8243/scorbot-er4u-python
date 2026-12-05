@@ -33,6 +33,11 @@ def _check_state(state):
         raise ScorbotError("Controller reports position error counts; abort and inspect")
 
 
+def _shown(state):
+    """Counts for the operator to read: signed, so -141 does not print as 65395. Display only."""
+    return list((state.signed_encoder_counts or state.encoder_counts).values())
+
+
 def _check_move(before, after, expected):
     for motor in JOINTS:
         moved = signed_count_delta(after.encoder_counts[motor], before.encoder_counts[motor])
@@ -144,8 +149,8 @@ def run(args, handle, *, robot_factory=None, ask=None, emit=print):
                 raise ScorbotError("Enable did not complete")
             record("step_pass", step=step, before=asdict(before) if before else None,
                    after=asdict(after))
-            say(f"PASS {step} counts {list(before.encoder_counts.values()) if before else 'unavailable'}"
-                f" -> {list(after.encoder_counts.values())}")
+            say(f"PASS {step} counts {_shown(before) if before else 'unavailable'}"
+                f" -> {_shown(after)}")
 
         def probe():
             if args.simulate:
@@ -159,7 +164,7 @@ def run(args, handle, *, robot_factory=None, ask=None, emit=print):
 
         def home():
             confirm("HOME", "Vendor Home moves every axis: jaws empty, path clear, operator at physical stop")
-            robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            robot.vendor_home()
 
         def jog(target):
             before_move = robot._motion_state()
@@ -227,8 +232,8 @@ def run(args, handle, *, robot_factory=None, ask=None, emit=print):
         record("step_fail", step=step, error=str(exc), before=asdict(before) if before else None,
                after=asdict(after) if after else None)
         say(f"FAIL {step}: {exc}; counts "
-            f"{list(before.encoder_counts.values()) if before else 'unavailable'} -> "
-            f"{list(after.encoder_counts.values()) if after else 'unavailable'}; ABORT")
+            f"{_shown(before) if before else 'unavailable'} -> "
+            f"{_shown(after) if after else 'unavailable'}; ABORT")
     finally:
         if robot is not None:
             try:

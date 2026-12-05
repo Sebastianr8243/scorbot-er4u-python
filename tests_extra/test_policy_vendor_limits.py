@@ -122,7 +122,7 @@ def test_act_refuses_before_connect_or_after_home_is_invalidated():
 @pytest.mark.parametrize("wrist", [False, True])
 def test_policy_stream_checks_vendor_windows_on_targets_and_setpoints(tmp_path, wrist):
     arm = PolicyArm(SimulatedScorbot(log_path=tmp_path / "sim.jsonl"), wrist=wrist)
-    arm.connect(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+    arm.connect()
     try:
         core = arm._stream.core
         target = dict.fromkeys(core.motors, 0)

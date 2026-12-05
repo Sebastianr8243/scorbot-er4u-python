@@ -31,7 +31,7 @@ from scorbot import Scorbot
 with Scorbot(log_path="session.jsonl") as robot:
     print(asdict(robot.get_state()))  # Raw controller counts, not joint angles.
     robot.enable()
-    robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)  # moves every axis; the only home a jog accepts
+    robot.vendor_home()  # moves every axis; the only home a jog accepts
     robot.jog_joint("base", 1, speed=10)  # Relative one-degree jog.
     robot.disable()
 ```
@@ -48,7 +48,7 @@ Legacy homing switch searches now have a provisional 30-second deadline per axis
 
 ## PolicyArm binary gripper (desk-only)
 
-After `PolicyArm.connect(operator_at_stop=True, jaws_empty=True, wrist_clear=True)` finishes its
+After `PolicyArm.connect()` finishes its
 vendor Home, call `arm.open_gripper()` or `arm.close_gripper()`. Each call blocks: it ends the joint
 stream, invokes the existing vendor gripper, then starts a new joint stream with the same speed,
 wrist setting and home reference. Joint targets remain unchanged; the new stream initially holds

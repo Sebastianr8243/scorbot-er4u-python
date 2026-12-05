@@ -188,7 +188,7 @@ class CalibrationTests(unittest.TestCase):
         robot = SimulatedScorbot().connect()
         self.addCleanup(robot.disconnect)
         robot.enable()
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         queued = list(robot.sim.commands)
         with self.assertRaises(ValueError) as caught:
             robot.jog_joint("shoulder", 4.0)
@@ -211,7 +211,7 @@ class CalibrationTests(unittest.TestCase):
                 robot = SimulatedScorbot().connect()
                 self.addCleanup(robot.disconnect)
                 robot.enable()
-                robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+                robot.vendor_home()
                 for _ in range(allowed):
                     robot.jog_joint("elbow", sign * 5.0)
                 queued = list(robot.sim.commands)
@@ -228,7 +228,7 @@ class CalibrationTests(unittest.TestCase):
         robot = SimulatedScorbot().connect()
         self.addCleanup(robot.disconnect)
         robot.enable()
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         # A vendor-valid coupled pose, near the elbow's -115 degree boundary.
         robot.sim.counts.update(shoulder=-16000, elbow=-7000,
                                 wrist_motor_1=-2000, wrist_motor_2=2000)

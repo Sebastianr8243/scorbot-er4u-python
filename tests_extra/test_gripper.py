@@ -233,7 +233,7 @@ class SdkGripperTests(SimulatedRobotCase):
     def robot(self, **controller_kwargs):
         from scorbot import vendor_gripper
         robot = super().robot(**controller_kwargs)
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         # The Home leaves the gripper at count 0 and RangeEnc 5000 reads back as 5000 (until 2026-11-04 the
         # old decode read both one low on the positive side; docs/requirements/count-frame.md).
         self.travel = vendor_gripper.RANGE_ENC
@@ -317,7 +317,7 @@ class SdkGripperTests(SimulatedRobotCase):
         robot.home(start_position_confirmed=True)              # the legacy Home does not zero the gripper
         with self.assertRaises(ScorbotError):
             robot.open_gripper()
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         self.assertTrue(robot.open_gripper().full_travel)
         with self.assertRaises(ValueError):
             robot.move_gripper("squeeze")

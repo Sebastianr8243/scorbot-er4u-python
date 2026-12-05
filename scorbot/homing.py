@@ -121,8 +121,7 @@ class HomingMixin:
             self._record(kind, error=self._fault)
             raise
 
-    def vendor_home(self, *, operator_at_stop: bool = False, jaws_empty: bool = False,
-                    wrist_clear: bool = False, controller_version: int = 0):
+    def vendor_home(self, *, controller_version: int = 0):
         """Home every axis the way the vendor's software does, from any pose near home.
 
         Runs ``scorbot.vendor_home``: the ER-4u pre-pass (shoulder, elbow, **close the gripper**,
@@ -136,8 +135,8 @@ class HomingMixin:
         limits and the emergency and impact checks follow the vendor homing trace. Types 14 and
         15 use stall and distance to end coarse search passes.
 
-        Needs: an operator at the physical stop, empty jaws, a clear wrist path, motors enabled,
-        no stream, and switch bits below 32. Any error, a stop request or an interrupt first
+        Needs: motors enabled, no stream, and switch bits below 32. The red physical stop is the
+        operator's safety; there are no typed confirmations. Any error, a stop request or an interrupt first
         sends the vendor's stop (``47``, ``4D 0`` to every motor, hold the setpoints, ``4F FF
         53``), then switches the motors off and latches a fault: the counters may be partly
         zeroed, so build a new ``Scorbot`` before going on. ``request_stop`` ends it that way.
@@ -147,9 +146,6 @@ class HomingMixin:
         with self._motion_lock:
             self._stream_resume_from = None
             self._refuse_if_streaming()
-            if not (operator_at_stop and jaws_empty and wrist_clear):
-                raise ValueError("Confirm an operator is at the physical stop, the gripper jaws are "
-                                 "empty and the wrist's path is clear first")
             if self._device is None:
                 raise ScorbotError("Not connected")
             if not self._enabled:

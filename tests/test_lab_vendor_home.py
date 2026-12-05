@@ -50,7 +50,7 @@ class VendorHomeSessionTests(unittest.TestCase):
         return {c[0] for c in self.ctrl.commands if c}
 
     def test_a_full_vendor_home_session(self):
-        code = self.run_session(BEFORE_HOME + ["EMPTY", "CLEAR"] + HOME_OK + END)
+        code = self.run_session(BEFORE_HOME + HOME_OK + END)
         self.assertEqual(code, EXIT_OK)
         self.assertEqual(self.rows[0]["home_method"], "vendor")
         self.assertEqual([row.get("method") for row in self.of("home_complete")], ["vendor"])
@@ -60,28 +60,15 @@ class VendorHomeSessionTests(unittest.TestCase):
         for text in ("Vendor home", "CLOSES THE GRIPPER", "37 degrees", "physical stop", "1 degree jog"):
             self.assertIn(text, shown)
 
-    def test_the_jaws_must_be_confirmed_empty_before_anything_is_enabled(self):
-        code = self.run_session(BEFORE_HOME + ["no", "CLEAR", "HOME"])
-        self.assertEqual(code, EXIT_DECLINED)
-        self.assertNotIn(VENDOR_HOME_ORDER, self.orders())
-        self.assertNotIn(17, self.orders())                                   # motors never switched on
-        self.assertFalse(self.ctrl.motors_on)
-
-    def test_the_wrist_path_must_be_confirmed_clear_before_anything_is_enabled(self):
-        code = self.run_session(BEFORE_HOME + ["EMPTY", "no", "HOME"])
-        self.assertEqual(code, EXIT_DECLINED)
-        self.assertNotIn(VENDOR_HOME_ORDER, self.orders())
-        self.assertNotIn(17, self.orders())
-
     def test_typing_anything_but_home_declines(self):
-        code = self.run_session(BEFORE_HOME + ["EMPTY", "CLEAR", "go"])
+        code = self.run_session(BEFORE_HOME + ["go"])
         self.assertEqual(code, EXIT_DECLINED)
         self.assertNotIn(VENDOR_HOME_ORDER, self.orders())
         self.assertNotIn(17, self.orders())
 
     def test_a_home_that_fails_ends_the_session_with_the_motors_off(self):
         self.ctrl.vendor_hook = lambda n, plant: setattr(plant, "emergency", n > 150)
-        code = self.run_session(BEFORE_HOME + ["EMPTY", "CLEAR", "HOME", "y", "g"] + END)
+        code = self.run_session(BEFORE_HOME + ["HOME", "y", "g"] + END)
         self.assertEqual(code, EXIT_FAILED)
         self.assertFalse(self.ctrl.motors_on)
         self.assertEqual(self.of("home_complete"), [])

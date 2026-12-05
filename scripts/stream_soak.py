@@ -205,7 +205,7 @@ def scenario(fault, seconds, folder, log, seed):
         try:
             robot.connect()
             robot.enable()
-            robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            robot.vendor_home()
             stream = robot.start_stream(travel_cap_deg=1.0, hold_timeout_s=HOLD_S)
             wire.stream = stream
             targets = Targets(stream.core.bounds, seed)

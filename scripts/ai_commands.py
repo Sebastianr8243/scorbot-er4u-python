@@ -3,8 +3,6 @@
 import argparse
 import re
 
-from scorbot.cli import ROBOT_SAFETY_FLAGS
-
 
 def quote(argument):
     if re.fullmatch(r"[A-Za-z0-9_./:=\\-]+", argument):
@@ -35,7 +33,7 @@ def main(argv=None):
                  f"--batch_size={args.batch_size}", "--policy.push_to_hub=false"]
     else:
         flags = ["lerobot-rollout", "--strategy.type=base", f"--policy.path={args.model}",
-                 "--robot.type=scorbot", *ROBOT_SAFETY_FLAGS, "--device=cpu",
+                 "--robot.type=scorbot", "--device=cpu",
                  "--return_to_initial_position=false"]
         if args.sim:
             flags.append("--robot.simulate=true")

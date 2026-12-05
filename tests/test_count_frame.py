@@ -385,7 +385,7 @@ class HomeReachTests(unittest.TestCase):
         robot = SimulatedScorbot().__enter__()
         self.addCleanup(robot.__exit__, None, None, None)
         robot.enable()
-        robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        robot.vendor_home()
         return robot
 
     def test_a_stream_refuses_a_motor_past_the_home_reach_and_names_it(self):

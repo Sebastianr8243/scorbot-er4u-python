@@ -159,7 +159,7 @@ class PolicyArmTeachTests(unittest.TestCase):
         robot = SimulatedScorbot(log_path=Path(tmp.name) / "e.jsonl", robot_id="t")
         arm = PolicyArm(robot)
         with teach_after_setpoints(robot):
-            arm.connect(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            arm.connect()
             self.addCleanup(arm.close)
             arm.act({"base": 1.0})
             self.assertTrue(wait_for_stop(arm._stream))
@@ -183,7 +183,7 @@ class PolicyArmTeachTests(unittest.TestCase):
                                side_effect=lambda **kw: dataclasses.replace(real(**kw), teach_mode=True)), \
                 mock.patch.object(robot, "enable") as enable, \
                 self.assertRaisesRegex(ScorbotError, "teach mode"):
-            arm.connect(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            arm.connect()
         enable.assert_not_called()
         self.assertFalse(arm.is_connected)
         self.assertIsNone(robot._device)
@@ -205,7 +205,7 @@ class PolicyArmTeachTests(unittest.TestCase):
         with mock.patch.object(robot, "get_state", side_effect=state), \
                 mock.patch.object(robot, "vendor_home") as home, \
                 self.assertRaisesRegex(ScorbotError, "teach mode"):
-            arm.connect(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+            arm.connect()
         home.assert_not_called()
         self.assertIsNone(robot._device)
 
