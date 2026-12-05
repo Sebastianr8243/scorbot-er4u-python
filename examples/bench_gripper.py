@@ -113,7 +113,7 @@ def _run() -> int:
                 robot.enable()
                 observe_leds("after_enable", write, rec, expect_motors="lit",
                              expect_power="green", require_expected=True)
-                command.start("home", {"method": "vendor", **confirmed})
+                command.start("home", {"method": "vendor"})
                 robot.vendor_home()
                 command_id = command.take()
                 home_state = robot.get_state()
