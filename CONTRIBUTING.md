@@ -12,7 +12,7 @@ Goal: control the ScorBot ER-4U from Python (Stack 2, Intelitek's USB driver, no
 
 Verify: `python -m pytest -n 2 -q tests`
 
-Nothing moves the real arm unless the owner is at the red stop and says so.
+Nothing moves the real arm unless a person is at the red stop and says go.
 
 
 Python SDK, legacy USB protocol code, lab tools and offline research tools for the Intelitek ScorBot ER-4U arm (USB `09F1:0007`, original Controller-USB). The vendor Home through Intelitek's DLL ran on the real arm on 2026-10-20; everything else is unverified on hardware. **To move the arm: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md)** (the vendor-DLL tools in `tools/`). Deeper docs: [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md), [docs/protocol/PROTOCOL.md](docs/protocol/PROTOCOL.md), [docs/manual/HARDWARE_REFERENCE.md](docs/manual/HARDWARE_REFERENCE.md). Old plans, specs, checklists and evidence were in `docs/archive/`, removed in #49; read one with `git show dab41a0^:docs/archive/<file>`.
