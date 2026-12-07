@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from scorbot import vendor_home as vh
-from tests.vendor_home_plant import Plant, commands, run, run_generator
+from tests.vendor_home_plant import LaggedPlant, Plant, commands, run, run_generator
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "vendor_home_trace05.json").read_text(encoding="utf-8"))
 """The lab DLL against the gripper-stop model: trace04 (2008 build, no gripper stops, so its gripper moves
@@ -69,6 +69,67 @@ class GoldenTests(unittest.TestCase):
         # The model's axes follow the setpoints in mode S, so a large gap would be a lurch on the real arm.
         gap = max_setpoint_gap(Plant())
         self.assertLess(gap, 1100, f"largest setpoint-to-measured gap {gap}")
+
+
+class LaggedControllerTests(unittest.TestCase):
+    def test_no_setpoint_jumps_when_the_controller_answers_late(self):
+        # 2026-12-07 on the arm, about 30 messages late. Run 1: the shoulder was zeroed at count 336 while the
+        # replies still read 336, the setpoint stayed there, impact on the shoulder. Run 2: the roll offset move
+        # ended with 47 while 30 setpoints were queued; 47 dropped them, the setpoint jumped about 190 counts,
+        # impact on wrist m1.
+        for version in (0, 9):
+            for lag in (0, 6, 20, 30):
+                with self.subTest(version=version, lag=lag):
+                    plant = LaggedPlant(lag)
+                    _, result = run(plant, version=version, lag=lag)
+                    self.assertEqual(result.axes_done, vh.HOMING_SEQUENCE)
+                    self.assertLessEqual(plant.worst_gap, 70)        # ImpactDetect, ER4AxN.ini
+
+
+class ReplayingControllerTests(unittest.TestCase):
+    def test_a_controller_that_re_runs_old_messages_after_a_47_only_repeats_a_hold(self):
+        # 2026-12-07 run 4: after a 47 the echo went back from 74 to 46 and the wrist followed the offset move's
+        # old setpoints about 100 counts back; impact on both wrist motors.
+        for lag in (0, 20):
+            with self.subTest(lag=lag):
+                plant = LaggedPlant(lag, replay_every=3, replay_after_drives=False)
+                _, result = run(plant, lag=lag)
+                self.assertEqual(result.axes_done, vh.HOMING_SEQUENCE)
+                self.assertGreater(plant.replays, 10)
+                self.assertLessEqual(plant.worst_gap, 70)
+
+    def test_a_re_run_after_a_short_drive_stops_the_home_before_any_setpoint_jump(self):
+        # Re-running a drive that is still among the last 49 messages would drive the motor again; nothing can wait
+        # before a stop's 47, so the home stops with 578 instead.
+        for lag in (0, 20):
+            with self.subTest(lag=lag):
+                plant = LaggedPlant(lag, replay_every=3)
+                with self.assertRaises(vh.HomeError) as caught:
+                    run(plant, lag=lag)
+                self.assertEqual(caught.exception.code, vh.ERR_REPLAY)
+                self.assertLessEqual(plant.worst_gap, 70)
+
+    def test_a_re_run_over_anything_but_holds_stops_the_home(self):
+        def moved_then_replayed(first):
+            home = vh._Run(first, 0)
+            home.setp[vh.SHOULDER] += 5                # a setpoint change: the controller's last messages differ
+            yield from home.cycle()
+            yield from home.cycle()
+        home = moved_then_replayed(vh.Reply((0,) * 6, 0, 0.0, echo=60))
+        next(home)
+        next_reply = vh.Reply((0,) * 6, 0, 0.0, echo=61)
+        home.send(next_reply)
+        with self.assertRaises(vh.HomeError) as caught:
+            home.send(vh.Reply((0,) * 6, 0, 0.0, echo=13))    # back 48
+        self.assertEqual(caught.exception.code, vh.ERR_REPLAY)
+
+    def test_a_forward_leap_is_not_a_re_run(self):
+        run_ = vh._Run(vh.Reply((0,) * 6, 0, 0.0, echo=100), 0)
+        steps = run_.wait(1)
+        next(steps)
+        with self.assertRaises(StopIteration):
+            steps.send(vh.Reply((0,) * 6, 0, 0.0, echo=150))
+        self.assertEqual(run_.replays, 0)
 
 
 def max_setpoint_gap(plant):
@@ -180,7 +241,7 @@ class SafetyTests(unittest.TestCase):
     def test_a_planner_move_finishes_its_setpoints_without_waiting_for_measured_counts(self):
         plant = Plant(frozen={vh.SHOULDER})
         outs, _ = run_generator(lambda first: vh._Run(first, 0).ramp({vh.SHOULDER: 100}, vh.SHOULDER),
-                                plant, max_cycles=30)
+                                plant, max_cycles=200)
         self.assertEqual(outs[-1].cmd, vh.CLEAR)
         self.assertEqual(outs[-1].setpoints[vh.SHOULDER], plant.reported(vh.SHOULDER) + 100)
 
@@ -429,7 +490,12 @@ class SearchTimingTests(unittest.TestCase):
         with mock.patch.dict(home.COARSE, {14: reverse_completed}):
             search = home.axis(vh.BASE, slave=False, fine=True, offset=0)
             self.assertEqual(next(search).cmd, vh.NOP)
-            self.assertEqual(search.send(self.reply(vh.BASE, on=True)).cmd, vh.CLEAR)
+            sent = []
+            while len(sent) < 2:          # fine search: 47 then Mode S, after it settles; the tail's 47 is followed by Mode T
+                out = search.send(self.reply(vh.BASE, on=True))
+                if out.cmd != vh.NOP:
+                    sent.append((out.cmd, out.arg16))
+            self.assertEqual(sent, [(vh.CLEAR, 0), (vh.MODE, vh.MODE_S)])
 
     def test_gripper_counts_down_from_drive_echo_and_samples_in_that_window(self):
         for moving, countdown in ((True, 120), (False, 12)):

@@ -50,6 +50,15 @@ ERR_BAD_REPLY, ERR_STOPPED = 575, 14
 """A reply that cannot be read; a stop or cancel asked for from outside (14 is the legacy ``STOPPED``)."""
 ERR_USB = 577
 """The USB link failed part-way (raised by the worker through ``VendorHomeSource.interrupt``)."""
+ERR_REPLAY = 578
+"""Ours: the controller re-ran old messages (its echoed ID went back) while they were not all plain holds."""
+REPLAY_DEPTH = 50
+"""How far back the controller can re-run: on 2026-12-07 the echoed ID went back to 49 below the last ID sent
+(five times, three right after a ``47``), and the arm followed the old setpoints. ``settle`` waits until this many
+plain holds (``0D``, setpoints unchanged) in a row have been sent, so a re-run repeats only the hold."""
+REPLAY_SAFE_COUNTS = 35
+"""A re-run message is harmless if its setpoints are within this of the current ones (half of ImpactDetect 70)
+and its command does nothing when repeated (``0D``, ``47``, a mode, ``4D`` 0)."""
 
 
 class HomeError(Exception):
@@ -201,16 +210,50 @@ class _Run:
         self.t0 = first.now
         self.axis_t0 = first.now
         self.aborting = False
+        self.quiet = 0                    # plain holds in a row, the last message included
+        self.last_setp = None
+        self.recent = []                  # (cmd, arg32, setpoints) of the last REPLAY_DEPTH messages sent
+        self.last_echo = first.echo if first.echo > 0 else None
+        self.replays = 0                  # harmless re-runs seen (the echo went back over plain holds only)
 
     # --- primitives ---------------------------------------------------------------------------
     def send(self, cmd, mask=0, arg16=0, arg32=0):
-        self.reply = yield Out(cmd, mask, arg16, arg32, tuple(self.setp), self.aborting)
+        setp = tuple(self.setp)
+        same = setp == self.last_setp
+        self.quiet = self.quiet + 1 if cmd == NOP and same else 0
+        self.recent = (self.recent + [(cmd, arg32, setp)])[-REPLAY_DEPTH:]
+        self.last_setp = setp
+        self.reply = yield Out(cmd, mask, arg16, arg32, setp, self.aborting)
         self.cycles += 1
+        echo = self.reply.echo
+        if echo > 0:
+            back = (self.last_echo - echo) % ID_RING if self.last_echo is not None else 0
+            self.last_echo = echo
+            if 0 < back < ID_RING // 2:
+                if not self.replay_was_harmless() and not self.aborting:
+                    raise HomeError(ERR_REPLAY, f"the controller re-ran old messages (echo went back {back}) "
+                                                f"that were not all holds near the current setpoints")
+                self.replays += 1
         if self.reply.emergency and not self.aborting:
             raise HomeError(ERR_EMERGENCY, "emergency input active")
         if self.reply.pendant_abort and not self.aborting:
             raise HomeError(ERR_STOPPED, "pendant Abort pressed")
         return self.reply
+
+    def replay_was_harmless(self):
+        """A re-run repeats the last messages sent. Harmless if every one up to the latest ``47`` repeats to no
+        effect: no zero, drive, motor or slave command, and setpoints within ``REPLAY_SAFE_COUNTS`` of the current
+        ones (a setpoint from before a ``48`` is far off). What came after that ``47`` runs again in order."""
+        if len(self.recent) < REPLAY_DEPTH:
+            return False
+        clears = [i for i, (cmd, _, _) in enumerate(self.recent) if cmd == CLEAR]
+        window = self.recent[:clears[-1] + 1] if clears else self.recent
+        for cmd, arg32, setp in window:
+            if cmd in (SET_POSITION, SLAVE, MOTORS, CONTROL_OFF) or (cmd == MOVE and arg32 != 0):
+                return False
+            if max(abs(a - b) for a, b in zip(setp, self.setp)) > REPLAY_SAFE_COUNTS:
+                return False
+        return True
 
     def cycle(self):
         return self.send(NOP)
@@ -241,8 +284,36 @@ class _Run:
                 pending -= (self.reply.echo - echo) % ID_RING
                 echo = self.reply.echo
 
+    def settle(self, axis=None):
+        """Wait until the replies' counts include everything sent. The arm answers about 30 messages late
+        (2026-12-07), so counts read earlier are old ones (pre-zero ones after ``48``), and a ``47`` sent earlier
+        drops what is still queued: the echoed ID jumped from 107 to the ``47``'s 140, and the setpoint jumped
+        with it. Every ``47`` that ends a setpoint move and every ``hold`` comes after this; the ``47`` that stops
+        a drive or an abort does not wait.
+
+        Then it keeps holding until the last ``REPLAY_DEPTH`` messages are all plain holds: the controller can
+        re-run its last 49 messages (2026-12-07), and must then find nothing but this hold to repeat."""
+        yield from self.drain(axis)
+        yield from self.wait(2)           # the counts are one reply behind the echoed ID
+        yield from self.quiet_down(axis)
+
+    def quiet_down(self, axis=None):
+        """Hold until the last ``REPLAY_DEPTH`` messages are plain holds of the current setpoints."""
+        while self.quiet < REPLAY_DEPTH:
+            yield from self.cycle()
+            if axis is not None:
+                self.check_time(axis)
+
+    def hold_settled(self, axis=None):
+        """``settle``, take the measured counts as the setpoints, then hold them ``REPLAY_DEPTH`` messages."""
+        yield from self.settle(axis)
+        self.hold()
+        yield from self.quiet_down(axis)
+
     def hold(self):
         self.setp = list(self.reply.counts)
+        if tuple(self.setp) != self.last_setp:
+            self.quiet = 0                # the next messages carry a new setpoint
 
     def on(self, axis):
         return bool(self.reply.switches >> axis & 1)
@@ -408,6 +479,7 @@ class _Run:
                 self.setp[m] = start[m] + (targets[m] - start[m]) * k // steps
             yield from self.cycle()
             self.check_time(axis)
+        yield from self.settle(axis)
         yield from self.send(CLEAR)
 
     def fine(self, a):
@@ -418,7 +490,7 @@ class _Run:
         sign = 1 if cfg.velocity > 0 else -1
         back_dir, creep_dir = (1, -1) if cfg.type == 14 else (-1, 1)
         back_dir, creep_dir = back_dir * sign, creep_dir * sign
-        self.hold()
+        yield from self.hold_settled(a)
         yield from self.send(CLEAR)
         yield from self.send(MODE, 0xFF, MODE_S)
         first = True
@@ -438,7 +510,7 @@ class _Run:
 
     def tail(self, a, offset):
         yield from self.wait(10)
-        self.hold()
+        yield from self.hold_settled(a)
         yield from self.wait(1)
         yield from self.send(CLEAR)
         if offset:
@@ -450,11 +522,12 @@ class _Run:
         zero_order = {SHOULDER: (ELBOW, WRIST_M1, WRIST_M2, SHOULDER), ELBOW: (WRIST_M1, WRIST_M2, ELBOW),
                       WRIST_M1: (WRIST_M2, WRIST_M1), WRIST_M2: (WRIST_M1, WRIST_M2)}.get(a, (a,))
         for motor in zero_order:
+            self.setp[motor] = 0          # as in the sweep: no later message may carry the pre-zero setpoint
             yield from self.send(SET_POSITION, 1 << motor)
             if self.version > 8:
-                self.setp[motor] = 0
+                yield from self.settle(a)
                 yield from self.send(CLEAR)
-        self.hold()
+        yield from self.hold_settled(a)
         yield from self.wait(2)
         yield from self.send(MODE, 0xFF, MODE_S)
         self.check_impact(a)
@@ -482,7 +555,7 @@ class _Run:
         yield from self.wait(20)
         yield from self.axis(WRIST_M2, slave=False, fine=False, offset=AXES[WRIST_M2].offset)
         yield from self.axis(WRIST_M1, slave=False, fine=False, offset=0)
-        self.hold()
+        yield from self.hold_settled(WRIST_M1)
         yield from self.send(CLEAR)
         yield from self.send(MODE, 0xFF, MODE_S)
         yield from self.ramp(position_vector(WRIST_M1, PREPASS_PITCH_COUNTS), WRIST_M1)
@@ -491,6 +564,7 @@ class _Run:
     def sweep(self):
         """End-of-group sweep: zero every axis again, one at a time, and switch the gripper off."""
         yield from self.wait(1)
+        yield from self.settle()
         yield from self.send(CLEAR)
         self.hold()
         if self.version < 9:
@@ -498,10 +572,10 @@ class _Run:
         for a in range(6):
             self.setp[a] = 0
             yield from self.send(SET_POSITION, 1 << a)
-            yield from self.wait(1)
+            yield from self.settle()
             yield from self.send(CLEAR)
             yield from self.send(MODE, 1 << a, MODE_S)
-            yield from self.wait(1)
+            yield from self.settle()
         self.hold()
         yield from self.gripper_off()
 

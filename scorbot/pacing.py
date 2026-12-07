@@ -16,6 +16,12 @@ HOMING_BUFFERS = 20
 PC_PERIOD_S = 0.016
 """The vendor's ``PCPeriod``: the controller takes one message about every 16 ms (LEDGER PL05)."""
 FAST_DELAY_S = 0.001
+CONTROLLER_PERIOD_S = 0.024
+"""How often the arm's controller takes a message: 23.8 to 23.9 ms in three Home runs on 2026-12-07, the vendor
+INI's 24 ms cycle (VENDOR_DLL_PROTOCOL.md section 11.6). The host's legacy timing sends about every 18 ms."""
+LINK_QUEUE_LIMIT = HOMING_BUFFERS
+"""Messages in flight above which ``libdef.check`` sends no faster than ``CONTROLLER_PERIOD_S``, for every order.
+The controller held at most 51 and then dropped its backlog (2026-12-07, LEDGER PL07)."""
 
 
 def echo_lag(sent_id, reply):

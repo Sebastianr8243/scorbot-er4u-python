@@ -65,6 +65,8 @@ Legacy modules are loaded through `Scorbot()._legacy("libdef")` for pure functio
 | `test_vendor_check.py` | The vendor-layout checker |
 | `test_lab_session.py`, `test_lab_main.py`, `test_lab_terminal.py`, `test_lab_profile.py`, `test_lab_operator.py`, `test_lab_moves.py`, `test_lab_faults.py`, `test_lab_teleop.py` | The guided session (`scorbot/lab`): engine through the simulator, terminal front end, profile file, moves, fault guidance, teleop mode (key `t`) |
 | `test_motion_trace.py`, `test_provenance.py` | Packets copied during jogs, streams and the legacy home (also when it fails) and their export; the motion fingerprint |
+| `test_clear_probe.py` | `scripts/clear_probe.py` through `libcomm.vendor_home_run` against a fake controller (24 ms per message, backlog dropped at 51, re-run of the last 49 after a 47 sent with 19 or 20 queued): each timing's 47s, re-runs and queue at the 47 are counted; the probe sends only `0D` and `47` |
+| `test_link_pacing.py` | `libdef.check` link pacing against a fake controller that takes one message per 24 ms and drops its backlog past 51: no drop and at most 21 in flight on the legacy and Home timings, unchanged timing below the limit or with an unreadable echo, constants equal to `scorbot.pacing` |
 | `test_usb_read_length.py` | Short and failed USB reads through fake endpoints: no reused-buffer decoding, fresh snapshot, pendant update or trace; full reads preserve packet bytes and sleeps |
 | `test_collision_flag.py`, `test_home_trace_report.py` | The collision flag decode (IN byte 59) and `scripts/home_trace_report.py` on synthetic home traces |
 | `test_follow_report.py` | `scripts/follow_report.py` on hand-made stream logs with known lag, speed, overshoot, settling and faults |

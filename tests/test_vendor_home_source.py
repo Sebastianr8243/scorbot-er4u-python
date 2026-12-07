@@ -130,13 +130,14 @@ def ring_back(sent, lag):
 class LagTests(unittest.TestCase):
     def test_homing_buffers_paces_late_replies_without_aborting(self):
         plant, source = Plant(), VendorHomeSource(queue_limit=20)
-        for sent, echo in ((1, 0), (2, ring_back(2, 61)), (3, ring_back(3, 100)), (4, 0)):
+        # The echo only moves forward: an echo that goes back is a re-run (vendor_home.ERR_REPLAY, LEDGER PL119).
+        for sent, echo in ((1, 0), (2, ring_back(2, 100)), (3, ring_back(3, 61)), (4, 0)):
             with self.subTest(sent=sent, echo=echo):
                 reply = reply_with_echo(plant, echo)
                 self.assertEqual(source(reply, sent + 1)[0], "send")
                 self.assertEqual(source.pace(sent, reply), 0.008)
                 self.assertFalse(source.aborting)
-        self.assertEqual((source.lag_first, source.lag_max), (61, 100))
+        self.assertEqual((source.lag_first, source.lag_max), (100, 100))
 
     def test_the_lag_is_the_last_id_sent_minus_the_id_the_reply_echoes(self):
         source = VendorHomeSource()
