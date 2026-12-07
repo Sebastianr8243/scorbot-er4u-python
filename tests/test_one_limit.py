@@ -16,7 +16,7 @@ from scorbot import limits, nominal, vendor_model, vendor_move
 def robot():
     with SimulatedScorbot() as arm:
         arm.enable()
-        arm.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        arm.vendor_home()
         yield arm
 
 

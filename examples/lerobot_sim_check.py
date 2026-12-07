@@ -37,7 +37,6 @@ TRACK_TOL_DEG = 1.5         # observation vs the target it was asked for: Policy
 CAMERAS = {}                # --cameras: name -> (height, width) of a scorbot_twin camera
 CAMERA_SIZE = (120, 160)    # small, so two renders fit well inside a 10 fps frame
 ROBOT = {"speed_pct": 25.0, "step_limit": "fixed"}     # the plugin's defaults; set from the command line
-CONFIRMED = {"operator_at_stop": True, "jaws_empty": True, "wrist_clear": True}    # the simulator's vendor Home
 
 
 def env():
@@ -49,7 +48,6 @@ def command(root, scratch):
             "--robot.type=scorbot", "--robot.simulate=true", f"--robot.log_dir={scratch}/sim_logs",
             f"--robot.speed_pct={ROBOT['speed_pct']}", f"--robot.step_limit={ROBOT['step_limit']}",
             f"--robot.calibration_dir={scratch}/calibration",
-            *(f"--robot.{k}=true" for k in CONFIRMED),
             *([f"--robot.cameras={camera_arg()}"] if CAMERAS else []),
             "--teleop.type=scorbot_joint_scripted", f"--teleop.script={SCRIPT}", f"--teleop.step_deg={STEP_DEG}",
             f"--teleop.calibration_dir={scratch}/calibration",
@@ -91,7 +89,7 @@ def check_discovery():
 def make(scratch):
     from lerobot.robots.utils import make_robot_from_config
     from lerobot_robot_scorbot import ScorbotRobotConfig
-    config = ScorbotRobotConfig(simulate=True, log_dir=Path(scratch) / "sim_logs", **ROBOT, **CONFIRMED,
+    config = ScorbotRobotConfig(simulate=True, log_dir=Path(scratch) / "sim_logs", **ROBOT,
                                 calibration_dir=Path(scratch) / "calibration", cameras=camera_configs())
     return make_robot_from_config(config)
 

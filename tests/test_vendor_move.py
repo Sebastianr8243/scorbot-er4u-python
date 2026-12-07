@@ -157,7 +157,7 @@ class Wiring(unittest.TestCase):
         self.robot.enable()
 
     def home(self):
-        self.robot.vendor_home(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
+        self.robot.vendor_home()
 
     def move(self, target, total_ms):
         packets = []

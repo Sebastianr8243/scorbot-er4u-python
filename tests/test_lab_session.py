@@ -14,7 +14,7 @@ from scorbot.simulated import SimulatedController
 
 PROFILE = LabProfile("lab-er4u-1", "A-12", "C-3", "WinUSB", "SR")
 CHECKLIST = ["y", "y", "y", "y"]
-TO_LOOP = CHECKLIST + ["n", "g", "pose matches photo", "EMPTY", "CLEAR", "HOME", "y", "g", "all axes homed", "y"]
+TO_LOOP = CHECKLIST + ["n", "g", "pose matches photo", "HOME", "y", "g", "all axes homed", "y"]
 OBS = ["t", "n", ""]                    # toward, no other joint, no note
 ARM = ["a", "door", "y", "g", "ARM"]  # first arming names the landmark; LEDs every time
 REARM = ["a", "y", "g", "ARM"]

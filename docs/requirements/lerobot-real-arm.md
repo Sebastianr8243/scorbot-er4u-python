@@ -9,7 +9,7 @@ Physical-arm behaviour and motor-off delivery are unverified; desk checks use fa
 | ID | Type | Statement | Check |
 |---|---|---|---|
 | LR01 | SHALL NOT | Defaults or simulate=false alone construct hardware. | test: RobotShapeTests.test_the_real_arm_is_refused; RealArmGateTests.test_connect_rechecks_the_opt_in_before_hardware |
-| LR02 | SHALL NOT | Real-arm opt-in bypass any of the three Home confirmations. | test: RealArmGateTests.test_opt_in_still_requires_each_home_confirmation_before_hardware |
+| LR02 | n/a | Removed 2026-12-05: Home has no typed confirmations; the red physical stop is the safety. | n/a |
 | LR03 | SHALL | Opt-in selects the real class with the existing PolicyArm configuration. | test: RealArmCleanupTests.test_real_class_atexit_and_disconnect_disable_exactly_once (class patched to simulator) |
 | LR04 | SHALL | Disconnect, errors or Ctrl+C inside plugin calls, and interpreter exit (atexit) close the arm idempotently without raising from cleanup; no SIGINT or excepthook handler is installed. | test: RealArmCleanupTests in tests_extra/test_lerobot_scorbot_plugin.py |
 | LR05 | SHALL NOT | Desk verification open USB, move hardware, use the network or add dependencies. | review: tests patch Scorbot to SimulatedScorbot or mocks; targeted pytest and ruff only |

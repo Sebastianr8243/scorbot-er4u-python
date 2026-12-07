@@ -66,9 +66,6 @@ DESCRIPTIONS = {
     "analyze build-calibration-csv": "Build a calibration measurement table",
     "analyze export-dataset": "Export policy logs as a dataset",
 }
-ROBOT_SAFETY_FLAGS = (
-    "--robot.operator_at_stop=true", "--robot.jaws_empty=true", "--robot.wrist_clear=true",
-)
 SYNC_FIX = "uv sync --locked --extra windows --extra test --extra planning"
 CALIBRATION_FIX = (
     "Measure D1-D7 in docs/lab/PHYSICAL_CALIBRATION.md, then: "
@@ -306,7 +303,7 @@ def main(argv=None) -> int:
         return _doctor(argv[1:])
     if command == "record":
         flags = ["lerobot-record", "--robot.type=scorbot", "--robot.simulate=true",
-                 "--teleop.type=scorbot_joint_keys", *ROBOT_SAFETY_FLAGS,
+                 "--teleop.type=scorbot_joint_keys",
                  "--dataset.repo_id=local/my_first_demo", "--dataset.root=rehearsal/my_first_demo",
                  '--dataset.single_task="move the arm"', "--dataset.push_to_hub=false",
                  "--dataset.num_episodes=2", "--dataset.episode_time_s=20",

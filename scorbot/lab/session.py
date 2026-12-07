@@ -287,18 +287,13 @@ class LabSession:
         self.op.show(switch_summary(self.robot.get_state().home_switch_bits))
         self._write("start_pose", text=self.op.text("Start pose: does it match the photo? "
                                                     "Describe: ") or "not recorded")
-        if not self.op.confirm("Type EMPTY to confirm the gripper jaws are empty: ", "EMPTY"):
-            raise Declined("declined before homing: jaws not confirmed empty")
-        if not self.op.confirm("Type CLEAR to confirm the wrist and gripper have room to swing: ", "CLEAR"):
-            raise Declined("declined before homing: wrist path not confirmed clear")
         if not self.op.confirm("Type HOME to enable motors and run the vendor home: ", "HOME"):
             raise Declined("declined before homing")
 
     def _vendor_home_run(self):
         self._enable_motors()
-        confirmed = {"operator_at_stop": True, "jaws_empty": True, "wrist_clear": True}
-        command = self.rec.log_command("home", {"method": "vendor", **confirmed})
-        self.robot.vendor_home(**confirmed)
+        command = self.rec.log_command("home", {"method": "vendor"})
+        self.robot.vendor_home()
         self.rec.log_command_result(command, "completed", completion_source="vendor_home() returned")
         self._home_done(self._state("home_complete", method="vendor"))
         self.op.show("First move after this home: a 1 degree jog on one joint, and check which way "

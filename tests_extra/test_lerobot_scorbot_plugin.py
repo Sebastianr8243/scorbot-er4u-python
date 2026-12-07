@@ -30,12 +30,11 @@ KEYS = ("base.pos", "shoulder.pos", "elbow.pos", "pitch.pos", "roll.pos", "gripp
 HAVE_LEROBOT = find_spec("lerobot") is not None
 
 
-CONFIRMED = dict(operator_at_stop=True, jaws_empty=True, wrist_clear=True)
 
 
-def sim_config(tmp, confirmed=True, **kw):
+def sim_config(tmp, **kw):
     extra = {"calibration_dir": Path(tmp) / "cal"} if HAVE_LEROBOT else {}
-    return ScorbotRobotConfig(simulate=True, log_dir=Path(tmp) / "logs", **extra, **(CONFIRMED if confirmed else {}), **kw)
+    return ScorbotRobotConfig(simulate=True, log_dir=Path(tmp) / "logs", **extra, **kw)
 
 
 class RobotShapeTests(unittest.TestCase):
@@ -66,19 +65,6 @@ class RobotShapeTests(unittest.TestCase):
 
 
 class RealArmGateTests(unittest.TestCase):
-    def test_opt_in_still_requires_each_home_confirmation_before_hardware(self):
-        for missing in CONFIRMED:
-            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp, \
-                    mock.patch.object(plugin, "Scorbot") as hardware:
-                config = sim_config(tmp, real_arm_confirmed=True)
-                config.simulate = False
-                setattr(config, missing, False)
-                robot = ScorbotRobot(config)
-                with self.assertRaisesRegex(ValueError, "physical stop"):
-                    robot.connect()
-                hardware.assert_not_called()
-                self.assertFalse(robot.is_connected)
-
     def test_connect_rechecks_the_opt_in_before_hardware(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(plugin, "Scorbot") as hardware:
             config = sim_config(tmp)
@@ -303,18 +289,6 @@ class SimDriveTests(unittest.TestCase):
                 self.assertIsNone(robot._arm)
                 self.assertIsNone(scorbot._stream)
                 self.assertFalse(scorbot.sim.motors_on)
-
-    def test_the_home_confirmations_default_to_false(self):
-        config = ScorbotRobotConfig()
-        self.assertEqual((config.operator_at_stop, config.jaws_empty, config.wrist_clear), (False, False, False))
-
-    def test_connect_without_the_confirmations_fails_before_anything_is_sent(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            robot = ScorbotRobot(sim_config(tmp, confirmed=False))
-            with self.assertRaises(ValueError):
-                robot.connect()
-            self.assertIsNone(robot._arm)
-            self.assertFalse(robot.is_connected)
 
     def test_connect_runs_the_vendor_home(self):
         from scorbot.vendor_home_source import VENDOR_HOME_ORDER
