@@ -31,7 +31,7 @@ $env:HF_HUB_OFFLINE = "1"
 
 If activation is unavailable, call `python.exe`, `lerobot-record.exe` and `lerobot-replay.exe` under `$env:USERPROFILE\envs\lerobot-stack2\Scripts` by their full quoted paths with `&`. Twin cameras also need the existing MuJoCo installation.
 
-2. Record two 20 s episodes at 10 fps with 5 s to reset between them. Use a fresh dataset root under `rehearsal/` each run. Both cameras are 320x240; images are saved without video encoding and nothing is pushed to the hub. The three Home confirmations are still required in simulation.
+2. Record two 20 s episodes at 10 fps with 5 s to reset between them. Use a fresh dataset root under `rehearsal/` each run. Both cameras are 320x240; images are saved without video encoding and nothing is pushed to the hub. 
 
 ```powershell
 lerobot-record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_joint_keys `
@@ -62,16 +62,18 @@ lerobot-replay --robot.type=scorbot --robot.simulate=true `
 
 ## Real-arm switch (unverified on the arm)
 
-Use only after the lab **Home, jog, stream and gripper** steps all pass. Keep an operator at the physical stop with empty jaws and a clear wrist path. Connect runs vendor Home, which moves the wrist and closes the gripper. All three Home confirmations still default to false and are required separately from the real-arm switch.
+Use only after `scripts/arm.py --jog` passes on the arm. Keep a hand on the red physical stop. Connect runs vendor Home, which moves the wrist and closes the gripper.
 
-After those checks, the existing record command can select the real `scorbot.Scorbot` through `PolicyArm` with these robot arguments (keep the dataset local and use a separate real-data directory):
+**Real arm, keyboard teleop** (no recording; letter keys in the teleoperator table below; Ctrl+C ends it and switches the motors off). From the repository root, in the LeRobot venv from step 1 of the sim demo:
 
 ```powershell
---robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
-  --robot.log_dir=logs/lerobot-real
+lerobot-teleoperate --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
+  --robot.log_dir=logs/lerobot-real --teleop.type=scorbot_joint_keys --fps=10
 ```
 
-Use a single real connection. The plugin registers an `atexit` cleanup before connecting. Any error or Ctrl+C inside `connect`, `get_observation` or `send_action` closes the arm before it propagates; one between calls ends the program, and the `atexit` cleanup closes the arm then. There is deliberately no Ctrl+C handler: stopping from inside one could cut into a command the main thread is sending. Cleanup calls `PolicyArm.close()` (stream end, motors off, disconnect) once per connection and tolerates cleanup errors. `transport` defaults to `auto` (Intelitek's driver first, as `scripts/lab_day.py`). With missing Home confirmations or either real-arm switch absent, no hardware is constructed. Simulator sessions install no process hooks.
+Checked 2026-12-07 in simulation only (`--robot.simulate=true` with `scorbot_joint_scripted`): `lerobot-teleoperate` ran our robot at a steady 10 Hz. To record instead, use the `lerobot-record` command from the sim demo with the same three robot arguments and a separate real-data root.
+
+Use a single real connection. The plugin registers an `atexit` cleanup before connecting. Any error or Ctrl+C inside `connect`, `get_observation` or `send_action` closes the arm before it propagates; one between calls ends the program, and the `atexit` cleanup closes the arm then. There is deliberately no Ctrl+C handler: stopping from inside one could cut into a command the main thread is sending. Cleanup calls `PolicyArm.close()` (stream end, motors off, disconnect) once per connection and tolerates cleanup errors. `transport` defaults to `auto` (Intelitek's driver first, as `scripts/lab_day.py`). With either real-arm switch absent, no hardware is constructed. Simulator sessions install no process hooks.
 
 These are desk-tested cleanup attempts, **unverified on the arm**; Python cleanup cannot run after forced process termination or power loss, and cannot guarantee motor-off delivery over a failed USB link. The physical stop remains authoritative. There is still no LeRobot stop key.
 

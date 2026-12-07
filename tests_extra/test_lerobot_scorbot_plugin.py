@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -141,6 +142,20 @@ class RealArmCleanupTests(unittest.TestCase):
         controller = self.connect()
         self.assert_stopped_once(controller)
         stub.assert_not_called()
+
+    def test_real_path_teleop_steps_move_base_then_stop(self):
+        """The lab teleop path end to end, real classes, simulated controller: home, base to 2 degrees at 10 fps, off."""
+        controller = self.connect()
+        self.assertTrue(controller._homed)
+        target, deadline = 2.0, time.monotonic() + 10
+        while self.robot.get_observation()["base.pos"] < target - 0.2 and time.monotonic() < deadline:
+            sent = self.robot.send_action({"base.pos": target})["base.pos"]    # 10 fps, as lerobot-record
+            self.assertLessEqual(sent, target)
+            time.sleep(0.1)
+        self.assertGreater(self.robot.get_observation()["base.pos"], target - 0.2)
+        self.robot.disconnect()
+        self.disable.assert_called_once_with()
+        self.assertFalse(controller.sim.motors_on)
 
     def assert_operation_stops(self, source, error):
         controller = self.connect()
