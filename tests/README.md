@@ -34,7 +34,7 @@ Legacy modules are loaded through `Scorbot()._legacy("libdef")` for pure functio
 |---|---|
 | `test_dry_link.py` | SIMULATED endpoint contract, Plant status replies, latency timeout, closed links and real legacy workers through the injection seam |
 | `test_transport_probe.py` | Complete connection packet pin and exact command set, decoded probe snapshot, SIMULATED CLI, connection warning and real refusals |
-| `test_arm_script.py` | `scripts/arm.py` on the simulator: Enter homes and exits 0; Ctrl+C at the prompt homes nothing and exits 1 |
+| `test_arm_script.py` | `scripts/arm.py` on the simulator: Enter homes and exits 0; Ctrl+C at the prompt homes nothing and exits 1; `--jog` returns each joint within the drift limit, Ctrl+C before a jog stops |
 | `test_bring_up.py` | Full vendor Home/degree move/back/stream rehearsal; DLL-matched vendor targets, signed coupled motor counts, exact origin return, speed/duration logs and stop aborts; optional out/back velocity jog per base/shoulder/elbow, JOG gates and per-axis skips, default flag off, typed confirmations, first injected fault abort and exclusive JSONL creation; simulator only |
 | `test_python_api.py` | State decode, command/result queues, timeouts, worker crashes, home refusal, disconnect edge cases, legacy arithmetic integers |
 | `test_arm_control.py` | Fresh-packet tracking, fit/load calibration, vendor-display refusal, wrap, calibrated move, soft limits, wrist gate, jog ceiling, stale feedback |
