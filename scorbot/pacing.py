@@ -16,9 +16,10 @@ HOMING_BUFFERS = 20
 PC_PERIOD_S = 0.016
 """The vendor's ``PCPeriod``: the controller takes one message about every 16 ms (LEDGER PL05)."""
 FAST_DELAY_S = 0.001
-CONTROLLER_PERIOD_S = 0.024
-"""How often the arm's controller takes a message: 23.8 to 23.9 ms in three Home runs on 2026-12-07, the vendor
-INI's 24 ms cycle (VENDOR_DLL_PROTOCOL.md section 11.6). The host's legacy timing sends about every 18 ms."""
+CONTROLLER_PERIOD_S = 0.030
+"""The slowest write-to-write time once ``LINK_QUEUE_LIMIT`` are in flight. The arm's controller took one message per
+23.8 to 23.9 ms in three Home runs on 2026-12-07 (the vendor INI's 24 ms cycle); pacing at exactly that left no
+margin (a 26 ms controller overflowed on the desk), so this is set above it. Below the limit nothing waits."""
 LINK_QUEUE_LIMIT = HOMING_BUFFERS
 """Messages in flight above which ``libdef.check`` sends no faster than ``CONTROLLER_PERIOD_S``, for every order.
 The controller held at most 51 and then dropped its backlog (2026-12-07, LEDGER PL07)."""

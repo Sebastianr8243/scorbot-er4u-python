@@ -488,7 +488,7 @@ def filter(msg, setup):
 CLEAR = 0x47
 ID_RING = 255
 LINK_QUEUE_LIMIT = 20
-CONTROLLER_PERIOD = 0.024
+CONTROLLER_PERIOD = 0.030	# above the 24 ms measured, so the queue shrinks at the limit even if the controller is a bit slower
 _link = {"next_write": None}
 _clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
 
@@ -514,11 +514,11 @@ def set_msg(cadena, epout, epin, buffer, write,read):
 #
 def check(x,epout,epin,buffer, write,read):
 	next_write = _link["next_write"]
+	_link["next_write"] = None	# a 47 empties the controller's queue, so nothing is owed after it either
 	if next_write is not None and not (len(x) > 4 and x[4] == CLEAR):
 		wait = next_write - _clock()
 		if 0 < wait <= CONTROLLER_PERIOD:	# a value from another clock (a test's) is ignored
 			time.sleep(wait)
-		_link["next_write"] = None
 	written = _clock()
 	try:
 		epout.write(x, TIME_OUT_W)

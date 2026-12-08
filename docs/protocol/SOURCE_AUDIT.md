@@ -70,7 +70,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `preflight.VID`, `preflight.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
-| `pacing.CONTROLLER_PERIOD_S` | 0.024 | vendor | the INI's 24 ms cycle; the arm took one message per 23.8 to 23.9 ms (also `libdef.CONTROLLER_PERIOD`) | PL117, PL118 |
+| `pacing.CONTROLLER_PERIOD_S` | 0.030 | ours | above the INI's 24 ms cycle and the arm's measured 23.8 to 23.9 ms, so a slightly slower controller still drains at the limit (also `libdef.CONTROLLER_PERIOD`) | PL117, PL118 |
 | `pacing.LINK_QUEUE_LIMIT` | 20 | ours | `HomingBuffers` reused as the in-flight cap for every message (also `libdef.LINK_QUEUE_LIMIT`); the controller dropped its backlog at about 51 | PL117, PL118 |
 | `pacing.HOMING_BUFFERS` | 20 | vendor | `HomingBuffers`: the queue limit while homing | PL03, PL116 |
 | `pacing.PC_PERIOD_S` | 0.016 | vendor | `PCPeriod`; the slow wait is half of it | PL05 |

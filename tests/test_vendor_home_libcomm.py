@@ -297,7 +297,7 @@ class VendorHomeRunTests(unittest.TestCase):
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP01 to HP04. The legacy pair (8 ms write, 5 ms read) sends a message every 13 ms; a controller that
         # takes 16 ms each holds at 20 in flight: at the limit the Home waits its 8 ms and the link pacing
-        # (libdef.check) holds the next write to 24 ms after the last, so 16 ms between reply and write. A 47 is
+        # (libdef.check) holds the next write to 30 ms after the last, so 22 ms between reply and write. A 47 is
         # never held back (it empties the controller's queue), so before a 47 the wait stays the Home's 8 ms.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
         wire, results = self.run_draining(source)
@@ -308,7 +308,7 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
         for lag, wait, nxt in zip(wire.lags, wire.waits[1:], wire.sent[1:]):   # the wait after each reply, by its lag
-            expected = (0.008 if nxt[4] == vh.CLEAR else 0.016) if lag >= pacing.HOMING_BUFFERS else self.comm.READ
+            expected = (0.008 if nxt[4] == vh.CLEAR else 0.022) if lag >= pacing.HOMING_BUFFERS else self.comm.READ
             self.assertAlmostEqual(wait, expected, msg=f"lag {lag}")
 
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
