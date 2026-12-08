@@ -12,8 +12,9 @@ recording of Intelitek's own ``USBC.dll`` running ``Home('A')`` against a fake c
 vendor's; the replies in that recording were a model of the arm, and the real controller's
 acceptance is unverified (root ``CONTRIBUTING.md``, changed 2026-10-08).
 
-The planner moves (fine back-off, offset and pre-pass pitch) use straight ramps of at most
-``RAMP_COUNTS_PER_CYCLE`` per cycle. The DLL uses its jerk-limited planner. After an interruption
+The planner moves (fine back-off, offset and pre-pass pitch) are the DLL's ``OffsetAx`` S-curve
+(``planner_setpoints``, ``docs/protocol/VENDOR_PLANNER_MOVE.md``), pinned message by message to the DLL's own
+stream on the fake controller (``tests/fixtures/vendor_planner_moves.json``). After an interruption
 or other ``HomeError``, keep driving the generator through its abort messages until it raises.
 
 Counts here are the controller's: ``raw24 - 0x7FFFFF`` (``docs/protocol/VENDOR_DLL_PROTOCOL.md``
@@ -22,8 +23,10 @@ section 6), the same counts as ``scorbot.state``'s ``signed_encoder_counts`` sin
 
 from collections.abc import Generator
 from dataclasses import dataclass
+from math import sqrt, trunc
 
 from .pacing import ID_RING
+from .vendor_profile import VendorProfile
 from .packet import PENDANT_ABORT
 from .state import COUNT_ZERO, ERROR_OFFSETS, signed_error_word
 
@@ -39,8 +42,16 @@ MODE_T, MODE_H, MODE_S = 0x54, 0x48, 0x53
 BASE, SHOULDER, ELBOW, WRIST_M1, WRIST_M2, GRIPPER = range(6)
 NAMES = ("base", "shoulder", "elbow", "wrist_m1", "wrist_m2", "gripper")
 
-RAMP_COUNTS_PER_CYCLE = 6
-"""Largest setpoint change per cycle in any planner move (about 370 counts/s at 16 ms a cycle)."""
+PLANNER_FACTOR = 0.2
+"""``OffsetAx``'s speed factor for every homing planner move (``docs/protocol/VENDOR_PLANNER_MOVE.md`` section 2)."""
+PLANNER_TICK_S = 24.0 / 1000
+"""The planner clock advances this much per message (``PCPeriod`` x ``USBCPeriod``), whatever the link's pace."""
+PLANNER_SETTLE_CYCLES = 3
+"""Messages ``OffsetAx`` waits after its queue has drained, before the caller goes on (section 6)."""
+MAX_SPEED = (6500, 6500, 6500, 6500, 6500, 15000)
+"""``ER4Ax1-6.ini`` ``MaxSpeed``, counts per second."""
+MAX_ACCEL = (11000, 11000, 11000, 11000, 11000, 50000)
+"""``ER4Ax1-6.ini`` ``MaxAccel``, counts per second squared."""
 GRIPPER_MAX_CYCLES = 120
 """The vendor's gripper countdown, in processed replies (LEDGER PL20–PL23)."""
 
@@ -116,6 +127,44 @@ def position_vector(axis, delta):
              WRIST_M1: {WRIST_M2: -delta},
              WRIST_M2: {WRIST_M1: delta}}
     return {axis: delta, **table.get(axis, {})}
+
+
+def planner_duration_ms(distance, factor, *, max_speed=MAX_SPEED, max_accel=MAX_ACCEL, accel=0.3, jerk=0.3):
+    """The DLL's move duration in ms for per-motor ``distance`` in counts (``FUN_10010896``, LEDGER PL97, section 3
+    of ``VENDOR_PLANNER_MOVE.md``); 0 when nothing moves. ``vendor_move`` uses it for ``MoveJoint`` too."""
+    distance = [abs(d) for d in distance]
+    terms = [trunc(1.5 / ((1.0 - accel) * factor) * d) for d in distance]
+    largest = max(terms, default=0)
+    if largest == 0:
+        return 0
+    scale = float(0x7FFFFFF5 // largest)
+    seconds = max(trunc(scale * t) // s for t, s in zip(terms, max_speed)) / scale + 0.001
+    peak = 1.5 / ((1.0 - jerk) * (1.0 - accel) * seconds * seconds * accel)
+    if any(trunc(peak * d) > a for d, a in zip(distance, max_accel)):
+        ratio = float(min(a for d, a in zip(distance, max_accel) if d)) / float(max(distance))
+        seconds = sqrt(1.5 / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
+    return trunc(1000.0 * seconds + 1.0)
+
+
+def planner_setpoints(start, target):
+    """Every message of ``OffsetAx``'s planner move (state 4 of ``0x10025afc``, ``VENDOR_PLANNER_MOVE.md`` section 5):
+    ``start + trunc((target - start) * s)`` per motor in whole counts, ``s`` the S-curve at 0, 24, 48 ms ... while
+    the clock has not passed T, then the target. Empty when no motor moves."""
+    start, target = [int(v) for v in start], [int(v) for v in target]
+    delta = [t - s for s, t in zip(start, target)]
+    total_ms = planner_duration_ms(delta, PLANNER_FACTOR)
+    if total_ms == 0:
+        return []
+    profile = VendorProfile(total_ms / 1000.0, 0.3, 0.3)
+    out, clock = [], 0.0
+    while True:
+        s = profile.sample(clock).position
+        out.append(tuple(a + trunc(d * s) for a, d in zip(start, delta)))
+        clock += PLANNER_TICK_S
+        if profile.total_time < clock:
+            break
+    out.append(tuple(target))
+    return out
 
 
 @dataclass(frozen=True)
@@ -398,16 +447,19 @@ class _Run:
 
     # --- planner moves, fine search, tail -------------------------------------------------------
     def ramp(self, deltas, axis):
-        """Send the planner setpoints and clear the queue."""
-        targets = {m: self.reply.counts[m] + d for m, d in deltas.items()}
-        start = {m: self.setp[m] for m in deltas}
-        longest = max((abs(targets[m] - start[m]) for m in deltas), default=0)
-        steps = max(1, -(-longest // RAMP_COUNTS_PER_CYCLE))
-        for k in range(1, steps + 1):
-            for m in deltas:
-                self.setp[m] = start[m] + (targets[m] - start[m]) * k // steps
+        """``OffsetAx``: the planner move from the setpoints last sent to the measured counts plus ``deltas``
+        (every motor, as the DLL copies all measured counts into the target), one setpoint per message. Then let
+        the controller's queue drain and wait 3 cycles before the clear: a ``47`` sent earlier would throw away
+        the end of the move still queued in the controller."""
+        target = list(self.reply.counts)
+        for m, d in deltas.items():
+            target[m] += d
+        for values in planner_setpoints(self.setp, target):
+            self.setp = list(values)
             yield from self.cycle()
             self.check_time(axis)
+        yield from self.drain(axis)
+        yield from self.wait(PLANNER_SETTLE_CYCLES)
         yield from self.send(CLEAR)
 
     def fine(self, a):

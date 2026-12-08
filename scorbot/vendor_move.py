@@ -80,18 +80,8 @@ def speed_factor(speed_percent) -> float:
 
 
 def _duration_at(start, target, factor, accel, jerk) -> int:
-    distance = [abs(b - a) for a, b in zip(_counts(start), _counts(target))]
-    terms = [trunc(ACCEL_CHECK_FACTOR / ((1.0 - accel) * factor) * d) for d in distance]
-    largest = max(terms)
-    if largest == 0:
-        return 0
-    scale = float(SCALE_NUMERATOR // largest)
-    seconds = max(trunc(scale * t) // MAX_SPEED_COUNTS_S for t in terms) / scale + 0.001
-    peak = ACCEL_CHECK_FACTOR / ((1.0 - jerk) * (1.0 - accel) * seconds * seconds * accel)
-    if any(trunc(peak * d) > MAX_ACCEL_COUNTS_S2 for d in distance):
-        ratio = float(MAX_ACCEL_COUNTS_S2) / float(max(distance))
-        seconds = sqrt(ACCEL_CHECK_FACTOR / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
-    return trunc(1000.0 * seconds + 1.0)
+    distance = [b - a for a, b in zip(_counts(start), _counts(target))]
+    return vh.planner_duration_ms(distance, factor, accel=accel, jerk=jerk)
 
 
 def duration_ms(start, target, *, speed_percent=None, accel=DEFAULT_ACCEL_FRACTION,

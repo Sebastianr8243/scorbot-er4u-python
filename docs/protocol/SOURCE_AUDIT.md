@@ -118,7 +118,8 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_home.ERR_EMERGENCY`, `vendor_home.ERR_IMPACT`, `vendor_home.ERR_TIMEOUT` | 300, 201, 561 | vendor | the per-axis routine's errors | `VENDOR_HOMING_TRACE.md` section 3 |
 | `vendor_home.ERR_TRAVEL`, `vendor_home.ERR_BAD_REPLY`, `vendor_home.ERR_USB` | 572, 575, 577 | ours | our fault codes, in 570 to 579, a block the vendor's own list leaves unused | PL60 |
 | `vendor_home.ERR_STOPPED` | 14 | ours | the worker's `STOPPED`, added to `openScorbot/libcomm.py` in `2612bd1`; not a vendor number (the vendor's aborted Home is 569) | PL60 |
-| `vendor_home.RAMP_COUNTS_PER_CYCLE` | 6 | ours | planner moves are straight ramps, not the vendor's S-curve (module docstring) | n/a |
+| `vendor_home.PLANNER_FACTOR`, `vendor_home.PLANNER_TICK_S`, `vendor_home.PLANNER_SETTLE_CYCLES` | 0.2, 24 ms, 3 | vendor | `OffsetAx` speed factor, planner tick, cycles after the drain (`VENDOR_PLANNER_MOVE.md` sections 2, 5, 6). The 3 is read, not recorded | every homing planner move's setpoints equal the lab DLL's on the fake (`tests/test_vendor_planner_move.py`); not on the arm |
+| `vendor_home.MAX_SPEED`, `vendor_home.MAX_ACCEL` | 6500 / 15000, 11000 / 50000 | vendor | `ER4Ax1-6.ini` `MaxSpeed`, `MaxAccel` | n/a |
 | `vendor_home_source.VENDOR_HOME_ORDER` | 22 | ours | internal worker order code (`68fe9f1`), never on the wire | n/a |
 | `vendor_home_source.TOTAL_SECONDS` | 800 | ours | bound on the whole Home: every `MaxTime` in both passes adds to about 730 s | `VENDOR_HOMING_TRACE.md` section 3 table |
 | `vendor_home_model.DRIVE_GAIN`, `vendor_home_model.FOLLOW_STEP`, `vendor_home_model.BANDS`, `vendor_home_model.GRIPPER_GAIN`, `vendor_home_model.GRIPPER_START` | 0.1, 400, switch bands, 0.5, 3000 | ours | the fake arm the Home is tested against (same model as `tools/usbc_fake`); not physics | n/a |

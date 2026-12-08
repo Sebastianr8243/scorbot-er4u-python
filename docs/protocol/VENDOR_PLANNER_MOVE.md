@@ -102,6 +102,8 @@ The planner never waits for the arm to arrive. It stops when the profile ends. (
 
 ## 7. Checked against recordings
 
+**Update 2026-12-08 (LEDGER PL120): a state-4 recording now exists and confirms sections 3 to 5.** The lab DLL's `Home('A')` on the fake sent 13 planner moves; `vendor_home.planner_setpoints` reproduces all 300 setpoint tables exactly, factor 0.2 durations and integer rounding included (`tests/fixtures/vendor_planner_moves.json`, `tests/test_vendor_planner_move.py`). `scorbot/vendor_home.py` now uses it. Two things the recording settles from section 10: the start equals the held table (on the fake, also the measured counts), and the planner ticks on every message, so the first samples can ride on the caller's `47` and `4F FF 53` (the lead). The text below is the earlier check, kept as written.
+
 The fixtures `vendor_home_trace04/05.json` hold only commands (`cmd, mask, arg16, arg32`), no `0D` setpoints, so there is **no recording of a state-4 (homing) planner move**. The only recorded setpoint streams are the 26 API `MoveJoint` moves in `tests/fixtures/dll_lab_move_joint.json`, which are state 1 (real-valued joints). What they can confirm is everything the two states share: the profile, A = J = 0.3, the 24 ms clock, the message count, the end. What they cannot confirm is the state-4 rounding, which differs.
 
 Throwaway script (not in the repo): `check_planner.py` in the session scratchpad. It builds `start + trunc((target - start) * s)` with `VendorProfile(T, 0.3, 0.3)`, `T = total_ms/1000`, tick 24 ms, then the target; targets are the fixture's `target_millideg` through `vendor_model.joints_to_counts`; it aligns by the fixture's `lead`. Output:
@@ -181,6 +183,8 @@ def planner_move(start, target):            # int counts, 6 motors in axis order
 `start` must be our last commanded setpoint vector and `target` the measured counts plus the section 2.1 vector, **including the other motors at their measured counts** (the DLL copies all measured counts into the target, so a motor whose setpoint differs from its measured count by a few counts drifts to the measured value during the move; I: read in `0x10009f22`, the effect is not recorded).
 
 ## 10. Open gaps
+
+The first and third gaps below are closed by the 2026-12-08 recording (section 7). Still read, not recorded: the 3 cycles after the drain (on the fake the DLL holds 10 messages before its `47`), and anything about how the real controller follows these setpoints.
 
 - No recording of a state-4 move exists, so the integer rounding and the factor 0.2 durations are read, not measured. The cheapest check is a lab `0D` capture of one fine back-off step and one offset move from `Home('A')` on the fake controller (`tools/usbc_fake/pipe_server.py` already records the stream the DLL sends): compare with section 5.
 - I: the start vector `this+0xf70` after the hold step is the measured counts. If it is the older commanded setpoint, motors with a tracking error start the ramp from there (trace in `0x1000826d`'s hold and `0x1003fedb`).
