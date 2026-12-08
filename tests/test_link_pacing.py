@@ -22,11 +22,12 @@ USB_S = 0.0025                  # one transfer each way
 class FakeLink:
     """A controller that takes one message per ``CONTROLLER_PERIOD_S`` and drops its backlog past ``CONTROLLER_HOLDS``."""
 
-    def __init__(self):
+    def __init__(self, period_s=CONTROLLER_PERIOD_S):
+        self.period_s = period_s
         self.now = 0.0
         self.queue = []
         self.echo = 0
-        self.next_take = CONTROLLER_PERIOD_S
+        self.next_take = period_s
         self.drops = 0
         self.max_lag = 0
         self.sent = 0
@@ -42,7 +43,7 @@ class FakeLink:
         while self.now >= self.next_take:
             if self.queue:
                 self.echo = self.queue.pop(0)
-            self.next_take += CONTROLLER_PERIOD_S
+            self.next_take += self.period_s
 
     def write(self, data, timeout=None):
         self.now += USB_S
@@ -91,6 +92,16 @@ class LinkPacingTests(unittest.TestCase):
         self.send(link, 3000, read=0)               # the Home sleeps its own READ after set_msg; never less
         self.assertEqual(link.drops, 0)
         self.assertLessEqual(link.max_lag, pacing.LINK_QUEUE_LIMIT + 1)
+
+    def test_a_controller_slower_than_measured_still_never_overflows(self):
+        # 23.8 to 23.9 ms was measured; pacing at exactly that left no margin (a 26 ms controller reached 57).
+        for period in (0.026, 0.028, 0.030):
+            with self.subTest(period=period):
+                self.lib.pace_reset()
+                link = FakeLink(period)
+                self.send(link, 3000)
+                self.assertEqual(link.drops, 0)
+                self.assertLessEqual(link.max_lag, pacing.LINK_QUEUE_LIMIT + 1)
 
     def test_below_the_limit_the_timing_is_unchanged(self):
         link = FakeLink()
