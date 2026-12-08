@@ -67,6 +67,7 @@ class DrainingWire(Wire):
     Byte 0 of each reply echoes the last message it has finished (the rest of the reply stays fresh), so
     sent ID minus echo is the number still queued. ``sleep`` advances the clock; patch ``time.sleep`` with it.
     ``waits[k]`` is the time slept between the read before write ``k`` and write ``k`` (not the write delay).
+    A ``47`` is taken at once and empties the queue, as on the arm (2026-12-07: the echo leapt to the 47's ID).
     """
 
     def __init__(self, plant, first_id=10, period_s=0.016):
@@ -84,8 +85,11 @@ class DrainingWire(Wire):
     def write(self, data, timeout=None):
         self.waits.append(self.waiting)
         self.waiting = 0.0
-        self.busy_until = max(self.now, self.busy_until) + self.period_s
-        self.queue.append((self.busy_until, data[0]))
+        if data[4] == vh.CLEAR:
+            self.queue, self.busy_until, self.echo = [], self.now, data[0]
+        else:
+            self.busy_until = max(self.now, self.busy_until) + self.period_s
+            self.queue.append((self.busy_until, data[0]))
         super().write(data, timeout)
         if self.on_write is not None:
             self.on_write(self)
@@ -284,13 +288,17 @@ class VendorHomeRunTests(unittest.TestCase):
         reads, results = queue.Queue(), queue.Queue()
         reads.put([0] * 6)
         me = threading.get_ident()
-        with mock.patch("time.sleep", side_effect=lambda s: wire.sleep(s) if threading.get_ident() == me else None):
+        self.comm.libdef.pace_reset()
+        with mock.patch("time.sleep", side_effect=lambda s: wire.sleep(s) if threading.get_ident() == me else None),                 mock.patch.object(self.comm.libdef, "_clock", lambda: wire.now):
             self.comm.vendor_home_run(10, wire, wire, buffer, reads, results, source)
+        self.comm.libdef.pace_reset()
         return wire, results
 
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP01 to HP04. The legacy pair (8 ms write, 5 ms read) sends a message every 13 ms; a controller that
-        # takes 16 ms each holds at 20 in flight with HomingBuffers pacing.
+        # takes 16 ms each holds at 20 in flight: at the limit the Home waits its 8 ms and the link pacing
+        # (libdef.check) holds the next write to 24 ms after the last, so 16 ms between reply and write. A 47 is
+        # never held back (it empties the controller's queue), so before a 47 the wait stays the Home's 8 ms.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
         wire, results = self.run_draining(source)
         self.assertIsNone(source.error)
@@ -299,8 +307,8 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertEqual(source.lag_max, pacing.HOMING_BUFFERS)       # the limit is reached, so pacing ran
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
-        for lag, wait in zip(wire.lags, wire.waits[1:]):              # the wait after each reply, by its lag
-            expected = 0.008 if lag >= pacing.HOMING_BUFFERS else self.comm.READ
+        for lag, wait, nxt in zip(wire.lags, wire.waits[1:], wire.sent[1:]):   # the wait after each reply, by its lag
+            expected = (0.008 if nxt[4] == vh.CLEAR else 0.016) if lag >= pacing.HOMING_BUFFERS else self.comm.READ
             self.assertAlmostEqual(wait, expected, msg=f"lag {lag}")
 
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
@@ -326,7 +334,7 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertEqual(source.error.code, vh.ERR_STOPPED)
         self.assertEqual(results.get_nowait(), 1)
         cut = marks[0]
-        self.assertGreaterEqual(wire.lags[cut - 1], pacing.HOMING_BUFFERS)   # the reply it met was at the limit
+        self.assertGreaterEqual(max(wire.lags[cut - 2:cut]), pacing.HOMING_BUFFERS)   # it landed at the limit
         self.assertEqual(wire.sent[cut][4], vh.CLEAR)
         for wait in wire.waits[cut:]:
             self.assertAlmostEqual(wait, self.comm.READ)

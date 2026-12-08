@@ -19,6 +19,7 @@ physical-arm behavior is unverified.
 | HP05 | SHALL | Pacing shall never slow a stop: once the source is aborting, interrupted, or a stop or cancel is set, the wait is the legacy `READ`, and the stop is checked after the wait, not before it. Worst case a stop is seen one 8 ms wait late (5 ms today). | test: `pytest tests/test_vendor_home_libcomm.py -k stop_is_not_held_back` |
 | HP06 | SHALL | Orders that share the loop (gripper, outputs, torque, manual, joint move) and a Home source built without `queue_limit` shall keep the exact legacy `set_msg(..., WRITE, READ)` timing. | test: `pytest tests/test_vendor_home_libcomm.py -k "without_pace or legacy_delays"` |
 | HP07 | Withdrawn | Home abort for lag above 60 messages. | #246 |
+| HP09 | SHALL | Every message (idle, jogs, stream, Home) shall go through `libdef.check`'s link pacing: once sent minus echoed ID is at least `pacing.LINK_QUEUE_LIMIT` (20), the next write waits until `pacing.CONTROLLER_PERIOD_S` (24 ms) after the previous one, so the controller's queue stays below the about 51 where it drops its backlog (LEDGER PL117). A `47` never waits; below the limit or with an unreadable echo the timing is unchanged. At the limit the Home's write-to-write time is therefore 24 ms (its 8 ms HP01 wait plus the link wait). | test: `pytest tests/test_link_pacing.py`; `pytest tests/test_vendor_home_libcomm.py -k "draining_fake or stop_is_not_held_back"` |
 | HP08 | SHALL NOT | Verification shall open a real USB device or move the arm. | script: the full pytest command runs under `conftest.py`'s USB guard; the new tests use fake endpoints and a fake clock |
 
 ## Out of scope
@@ -39,3 +40,6 @@ physical-arm behavior is unverified.
 ## Change log
 - 2026-11-07 Baseline from the task brief.
 - 2026-12-03 Baseline v2, owner decision in #246 withdrew HP07 and removed the lag abort expectation from HP03.
+- 2026-12-07 HP09 added after three Home runs on the arm overflowed the controller's queue (LEDGER PL117): the
+  controller takes one message per 24 ms, not the assumed 16 ms. The draining fake now takes a `47` at once and
+  empties its queue, as the arm did.
