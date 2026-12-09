@@ -168,6 +168,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         self._stream = None
         self._stream_resume_from = None
         self._enabled = False
+        self.controller_version = None   # the 72 reply's IN bytes 11-14, set by connect (LEDGER PL123)
         self._homed = False
         # True only after a vendor Home, which zeroes the gripper; read together with _homed, so every clear of
         # _homed (a fault, a lost link) also ends it.
@@ -344,7 +345,8 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
             self._command([16, 1, 1])
             handshake_out = None
             self._enabled = False
-            self._record("connect", state=asdict(self.get_state()))
+            self.controller_version = getattr(legacy_sync, "controller_version", None)
+            self._record("connect", state=asdict(self.get_state()), controller_version=self.controller_version)
             return self
         except (Exception, KeyboardInterrupt) as exc:
             if (handshake_out is not None and handshake_out.motors_may_be_on
