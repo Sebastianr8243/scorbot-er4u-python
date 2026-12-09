@@ -53,6 +53,7 @@ def main(argv=None, ask=input):
     try:
         with robot:
             print("Connected. Counts:", counts(robot))
+            print("Controller version (72 reply, unknown if None):", getattr(robot, "controller_version", None))
             robot.enable()
             ask("Hand on the red stop. Press Enter to Home (Ctrl+C to quit): ")
             robot.vendor_home()
