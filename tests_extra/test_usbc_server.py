@@ -17,7 +17,7 @@ server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
 move, home = server.move, server.home
 
-FORBIDDEN = ("SetHome", "SetJoint", "SetJoints", "MoveManual", "EnterManual", "MoveLinear", "MoveTorque", "Impact",
+FORBIDDEN = ("SetHome", "SetJoint", "MoveManual", "EnterManual", "MoveLinear", "MoveTorque", "Impact",
              "SetParameter", "SetEncoders")
 
 
@@ -35,6 +35,7 @@ class FakeLib:
         actions.setdefault("IsEmergency", lambda: 0)
         actions.setdefault("GetCurrentPosition", self._position)
         self.xyz = [300000, 0, 200000, -63000, 0]
+        self.joint = [0, 0, 0, 0, 0]
         self.exports = {}
         for name, (mangled, _args, _ret) in server.SIGNATURES.items():
             self.exports[name] = FakeExport(actions.get(name))
@@ -44,6 +45,8 @@ class FakeLib:
         for index, value in enumerate(self.xyz):
             xyz.contents[index] = value
         encoder.contents[0] = self.xyz[0] // 100
+        for index, value in enumerate(self.joint):
+            joint.contents[index] = value
         return 1
 
     def calls(self, name):
@@ -558,3 +561,63 @@ class BoxTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JointTests(unittest.TestCase):
+    """A11-A13: absolute joint moves in the DLL's joint millidegrees through SetJoints then MoveJoint (PL109)."""
+
+    def start(self, lib=None, **kwargs):
+        running = Running(lib or FakeLib(), **kwargs)
+        self.addCleanup(running.close)
+        return running
+
+    @staticmethod
+    def set_values(lib):
+        return [list(call[2].contents) for call in lib.calls("SetJoints")]
+
+    def test_move_joints_sets_millidegrees_then_moves(self):
+        running = self.start()
+        with running.arm() as arm:
+            reply = arm.send("move_joints", millideg=[5000, -2000, 0, 1000, -9999])
+            arm.quit()
+        self.assertTrue(reply["ok"])
+        self.assertEqual(self.set_values(running.lib), [[5000, -2000, 0, 1000, -9999]])
+        name, point, _array, dim, kind = running.lib.calls("SetJoints")[0]
+        self.assertEqual((name, point, dim, kind), (move.VECTOR.encode("ascii"), move.POINT, 5, server.ABS_JOINT))
+        self.assertEqual(len(running.lib.calls("MoveJoint")), 1)
+        self.assertIn("joint", reply)
+
+    def test_bad_joint_targets_are_refused_without_a_dll_call(self):
+        lib = FakeLib()
+        lib.joint = [1000, 0, 0, 0, 0]
+        running = self.start(lib)
+        big = server.MAX_JOINT_STEP_MDEG
+        bad = ([1000 + big + 1, 0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [1.5, 0, 0, 0, 0],
+               ["1", 0, 0, 0, 0], [float("nan"), 0, 0, 0, 0], [2 ** 31, 0, 0, 0, 0], None, [True, 0, 0, 0, 0])
+        with running.arm() as arm:
+            for values in bad:
+                with self.subTest(values=values):
+                    with self.assertRaises((bridge.ArmError, ValueError)):     # NaN is refused by the client's JSON
+                        arm.send("move_joints", millideg=values)
+            arm.send("move_joints", millideg=[1000 + big, 0, 0, 0, 0])      # exactly the cap is allowed
+            arm.quit()
+        self.assertEqual(len(running.lib.calls("SetJoints")), 1)
+
+    def test_move_joints_needs_a_home_in_this_session(self):
+        running = self.start(do_home=False)
+        with running.arm() as arm:
+            with self.assertRaises(bridge.ArmError):
+                arm.send("move_joints", millideg=[0, 0, 0, 0, 0])
+            arm.quit()
+        self.assertEqual(running.lib.calls("SetJoints"), [])
+
+    def test_the_emergency_stop_refuses_joint_moves(self):
+        pressed = [0]
+        running = self.start(FakeLib(IsEmergency=lambda: pressed[0]))       # homes first, then the stop is pressed
+        pressed[0] = 1
+        with running.arm() as arm:
+            with self.assertRaises(bridge.ArmError) as caught:
+                arm.send("move_joints", millideg=[0, 0, 0, 0, 0])
+            arm.quit()
+        self.assertIn("emergency", str(caught.exception))
+        self.assertEqual(running.lib.calls("SetJoints"), [])

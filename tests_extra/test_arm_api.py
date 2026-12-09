@@ -82,6 +82,33 @@ class TaughtPointTests(unittest.TestCase):
         arm.home()
         arm.move_to(1, 2, 3)
 
+    def test_fake_move_joints_records_and_updates_where(self):
+        arm = bridge.FakeArm()
+        self.assertEqual(arm.where().joint, [0, 0, 0, 0, 0])
+        pos = arm.move_joints([1000.0, -2000, 3000, 0, 500])
+        self.assertEqual(arm.commands[-1], ("move_joints", (1000, -2000, 3000, 0, 500)))
+        self.assertEqual(pos.joint, [1000, -2000, 3000, 0, 500])
+        self.assertEqual(arm.where().joint, [1000, -2000, 3000, 0, 500])
+
+    def test_fake_move_joints_needs_a_home(self):
+        arm = bridge.FakeArm(homed=False)
+        with self.assertRaisesRegex(bridge.ArmError, "needs a Home"):
+            arm.move_joints([1, 2, 3, 4, 5])
+        arm.home()
+        arm.move_joints([1, 2, 3, 4, 5])
+
+    def test_fake_move_joints_rejects_bad_values(self):
+        arm = bridge.FakeArm()
+        for bad in (
+            [1, 2, 3, 4],
+            [1.5, 0, 0, 0, 0],
+            [float("nan"), 0, 0, 0, 0],
+            [float("inf"), 0, 0, 0, 0],
+            [float("-inf"), 0, 0, 0, 0],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                arm.move_joints(bad)
+
 
 class ClientTests(unittest.TestCase):
     """The real Arm client against a one-connection stand-in server on localhost. No DLL."""
@@ -214,6 +241,17 @@ class ClientTests(unittest.TestCase):
             port = probe.getsockname()[1]
         with self.assertRaisesRegex(bridge.ArmError, "start tools/usbc_server first"):
             bridge.Arm(port=port)
+
+    def test_move_joints_sends_ints_and_validates(self):
+        target = [1000, -2000, 3000, 0, 500]
+        port = self.serve([lambda r: [{"id": r["id"], "ok": True,
+                                      "xyz": [300000, 0, 200000, 0, 0], "joint": target}]])
+        with bridge.Arm(port=port, timeout=5) as arm:
+            with self.assertRaises(ValueError):
+                arm.move_joints([1, 2, 3, 4])
+            position = arm.move_joints([1000.0, -2000.0, 3000, 0, 500])
+        self.assertEqual(self.requests[0], {"op": "move_joints", "id": 1, "millideg": target})
+        self.assertEqual(position.joint, target)
 
 
 class ScaledArm(bridge.FakeArm):

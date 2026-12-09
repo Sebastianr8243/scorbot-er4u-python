@@ -17,11 +17,16 @@ A Python API (`scorbot.bridge.Arm`) that scripts, and later cameras or a VLA, us
 | A08 | SHALL NOT | Moves or gripper calls are sent while the emergency stop is active | test: `test_usbc_server.py::ServerTests::test_the_emergency_stop_refuses_moves` |
 | A09 | SHALL | The characterisation reports the DLL xyz scale per axis, repeatability spread and 3x3 grid error, and records mat readings | test: `tests_extra/test_arm_api.py::CharacteriseTests`; observable: run `examples/arm_characterise.py` on the arm, report in `calibration/` |
 | A10 | SHALL | The scripted pick-and-place records success and mat error per run over 10 runs | test: `tests_extra/test_arm_api.py::PickPlaceTests`; observable: `examples/pick_place.py --runs 10` on the arm |
+| A11 | SHALL | `move_joints` moves to absolute joint targets in the DLL's joint millidegrees (base, shoulder, elbow, pitch, roll) through `SetJoints` then `MoveJoint` (PL109), with the same bounded call, Stop and reply as `move_by` | test: `test_usbc_server.py::JointTests::test_move_joints_sets_millidegrees_then_moves` |
+| A12 | SHALL NOT | A `move_joints` runs before this session has homed, during an emergency stop, with a joint more than `MAX_JOINT_STEP_MDEG` from where `GetCurrentPosition` reads it, or with a value that is not a whole number in 32 bits | test: `test_usbc_server.py::JointTests::test_bad_joint_targets_are_refused_without_a_dll_call` |
+| A13 | SHALL | `bridge.Arm.move_joints` and `FakeArm.move_joints` send and model that op; `where()` carries the joint millidegrees | test: `test_arm_api.py::ClientTests::test_move_joints_sends_ints_and_validates`, `::test_fake_move_joints_records_and_updates_where` |
+| A14 | SHALL | The LeRobot plugin's `backend="dll"` drives the arm through the server: observations are joint degrees from the joint millidegrees, actions become one `move_joints` each (each joint clamped to `step_limit` degrees from the last reading), the gripper is open or closed (`OpenGripper`/`CloseGripper`), and every exit sends `stop`. `backend="stack2"` (default) is unchanged | test: `tests_extra/test_lerobot_dll_backend.py` |
+| A15 | SHALL | Fallback B is runnable from one page: start the server, then LeRobot with `--robot.backend=dll` | observable: `docs/lab/RUN_THE_ARM.md` "Fallback B"; desk run against the DLL on the fake controller |
 
 ## Out of scope
 - Cameras, vision models, VLA (next track).
 - Our own USB protocol replacing the DLL.
-- Joint-space moves, MoveLinear, trajectories, wrist roll or pitch targets beyond passing the current values through.
+- MoveLinear, trajectories, streaming; joint moves only as one absolute `move_joints` point per call (A11).
 
 ## Assumptions
 - Teach takes micrometres (vendor header, USNA toolbox); unverified on the arm.
@@ -32,5 +37,6 @@ A Python API (`scorbot.bridge.Arm`) that scripts, and later cameras or a VLA, us
 - Does a second DefineVector in one session fail? The server defines once per session, and Teach then overwrites point 1 fine (desk run on the fake controller, 2026-10-20).
 
 ## Change log
+- 2026-12-08 A11-A15: joint moves through `SetJoints` + `MoveJoint` (millidegrees, decoded in PL109) and a LeRobot `backend="dll"`, so the vendor DLL can stand in for Stack 2 if Stack 2's Home fails on the arm. `SetJoints` leaves the forbidden list.
 - 2026-10-20 draft written from the approved plan (`arm side — a measured Python API`).
 - 2026-10-20 desk run: the lab USBC.dll build against `tools/usbc_fake` ran Home, move_by twice, gripper close and open, Speed, move_to (refused without a box, then run), reconnect and quit with Control off; no refusals from the DLL.

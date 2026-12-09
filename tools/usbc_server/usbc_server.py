@@ -37,6 +37,8 @@ home, jog = move.home, move.jog
 PORT = 8765
 HOST = "127.0.0.1"              # never another interface: anyone who can connect can move the arm
 MAX_STEP_MM = 50.0              # largest move_by on one axis
+MAX_JOINT_STEP_MDEG = 10000     # largest move_joints change per joint from the current reading, millidegrees (10 degrees)
+ABS_JOINT = 0                   # SetJoints' point type for absolute joints (USBCDEF.h)
 MAX_WRIST_UNITS = 10000         # largest wrist_by on one axis, DLL units (probably 0.001 degree each; unverified on the arm)
 GRIPPER_CALL_S = 10.0           # whether OpenGripper returns before the jaws stop is unread
 IDLE_POLL_S = 0.2
@@ -50,11 +52,18 @@ SIGNATURES = {**{name: home.SIGNATURES[name] for name in
               # read from the lab build's export table (SHA-256 6118465d...), not called before this tool
               "OpenGripper": ("?OpenGripper@@YAHXZ", (), home._int),
               "CloseGripper": ("?CloseGripper@@YAHXZ", (), home._int),
-              "Speed": ("?Speed@@YAHEJ@Z", (home._uc, ctypes.c_long), home._int)}
+              "Speed": ("?Speed@@YAHEJ@Z", (home._uc, ctypes.c_long), home._int),
+              # joint millidegrees into a stored point; sends nothing until MoveJoint (LEDGER PL109)
+              "SetJoints": ("?SetJoints@@YAHPADFPAJFJ@Z",
+                            (move._pchar, move._short, ctypes.POINTER(move._long * 5), move._short, move._long), home._int)}
 
 
 class ServerDll(move.MoveDll):
     signatures = SIGNATURES
+
+    def set_joints(self, name, point, values):
+        array = (ctypes.c_long * 5)(*values)
+        return bool(self._fn["SetJoints"](name.encode("ascii"), point, ctypes.pointer(array), 5, ABS_JOINT))
 
     def teach_absolute(self, name, point, values):
         array = (ctypes.c_long * 5)(*values)
@@ -192,6 +201,8 @@ class Server:
             return self._move_to(command), None
         if op == "wrist_by":
             return self._wrist_by(command), None
+        if op == "move_joints":
+            return self._move_joints(command), None
         raise Refused(f"unknown op {op!r}")
 
     def _position(self):
@@ -236,6 +247,27 @@ class Server:
             raise Refused(f"dpitch and droll must each be at most {MAX_WRIST_UNITS} units")
         return self._move(lambda: self.dll.teach_relative(move.VECTOR, move.POINT, [0, 0, 0, *values]),
                           {"delta_units": values, "relative": True}, {"op": "wrist_by", "units": values})
+
+    def _move_joints(self, command):
+        """Absolute joint targets in the DLL's joint millidegrees (base, shoulder, elbow, pitch, roll), at most
+        ``MAX_JOINT_STEP_MDEG`` from the current reading on each joint. The DLL's own limits still apply."""
+        if not self.homed:
+            raise Refused("move_joints needs a Home in this session first")
+        values = command.get("millideg")
+        if not isinstance(values, list) or len(values) != 5 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) == float("inf")
+                or v != int(v) or not -2 ** 31 <= v < 2 ** 31 for v in values):
+            raise Refused("millideg must be five whole numbers that fit 32 bits: base, shoulder, elbow, pitch, roll")
+        values = [int(v) for v in values]
+        self._check_emergency()
+        now = jog.call(self.dll.position, self.state)
+        if not now["ok"]:
+            raise Refused("could not read the current joints")
+        far = [i for i, (v, here) in enumerate(zip(values, now["joint"])) if abs(v - here) > MAX_JOINT_STEP_MDEG]
+        if far:
+            raise Refused(f"joints {far} are more than {MAX_JOINT_STEP_MDEG} millidegrees from {now['joint'][:5]}")
+        return self._move(lambda: self.dll.set_joints(move.VECTOR, move.POINT, values),
+                          {"millideg": values, "absolute": True}, {"op": "move_joints", "millideg": values})
 
     def _check_box_for_step(self, delta):
         """With a box file, a step may not end further outside it than it starts (no box file: the step cap only)."""
