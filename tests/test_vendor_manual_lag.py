@@ -2,7 +2,7 @@
 and says so in ``lag``, as the real controller does with up to 20 messages in flight (LEDGER PL117, PL118). The lead
 check (ours, ``ERR_LEAD`` 579) must compare the reply with the setpoint it answers (PL124): a followed fast jog closes
 at every lag, a frozen axis still faults within ``depth`` messages of the lag-0 fault. Before the fix a base jog at
--100% faulted with 579 at lag 20 (Codex desk run, 2026-12-08).
+-100% faulted with 579 at lag 20 (desk run, 2026-12-08).
 """
 
 import unittest
