@@ -1,0 +1,2 @@
+{"event": "connect_failed", "host_monotonic_ns": 429188968000000, "timestamp_utc": "2026-12-09T22:29:22.301051+00:00", "robot_id": null, "error": "Could not open \\\\.\\ERUSBDevice0: Win32 error 433: CreateFile"}
+{"event": "stop_requested", "host_monotonic_ns": 429188968000000, "timestamp_utc": "2026-12-09T22:29:22.301051+00:00", "robot_id": null}
