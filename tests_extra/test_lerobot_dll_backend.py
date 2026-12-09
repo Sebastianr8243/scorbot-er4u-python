@@ -33,8 +33,7 @@ class StubArm:
         self.sent.append(("move_joints", list(millideg)))
         radians = vendor_move.joints_from_millidegrees(millideg)
         counts = vendor_model.joints_to_counts(dict(zip(vendor_model.JOINTS, radians)))
-        self.encoder[:5] = [counts[m] for m in ("base", "shoulder", "elbow", "wrist_motor_1", "wrist_motor_2")] \
-            if isinstance(counts, dict) and "base" in counts else list(counts.values())[:5]
+        self.encoder[:5] = [counts[m] for m in MOTORS]
         return self.where()
 
     def gripper(self, open):  # noqa: A002
