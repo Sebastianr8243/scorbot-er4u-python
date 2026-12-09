@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from . import limits, nominal, vendor_gripper, vendor_model, vendor_move
+from . import limits, nominal, vendor_gripper, vendor_model
 from .bridge import Arm, ArmError
 from .policy_arm import JOINTS, MOTORS, clamp, wrist_counts, wrist_degrees
 from .source_model import MOTORS as ENCODER_MOTORS
@@ -88,7 +88,8 @@ class DllPolicyArm:
         if target != self.target:
             counts = self._target_counts(target)
             radians = vendor_model.counts_to_joints([counts[m] for m in ENCODER_MOTORS])
-            self._arm.move_joints([round(radians[j] / vendor_move.MILLIDEGREE_RADIANS) for j in vendor_model.JOINTS])
+            # the DLL's millidegrees: SetJoints multiplies by pi/180000 (vendor_move.MILLIDEGREE_RADIANS, not imported: opt-in)
+            self._arm.move_joints([round(math.degrees(radians[j]) * 1000) for j in vendor_model.JOINTS])
             self.target = target
         return dict(self.target)
 
