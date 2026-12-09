@@ -11,7 +11,7 @@ from scorbot import vendor_home as vh, vendor_manual as vm
 from tests.test_vendor_manual import OPEN, Clock, reply
 
 
-def lagged(depth, *, frozen=False, close_at=120):
+def lagged(depth, *, frozen=False, close_at=120, stop_at=None):
     control = vm.JogControl(3.0, clock=Clock())
     generator = vm.velocity_jog(reply(), 0, -100, control, OPEN)
     sent, history = [], [reply().counts]
@@ -23,7 +23,10 @@ def lagged(depth, *, frozen=False, close_at=120):
         history.append(history[0] if frozen else out.setpoints)
         answered = history[max(0, len(history) - 1 - depth)]
         try:
-            out = generator.send(reply(answered, lag=depth))
+            if len(sent) == stop_at:
+                out = generator.throw(vh.HomeError(vh.ERR_STOPPED, "a stop was requested"))
+            else:
+                out = generator.send(reply(answered, lag=depth))
         except StopIteration as done:
             return sent, done.value
         except vh.HomeError as error:
@@ -49,6 +52,18 @@ class LagTests(unittest.TestCase):
         for depth in (8, 12, 16, 20):
             with self.subTest(lag=depth):
                 self.assertLessEqual(fault(depth), at_zero + depth)
+
+    def test_a_stop_holds_where_the_queued_setpoints_take_the_arm(self):
+        """The controller applies queued messages in order, so a stop's hold arrives after every setpoint already
+        sent: holding the lagging reply's count would pull the base back by the in-flight distance."""
+        for depth in (0, 8, 20):
+            with self.subTest(lag=depth):
+                sent, run = lagged(depth, stop_at=100)
+                self.assertTrue(run.stopped)
+                path = [out.setpoints[0] for out in sent[:100]]
+                step = max(abs(b - a) for a, b in zip(path, path[1:]))
+                for out in sent[100:]:
+                    self.assertLessEqual(abs(out.setpoints[0] - path[-1]), 2 * step)
 
 
 if __name__ == "__main__":

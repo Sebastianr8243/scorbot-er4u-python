@@ -197,8 +197,12 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
             lead = max(lead, abs(_lead(run, axis)))
     except vh.HomeError as error:
         # The legacy jog's stop: hold the newest reply's counts on every message (libdef.stopMov), whatever the replies say.
+        # With the controller behind, the newest reply is ``lag`` messages old and every setpoint sent since will
+        # be applied before this stop: move the count on by them, or the hold pulls the arm back (LEDGER PL124).
         run.aborting = True
-        run.setp = list((getattr(error, "reply", None) or run.reply).counts)
+        seen = getattr(error, "reply", None) or run.reply
+        run.setp = list(seen.counts)
+        run.setp[axis] += run.sent[-1] - run.sent[max(0, len(run.sent) - 1 - seen.lag)]
         alarm, impact = False, 0
         for cmd, mask, arg in ((vh.CLEAR, 0, 0), (vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0),
                                (vh.MOTORS, 0x20, 0)):
