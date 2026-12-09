@@ -7,6 +7,9 @@ is given ``adaptive_pacing=True``, and the vendor Home (always, at ``HOMING_BUFF
 (docs/design/STACK2_RESEARCH.md), unverified on the arm.
 """
 
+# ours: Stack 2 keeps at most 21 messages in flight (PL118) and the arm's controller dropped its backlog at about 51
+# (PL117). A reply whose lag is above this is a bad echo, so a lead check would compare against a guess: fault (PL125).
+MAX_TRUSTED_LAG = 25
 ID_RING = 255
 """The legacy message IDs run 1 to 255 and wrap to 1 (``libdef.countByte1``); an IN packet's byte 0 echoes the ID it answers."""
 QUEUE_LIMIT = 45

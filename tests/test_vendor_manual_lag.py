@@ -11,7 +11,7 @@ from scorbot import vendor_home as vh, vendor_manual as vm
 from tests.test_vendor_manual import OPEN, Clock, reply
 
 
-def lagged(depth, *, frozen=False, close_at=120, stop_at=None):
+def lagged(depth, *, frozen=False, close_at=120, stop_at=None, freeze_at=None, lag=None):
     control = vm.JogControl(3.0, clock=Clock())
     generator = vm.velocity_jog(reply(), 0, -100, control, OPEN)
     sent, history = [], [reply().counts]
@@ -20,13 +20,15 @@ def lagged(depth, *, frozen=False, close_at=120, stop_at=None):
         sent.append(out)
         if len(sent) == close_at + 1:
             control.stop()
+        if freeze_at is not None and len(sent) == freeze_at:
+            frozen, history[0] = True, history[-1]
         history.append(history[0] if frozen else out.setpoints)
         answered = history[max(0, len(history) - 1 - depth)]
         try:
             if len(sent) == stop_at:
                 out = generator.throw(vh.HomeError(vh.ERR_STOPPED, "a stop was requested"))
             else:
-                out = generator.send(reply(answered, lag=depth))
+                out = generator.send(reply(answered, lag=depth if lag is None else lag))
         except StopIteration as done:
             return sent, done.value
         except vh.HomeError as error:
@@ -53,17 +55,36 @@ class LagTests(unittest.TestCase):
             with self.subTest(lag=depth):
                 self.assertLessEqual(fault(depth), at_zero + depth)
 
-    def test_a_stop_holds_where_the_queued_setpoints_take_the_arm(self):
-        """The controller applies queued messages in order, so a stop's hold arrives after every setpoint already
-        sent: holding the lagging reply's count would pull the base back by the in-flight distance."""
+    def test_a_stop_holds_where_the_arm_is_when_the_clear_drops_the_queue(self):
+        """A ``47`` is taken at once and the queued messages are dropped (LEDGER PL117, arm logs): the arm is about
+        where the newest reply says, not where the newest setpoint was going. The stop must hold there and never
+        command the travel the queue would have given (an earlier version did: 1,900 counts at lag 20, PL125)."""
         for depth in (0, 8, 20):
             with self.subTest(lag=depth):
                 sent, run = lagged(depth, stop_at=100)
                 self.assertTrue(run.stopped)
                 path = [out.setpoints[0] for out in sent[:100]]
                 step = max(abs(b - a) for a, b in zip(path, path[1:]))
+                applied = path[max(0, len(path) - 1 - depth)]       # where the arm is when the 47 lands
+                self.assertEqual(sent[100].cmd, vh.CLEAR)
                 for out in sent[100:]:
-                    self.assertLessEqual(abs(out.setpoints[0] - path[-1]), 2 * step)
+                    self.assertLessEqual(abs(out.setpoints[0] - applied), 2 * step)
+
+    def test_an_axis_that_jams_near_the_end_still_faults_at_every_lag(self):
+        """The last ``lag`` setpoints get no reply before the close unless the jog drains: an axis that jams there
+        faulted at lag 0 and closed as fine at lag 20, 1,884 counts from its setpoint (PL125)."""
+        for freeze_at in (102, 106, 110, 114):          # each faults at lag 0 (desk probe, 2026-12-08)
+            with self.assertRaises(vh.HomeError):
+                lagged(0, freeze_at=freeze_at)
+            for depth in (8, 20):
+                with self.subTest(freeze_at=freeze_at, lag=depth), self.assertRaises(vh.HomeError) as caught:
+                    lagged(depth, freeze_at=freeze_at)
+                self.assertEqual(caught.exception.code, vm.ERR_LEAD)
+
+    def test_a_lag_past_any_legitimate_backlog_faults(self):
+        with self.assertRaises(vh.HomeError) as caught:
+            lagged(0, frozen=True, lag=vm.MAX_TRUSTED_LAG + 1)
+        self.assertEqual(caught.exception.code, vm.ERR_LEAD)
 
 
 if __name__ == "__main__":

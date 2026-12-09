@@ -22,6 +22,7 @@ the controller's.
 from math import sqrt, trunc
 
 from . import limits, nominal, source_model, vendor_home as vh, vendor_model
+from .pacing import MAX_TRUSTED_LAG
 from .vendor_profile import DEFAULT_ACCEL_FRACTION, DEFAULT_JERK_FRACTION, VendorProfile
 
 TICK_SECONDS = 24.0 / 1000
@@ -127,6 +128,19 @@ def run_move(first, ramp, *, lead_limit_deg):
     """
     run = vh._Run(first, 0)
     sent = [tuple(run.setp[:5])]         # setpoints sent, oldest first; a reply answers the one ``lag`` back
+
+    def check_lead(counts):
+        if run.reply.lag > MAX_TRUSTED_LAG:
+            raise vh.HomeError(vh.ERR_TRAVEL, f"the controller's echo says {run.reply.lag} messages behind, more than "
+                                              f"{MAX_TRUSTED_LAG}: the reply cannot be matched to a setpoint")
+        # The reply describes the arm ``lag`` messages ago; move it on by what was sent since then, so only
+        # a real following error counts (LEDGER PL124). With no lag this is the next setpoint minus the counts.
+        answered = sent[max(0, len(sent) - 1 - run.reply.lag)]
+        lead = [abs(a - (b + latest - old)) / source_model.COUNTS_PER_DEGREE[m]
+                for m, a, b, latest, old in zip(limits.RECORDED_MOTORS, counts, run.reply.counts, sent[-1], answered)]
+        if any(value > lead_limit_deg for value in lead[:3]) or sum(lead[3:]) > 2 * lead_limit_deg:
+            raise vh.HomeError(vh.ERR_TRAVEL, "the arm is not following: the next command leads too far")
+
     try:
         for counts in ramp:
             if run.reply.emergency:
@@ -135,16 +149,21 @@ def run_move(first, ramp, *, lead_limit_deg):
             problem = nominal.vendor_limit_problem(dict(zip(limits.RECORDED_MOTORS, counts)))
             if problem:
                 raise vh.HomeError(vh.ERR_TRAVEL, f"vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured: {problem}")
-            # The reply describes the arm ``lag`` messages ago; move it on by what was sent since then, so only
-            # a real following error counts (LEDGER PL124). With no lag this is the next setpoint minus the counts.
-            answered = sent[max(0, len(sent) - 1 - run.reply.lag)]
-            lead = [abs(a - (b + latest - old)) / source_model.COUNTS_PER_DEGREE[m]
-                    for m, a, b, latest, old in zip(limits.RECORDED_MOTORS, counts, run.reply.counts, sent[-1], answered)]
-            if any(value > lead_limit_deg for value in lead[:3]) or sum(lead[3:]) > 2 * lead_limit_deg:
-                raise vh.HomeError(vh.ERR_TRAVEL, "the arm is not following: the next command leads too far")
+            check_lead(counts)
             run.setp = [*counts, 0, 0, 0]
             sent.append(tuple(counts))
             yield from run.cycle()
+        # Drain: hold the last setpoint until a reply answers it, checking each (PL125). Without this the last
+        # ``lag`` setpoints were never checked, and a base frozen 8 deg out finished as a success at lag 20.
+        final = len(sent) - 1
+        for _ in range(MAX_TRUSTED_LAG + 2):
+            check_lead(sent[-1])
+            if len(sent) - 1 - run.reply.lag >= final:
+                break
+            sent.append(sent[-1])
+            yield from run.cycle()
+        else:
+            raise vh.HomeError(vh.ERR_TRAVEL, "no reply answered the move's last setpoint")
     except vh.HomeError as error:
         run.aborting = True
         run.setp = [*run.reply.counts[:5], 0, 0, 0]
