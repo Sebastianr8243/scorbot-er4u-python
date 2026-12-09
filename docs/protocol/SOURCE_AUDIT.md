@@ -69,6 +69,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `transport.probe.CONNECT_WARNING` | text | ours | operator warning text | n/a |
 | `preflight.VID`, `preflight.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
+| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 30 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
 | `pacing.CONTROLLER_PERIOD_S` | 0.030 | ours | above the INI's 24 ms cycle and the arm's measured 23.8 to 23.9 ms, so a slightly slower controller still drains at the limit (also `libdef.CONTROLLER_PERIOD`) | PL117, PL118 |
 | `pacing.LINK_QUEUE_LIMIT` | 20 | ours | `HomingBuffers` reused as the in-flight cap for every message (also `libdef.LINK_QUEUE_LIMIT`); the controller dropped its backlog at about 51 | PL117, PL118 |
@@ -152,7 +153,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_manual.AXES` | base 0, shoulder 1, elbow 2 | vendor | `MoveManual`'s axis numbers are the setpoint slots; joint mode only, wrist and gripper paths not modelled | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
 | `vendor_manual.ERR_LEAD`, `manual_jog.WINDOW_MARGIN_COUNTS` | 579, 2 | ours | the lead fault's code (570 to 579 are unused by the vendor, PL60); the window cut short of the cap and limits | n/a |
 | `vendor_manual.MANUAL_ORDER` | 26 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire | n/a |
-| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers. Lag-aware since PL124. | n/a |
+| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers. Lag-aware since PL124; drains and bounds lag since PL125. | n/a |
 | `vendor_torque.MAX_MESSAGES` | 80 | ours | `57` messages to send before giving up on an answer | n/a |
 | `vendor_torque.TOTAL_SECONDS` | 5.0 | ours | bound on one reading | n/a |
 

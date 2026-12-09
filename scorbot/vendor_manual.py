@@ -31,6 +31,7 @@ import time
 from dataclasses import dataclass
 
 from . import vendor_home as vh
+from .pacing import ID_RING, MAX_TRUSTED_LAG
 from .vendor_profile import VendorProfile
 
 MANUAL_ORDER = 26
@@ -195,14 +196,28 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
             yield from run.send(cmd, mask, arg)
             impact = impact or run.reply.impact
             lead = max(lead, abs(_lead(run, axis)))
+        # Drain: hold until a reply answers the close's setpoint, checking each (PL125). Without it the last ``lag``
+        # setpoints went unchecked: an axis jammed near the end closed as fine at lag 20, 1,884 counts out.
+        final = len(run.sent) - 1
+        for _ in range(MAX_TRUSTED_LAG + 2):
+            # an unreadable echo (0) keeps the previous lag, so it answers nothing
+            if 1 <= run.reply.echo <= ID_RING and len(run.sent) - 1 - run.reply.lag >= final:
+                break
+            if impact:
+                raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {impact:#04x} while the jog closed", axis)
+            run.sent.append(run.setp[axis])
+            yield from run.send(vh.NOP)
+            impact = impact or run.reply.impact
+            lead = max(lead, abs(_lead(run, axis)))
+        else:
+            raise vh.HomeError(ERR_LEAD, "no reply answered the jog's last setpoint", axis)
     except vh.HomeError as error:
         # The legacy jog's stop: hold the newest reply's counts on every message (libdef.stopMov), whatever the replies say.
-        # With the controller behind, the newest reply is ``lag`` messages old and every setpoint sent since will
-        # be applied before this stop: move the count on by them, or the hold pulls the arm back (LEDGER PL124).
+        # The first is a 47, which the controller takes at once, dropping the queued setpoints (LEDGER PL117): the arm
+        # stays about where the reply says. Never move the hold on by the dropped setpoints (PL125).
         run.aborting = True
         seen = getattr(error, "reply", None) or run.reply
         run.setp = list(seen.counts)
-        run.setp[axis] += run.sent[-1] - run.sent[max(0, len(run.sent) - 1 - seen.lag)]
         alarm, impact = False, 0
         for cmd, mask, arg in ((vh.CLEAR, 0, 0), (vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0),
                                (vh.MOTORS, 0x20, 0)):
@@ -240,5 +255,9 @@ def _step(run, axis, start, position, cmd=vh.NOP):
 def _lead(run, axis):
     """The setpoint the newest reply answers (``lag`` messages back) minus its measured count (LEDGER PL124).
 
-    With no lag this is the setpoint just sent minus the count, the check before the controller's lag was known."""
+    With no lag this is the setpoint just sent minus the count, the check before the controller's lag was known.
+    A lag above ``MAX_TRUSTED_LAG`` is a bad echo, not a backlog: fault rather than compare with a guess (PL125)."""
+    if run.reply.lag > MAX_TRUSTED_LAG:
+        raise vh.HomeError(ERR_LEAD, f"the controller's echo says {run.reply.lag} messages behind, more than "
+                                     f"{MAX_TRUSTED_LAG}", axis)
     return run.sent[max(0, len(run.sent) - 1 - run.reply.lag)] - run.reply.counts[axis]
