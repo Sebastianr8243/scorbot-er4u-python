@@ -483,6 +483,10 @@ class _Run:
         while not self.on(a):           # the vendor's creep: bounded by MaxTime, not by a count of creeps
             for motor, delta in position_vector(a, creep_dir * creep).items():
                 self.setp[motor] += delta
+            # As 0x1000a75c: drain until the step is consumed, then 3 cycles, then 47. A 47 sent while the step
+            # is still queued races it, and the switch bit read next would predate it.
+            yield from self.cycle()
+            yield from self.drain(a)
             yield from self.wait(3)
             yield from self.send(CLEAR)
             self.check_impact(a)
@@ -506,6 +510,10 @@ class _Run:
             if self.version > 8:
                 self.setp[motor] = 0
                 yield from self.send(CLEAR)
+        # The DLL holds only once its 48s are consumed (on the fake with a backlog it waits the backlog out). Holding
+        # on a reply from before the 48 would copy the old count into a zeroed motor's setpoint, and Mode S next
+        # would drive the motor by that count.
+        yield from self.drain(a)
         self.hold()
         yield from self.wait(2)
         yield from self.send(MODE, 0xFF, MODE_S)

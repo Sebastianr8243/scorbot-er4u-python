@@ -51,3 +51,21 @@ def commands(outs):
     """The non-0D commands, consecutive repeats collapsed, as ``[cmd, mask, arg16, arg32]`` lists."""
     items = [[o.cmd, o.mask, o.arg16, o.arg32] for o in outs if o.cmd != vh.NOP]
     return [item for i, item in enumerate(items) if i == 0 or item != items[i - 1]]
+
+
+class Backlog:
+    """A controller ``depth`` messages behind (the same model as ``pipe_server.py --echo-lag``): each message is
+    applied, and its ID echoed, only when the ``depth``-th message after it arrives. Use with ``lag=depth``."""
+
+    def __init__(self, plant, depth):
+        self.plant, self.depth, self.queue = plant, depth, []
+        self.last = plant.exchange(vh.encode_out(vh.Out(vh.NOP), 0))
+
+    def __getattr__(self, name):
+        return getattr(self.plant, name)
+
+    def exchange(self, data):
+        self.queue.append(data)
+        if len(self.queue) > self.depth:
+            self.last = self.plant.exchange(self.queue.pop(0))
+        return self.last
