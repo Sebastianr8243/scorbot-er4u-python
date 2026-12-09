@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import threading
 import time
 
+from .pacing import echo_lag
 from .state import PACKET_MIN_LENGTH, teach_mode_after
 
 
@@ -75,12 +76,14 @@ class TrackedOutputEndpoint:
     def __init__(self, endpoint, trace: PacketTrace):
         self._endpoint = endpoint
         self._trace = trace
+        self.last_sent_id = None
 
     def __getattr__(self, name):
         return getattr(self._endpoint, name)
 
     def write(self, data, timeout=None):
         result = self._endpoint.write(data, timeout)
+        self.last_sent_id = data[0] if data else None
         self._trace.add("out", data)
         return result
 
@@ -94,9 +97,12 @@ class TrackedInputEndpoint:
     ``on_emergency`` sees the first active emergency bit, including a pulse absent from later snapshots.
     """
 
-    def __init__(self, endpoint, trace: PacketTrace | None = None, on_pendant_abort=None, on_emergency=None):
+    def __init__(self, endpoint, trace: PacketTrace | None = None, on_pendant_abort=None, on_emergency=None,
+                 *, output: TrackedOutputEndpoint | None = None):
         self._endpoint = endpoint
         self._trace = trace
+        self._output = output
+        self.latest_echo_lag = None
         self._on_pendant_abort = on_pendant_abort
         self._on_emergency = on_emergency
         self._emergency_seen = False
@@ -118,6 +124,9 @@ class TrackedInputEndpoint:
         with self._condition:
             self._index += 1
             data = bytes(buffer[:size])
+            # The legacy workers share a sequence token, so the writer for this read still owns the link.
+            sent_id = self._output.last_sent_id if self._output is not None else None
+            self.latest_echo_lag = echo_lag(sent_id, data) if sent_id else None
             self._teach_mode = teach_mode_after(self._teach_mode, data)   # every reply, as the DLL does
             self._latest = PacketSnapshot(data, self._index, time.monotonic_ns(), self._teach_mode)
             self._condition.notify_all()

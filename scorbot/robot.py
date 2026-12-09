@@ -313,9 +313,9 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                     raise ScorbotError("The USB controller endpoints were not found")
             # Copies packets during jogs (motion_trace); packets are unchanged.
             self._trace = PacketTrace()
-            endpoint_in = TrackedInputEndpoint(endpoint_in, self._trace, on_pendant_abort=self._pendant_abort,
-                                              on_emergency=self._emergency_input)
             endpoint_out = TrackedOutputEndpoint(endpoint_out, self._trace)
+            endpoint_in = TrackedInputEndpoint(endpoint_in, self._trace, on_pendant_abort=self._pendant_abort,
+                                              on_emergency=self._emergency_input, output=endpoint_out)
             self._input = endpoint_in
             if link is not None:
                 buffer = array.array("B", bytes(endpoint_in.wMaxPacketSize))

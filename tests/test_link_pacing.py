@@ -27,10 +27,12 @@ class FakeLink:
         self.now = 0.0
         self.queue = []
         self.echo = 0
+        self.echo_readable = True
         self.next_take = period_s
         self.drops = 0
         self.max_lag = 0
         self.sent = 0
+        self.write_starts = []
 
     # the clock libdef sees
     def sleep(self, seconds):
@@ -46,6 +48,7 @@ class FakeLink:
             self.next_take += self.period_s
 
     def write(self, data, timeout=None):
+        self.write_starts.append(self.now)
         self.now += USB_S
         self._run()
         self.sent = data[0]
@@ -58,7 +61,7 @@ class FakeLink:
     def read(self, buffer, timeout=None):
         self.now += USB_S
         self._run()
-        buffer[:] = bytes([self.echo]) + bytes(len(buffer) - 1)
+        buffer[:] = bytes([self.echo if self.echo_readable else 0]) + bytes(len(buffer) - 1)
         self.max_lag = max(self.max_lag, (self.sent - self.echo) % pacing.ID_RING if self.echo else 0)
         return len(buffer)
 
@@ -85,13 +88,28 @@ class LinkPacingTests(unittest.TestCase):
         link = FakeLink()
         self.send(link, 3000)                        # about 72 s of messages: idle, a jog, a stream or a Home
         self.assertEqual(link.drops, 0)
-        self.assertLessEqual(link.max_lag, pacing.LINK_QUEUE_LIMIT + 1)
+        self.assertLessEqual(link.max_lag, 3)
+
+    def test_every_message_is_paced_even_when_the_echo_is_unreadable(self):
+        for readable in (True, False):
+            with self.subTest(readable=readable):
+                link = FakeLink()
+                link.echo_readable = readable
+                buffer = bytearray(64)
+                self.lib.pace_reset()
+                commands = (0x0D, 0x0D, 0x47, 0x0D)
+                with mock.patch.object(self.lib, "time", link), mock.patch.object(self.lib, "_clock", link.monotonic):
+                    for sequence, command in enumerate(commands, 1):
+                        self.lib.set_msg(f"{sequence:02x}000000{command:02x}", link, link, buffer, 0.008, 0.005)
+                gaps = [end - start for start, end in zip(link.write_starts, link.write_starts[1:])]
+                for gap, expected in zip(gaps, (pacing.CONTROLLER_PERIOD_S, 0.018, pacing.CONTROLLER_PERIOD_S)):
+                    self.assertAlmostEqual(gap, expected)
 
     def test_the_home_timing_never_overflows_the_controller(self):
         link = FakeLink()
         self.send(link, 3000, read=0)               # the Home sleeps its own READ after set_msg; never less
         self.assertEqual(link.drops, 0)
-        self.assertLessEqual(link.max_lag, pacing.LINK_QUEUE_LIMIT + 1)
+        self.assertLessEqual(link.max_lag, 3)
 
     def test_a_controller_slower_than_measured_still_never_overflows(self):
         # 23.8 to 23.9 ms was measured; pacing at exactly that left no margin (a 26 ms controller reached 57).
@@ -101,27 +119,10 @@ class LinkPacingTests(unittest.TestCase):
                 link = FakeLink(period)
                 self.send(link, 3000)
                 self.assertEqual(link.drops, 0)
-                self.assertLessEqual(link.max_lag, pacing.LINK_QUEUE_LIMIT + 1)
+                self.assertLessEqual(link.max_lag, 3)
 
-    def test_below_the_limit_the_timing_is_unchanged(self):
-        link = FakeLink()
-        sleeps = []
-        link.sleep = lambda s: (sleeps.append(s), FakeLink.sleep(link, s))
-        self.send(link, 10)
-        self.assertEqual(sleeps, [0.008, 0.005] * 10)
-
-    def test_an_unreadable_echo_changes_nothing(self):
-        link = FakeLink()
-        link.read = lambda buffer, timeout=None: (buffer.__setitem__(slice(None), bytes(len(buffer))), len(buffer))[1]
-        sleeps = []
-        link.sleep = lambda s: (sleeps.append(s), FakeLink.sleep(link, s))
-        self.send(link, 100)
-        self.assertEqual(sleeps, [0.008, 0.005] * 100)
-
-    def test_the_legacy_constants_match_scorbot_pacing(self):
-        self.assertEqual(self.lib.LINK_QUEUE_LIMIT, pacing.LINK_QUEUE_LIMIT)
+    def test_the_legacy_period_matches_scorbot_pacing(self):
         self.assertEqual(self.lib.CONTROLLER_PERIOD, pacing.CONTROLLER_PERIOD_S)
-        self.assertEqual(self.lib.ID_RING, pacing.ID_RING)
 
 
 if __name__ == "__main__":

@@ -219,6 +219,11 @@ class SimulatedController:
 
     # -- input endpoint seam (Scorbot.get_state -> self._input.snapshot) ----
 
+    @property
+    def latest_echo_lag(self) -> int:
+        """The command-level simulator has no packet queue."""
+        return 0
+
     def snapshot(self, *, after_index=None, timeout=2.0, max_age=2.0) -> PacketSnapshot:
         if self._take("stale_feedback"):
             raise TimeoutError("Simulated stale feedback: no fresh controller response")

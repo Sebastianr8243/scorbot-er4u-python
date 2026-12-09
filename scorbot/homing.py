@@ -1,16 +1,11 @@
-"""The homing methods of Scorbot: the legacy home and the vendor home.
-
-Moved out of robot.py unchanged (specs/2026-10-12-code-health-design.md (in git history)): every method body is
-identical to the one that was in ``Scorbot``. ``Scorbot`` takes them from ``HomingMixin``; they use the
-session state, ``_command``, ``_latch_fault`` and the stop events through ``self``.
-"""
+"""The legacy and vendor Home methods of Scorbot."""
 
 import contextlib
 from dataclasses import asdict
 
 from . import vendor_home as vendor_home_port
 from .errors import MotionStopped, ScorbotError
-from .pacing import HOMING_BUFFERS
+from .pacing import HOME_START_MAX_LAG, HOMING_BUFFERS
 from .state import HOME_SWITCH_BITS
 from .vendor_home_source import TOTAL_SECONDS as VENDOR_HOME_SECONDS
 from .vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource
@@ -121,7 +116,7 @@ class HomingMixin:
             self._record(kind, error=self._fault)
             raise
 
-    def vendor_home(self, *, controller_version: int = 0):
+    def vendor_home(self, *, controller_version: int | None = None):
         """Home every axis the way the vendor's software does, from any pose near home.
 
         Runs ``scorbot.vendor_home``: the ER-4u pre-pass (shoulder, elbow, **close the gripper**,
@@ -133,9 +128,11 @@ class HomingMixin:
         bytes are the vendor DLL's own, recorded against a fake controller; the replies in that
         recording were a model, so **the controller's acceptance is unverified**. The axis time
         limits and the emergency and impact checks follow the vendor homing trace. Types 14 and
-        15 use stall and distance to end coarse search passes.
+        15 use stall and distance to end coarse search passes. By default Home uses the version
+        read at connect, or 0 if it is unknown.
 
-        Needs: motors enabled, no stream, and switch bits below 32. The red physical stop is the
+        Needs: motors enabled, no stream, switch bits below 32 and a readable echo within
+        ``HOME_START_MAX_LAG`` messages. The red physical stop is the
         operator's safety; there are no typed confirmations. Any error, a stop request or an interrupt first
         sends the vendor's stop (``47``, ``4D 0`` to every motor, hold the setpoints, ``4F FF
         53``), then switches the motors off and latches a fault: the counters may be partly
@@ -161,6 +158,14 @@ class HomingMixin:
                 self._record("home_stopped", method="vendor", state=asdict(before))
                 raise MotionStopped("A stop was requested before the vendor home started; "
                                     "nothing was sent", state=before, started=False)
+            lag = self._input.latest_echo_lag
+            if lag is None or lag > HOME_START_MAX_LAG:
+                detail = "unreadable echo" if lag is None else f"{lag} exceeds {HOME_START_MAX_LAG}"
+                message = f"Vendor Home refused: reply lag {detail}"
+                self._record("home_refused", method="vendor", lag=lag, error=message, state=asdict(before))
+                raise ScorbotError(message)
+            if controller_version is None:
+                controller_version = self.controller_version if self.controller_version is not None else 0
             self._homed = False
             self._gripper_homed = False
             self._home_counts = None

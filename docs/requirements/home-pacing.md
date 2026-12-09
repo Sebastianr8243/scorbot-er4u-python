@@ -1,5 +1,5 @@
 # Vendor Home pacing requirements
-Status: baseline v2 2026-12-03 (issue #246)
+Status: baseline v3 2026-12-09 (CQ01)
 
 ## Goal
 While the vendor Home (order 22) runs, keep the controller's queue near the vendor's `HomingBuffers` (20) the way
@@ -19,7 +19,7 @@ physical-arm behavior is unverified.
 | HP05 | SHALL | Pacing shall never slow a stop: once the source is aborting, interrupted, or a stop or cancel is set, the wait is the legacy `READ`, and the stop is checked after the wait, not before it. Worst case a stop is seen one 8 ms wait late (5 ms today). | test: `pytest tests/test_vendor_home_libcomm.py -k stop_is_not_held_back` |
 | HP06 | SHALL | Orders that share the loop (gripper, outputs, torque, manual, joint move) and a Home source built without `queue_limit` shall keep the exact legacy `set_msg(..., WRITE, READ)` timing. | test: `pytest tests/test_vendor_home_libcomm.py -k "without_pace or legacy_delays"` |
 | HP07 | Withdrawn | Home abort for lag above 60 messages. | #246 |
-| HP09 | SHALL | Every message (idle, jogs, stream, Home) shall go through `libdef.check`'s link pacing: once sent minus echoed ID is at least `pacing.LINK_QUEUE_LIMIT` (20), the next write waits until `pacing.CONTROLLER_PERIOD_S` (30 ms, above the measured 24 ms) after the previous one, so the controller's queue stays below the about 51 where it drops its backlog (LEDGER PL117). A `47` never waits; below the limit or with an unreadable echo the timing is unchanged. At the limit the Home's write-to-write time is therefore 30 ms (its 8 ms HP01 wait plus the link wait). | test: `pytest tests/test_link_pacing.py`; `pytest tests/test_vendor_home_libcomm.py -k "draining_fake or stop_is_not_held_back"` |
+| HP09 | SHALL | `libdef.check` shall wait at least `pacing.CONTROLLER_PERIOD_S` (30 ms) between write starts for every message from connect onward, at any lag and with an unreadable echo. A `47` bypasses the wait, and the next ordinary write is paced from that `47`. This gap exceeds the measured 24 ms controller cycle (LEDGER PL117, PL126). | test: `pytest tests/test_link_pacing.py`; `pytest tests/test_vendor_home_libcomm.py -k "draining_fake or stop_is_not_held_back"` |
 | HP08 | SHALL NOT | Verification shall open a real USB device or move the arm. | script: the full pytest command runs under `conftest.py`'s USB guard; the new tests use fake endpoints and a fake clock |
 
 ## Out of scope
@@ -43,3 +43,5 @@ physical-arm behavior is unverified.
 - 2026-12-07 HP09 added after three Home runs on the arm overflowed the controller's queue (LEDGER PL117): the
   controller takes one message per 24 ms, not the assumed 16 ms. The draining fake now takes a `47` at once and
   empties its queue, as the arm did.
+- 2026-12-09 Baseline v3 updates HP09 to pace from the first write at any lag (CQ01). The lag stayed at 43 to 44
+  at about 31 ms per message after connect, and the `47` in motors-off did not clear the queue (LEDGER PL126).

@@ -87,7 +87,8 @@ def run(legacy, call, arm=None, b_1=10, media=None):
     buffer = bytearray(arm.reply)
     reads, results, sleeps = queue.Queue(), queue.Queue(), []
     reads.put(list(media) if media is not None else [libdef.transform([buffer[p], buffer[p + 1]]) for p in libdef.VEC_POS])
-    with mock.patch("time.sleep", side_effect=sleeps.append):
+    # The fixtures pin the legacy sleeps. The additional link gap is checked with a fake controller in test_link_pacing.
+    with mock.patch("time.sleep", side_effect=sleeps.append), mock.patch.object(libdef, "CONTROLLER_PERIOD", 0):
         returned = call(legacy, b_1, arm, buffer, reads, results)
     return {
         "packets": [packet.hex().rstrip("0") for packet in arm.sent],

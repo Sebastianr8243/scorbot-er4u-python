@@ -478,22 +478,16 @@ def filter(msg, setup):
 # write      -> Delay before making a read request after a write
 # read       -> Delay before starting the next message after a read request
 #
-# Link pacing, for every message (scorbot/pacing.py has the same numbers; a test keeps them equal).
-# The controller takes one message every CONTROLLER_PERIOD seconds and drops its whole backlog when about 51 are
-# queued (2026-12-07); the legacy WRITE + READ timing sends about every 18 ms, so the backlog grew until it was
-# dropped. Once LINK_QUEUE_LIMIT or more are in flight (sent ID minus the ID the reply echoes), the next write waits
-# until CONTROLLER_PERIOD after the previous one. Below the limit, and when the echo is unreadable, nothing changes.
-# A 47 (clear) never waits: the controller runs it on arrival and empties its queue (the echo leapt to the 47's ID on
-# 2026-12-07), so holding it back would only delay a stop.
+# The controller takes about 24 ms per message and dropped its backlog at about 51 (PL117). Pace from the first
+# write to avoid building a backlog during connect (PL126). A 47 (clear) bypasses the wait so it can stop promptly.
+# It emptied the queue on 2026-12-07, but the 47 in motors_off did not on 2026-12-09.
 CLEAR = 0x47
-ID_RING = 255
-LINK_QUEUE_LIMIT = 20
-CONTROLLER_PERIOD = 0.030	# above the 24 ms measured, so the queue shrinks at the limit even if the controller is a bit slower
-_link = {"next_write": None}
+CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
+_link = {"last_write": None}
 _clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
 
 def pace_reset():
-	_link["next_write"] = None
+	_link["last_write"] = None
 
 def set_msg(cadena, epout, epin, buffer, write,read):
 	cadena = fill_msg(cadena, MSG_LEN)
@@ -513,13 +507,12 @@ def set_msg(cadena, epout, epin, buffer, write,read):
 # read      -> Delay before starting the next message after a read request
 #
 def check(x,epout,epin,buffer, write,read):
-	next_write = _link["next_write"]
-	_link["next_write"] = None	# a 47 empties the controller's queue, so nothing is owed after it either
-	if next_write is not None and not (len(x) > 4 and x[4] == CLEAR):
-		wait = next_write - _clock()
-		if 0 < wait <= CONTROLLER_PERIOD:	# a value from another clock (a test's) is ignored
-			time.sleep(wait)
-	written = _clock()
+	last_write = _link["last_write"]
+	if last_write is not None and not (len(x) > 4 and x[4] == CLEAR):
+		elapsed = _clock() - last_write
+		if 0 <= elapsed < CONTROLLER_PERIOD:	# ignore a timestamp ahead of a test's clock
+			time.sleep(CONTROLLER_PERIOD - elapsed)
+	_link["last_write"] = _clock()
 	try:
 		epout.write(x, TIME_OUT_W)
 		time.sleep(write)
@@ -529,8 +522,6 @@ def check(x,epout,epin,buffer, write,read):
 		size = epin.read(buffer, conf.readData('general','TIME_OUT_R'))
 		if size != len(buffer):
 			raise ValueError(f"expected {len(buffer)} bytes, got {size}")
-		if 1 <= x[0] <= ID_RING and 1 <= buffer[0] <= ID_RING and (x[0] - buffer[0]) % ID_RING >= LINK_QUEUE_LIMIT:
-			_link["next_write"] = written + CONTROLLER_PERIOD
 		time.sleep(read)
 	except Exception as exc:
 		raise RuntimeError(f"USB read failed: {exc}") from exc
