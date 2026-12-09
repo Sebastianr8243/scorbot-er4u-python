@@ -151,6 +151,7 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
     check_speed(axis, speed)
     low, high = window
     run = vh._Run(first, 0)
+    run.sent = [run.setp[axis]]         # the axis setpoint of every message, oldest first (``_lead``)
     start = first.counts[axis]
     scale = slot(axis, speed)
     if first.emergency:
@@ -190,13 +191,18 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
             tick += 1
         impact, lead = 0, 0
         for cmd, mask, arg in ((vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0), (vh.MOTORS, 0x20, 0)):
+            run.sent.append(run.setp[axis])
             yield from run.send(cmd, mask, arg)
             impact = impact or run.reply.impact
-            lead = max(lead, abs(run.setp[axis] - run.reply.counts[axis]))
+            lead = max(lead, abs(_lead(run, axis)))
     except vh.HomeError as error:
         # The legacy jog's stop: hold the newest reply's counts on every message (libdef.stopMov), whatever the replies say.
+        # With the controller behind, the newest reply is ``lag`` messages old and every setpoint sent since will
+        # be applied before this stop: move the count on by them, or the hold pulls the arm back (LEDGER PL124).
         run.aborting = True
-        run.setp = list((getattr(error, "reply", None) or run.reply).counts)
+        seen = getattr(error, "reply", None) or run.reply
+        run.setp = list(seen.counts)
+        run.setp[axis] += run.sent[-1] - run.sent[max(0, len(run.sent) - 1 - seen.lag)]
         alarm, impact = False, 0
         for cmd, mask, arg in ((vh.CLEAR, 0, 0), (vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0),
                                (vh.MOTORS, 0x20, 0)):
@@ -220,10 +226,19 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
 
 def _step(run, axis, start, position, cmd=vh.NOP):
     run.setp[axis] = start + int(position)
+    run.sent.append(run.setp[axis])
     reply = yield from run.send(cmd)
     if reply.impact:
         raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {reply.impact:#04x} during a jog", axis)
-    if abs(run.setp[axis] - reply.counts[axis]) > LEAD_LIMIT_COUNTS:
-        raise vh.HomeError(ERR_LEAD, f"the setpoint is {run.setp[axis] - reply.counts[axis]:+d} counts from the "
+    lead = _lead(run, axis)
+    if abs(lead) > LEAD_LIMIT_COUNTS:
+        raise vh.HomeError(ERR_LEAD, f"the setpoint is {lead:+d} counts from the "
                                      f"measured count, more than {LEAD_LIMIT_COUNTS}", axis)
     return reply
+
+
+def _lead(run, axis):
+    """The setpoint the newest reply answers (``lag`` messages back) minus its measured count (LEDGER PL124).
+
+    With no lag this is the setpoint just sent minus the count, the check before the controller's lag was known."""
+    return run.sent[max(0, len(run.sent) - 1 - run.reply.lag)] - run.reply.counts[axis]

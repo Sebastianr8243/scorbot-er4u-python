@@ -86,6 +86,8 @@ def msg_start(epout,epin,buffer):
 		dato_int = libdef.transform(vect_int)
 		media.append(dato_int)
 
+	global controller_version
+	controller_version = None
 	b_1 = 0
 	b_1 = send_pkt1(b_1,epout,epin,buffer)
 	b_1 = send_wait(b_1,epout,epin,buffer)
@@ -141,6 +143,8 @@ def send_pkt2(b_1,epout,epin,buffer):
 			b_1 = libdef.countByte1(b_1)
 			cadena = cadena.format(libdef.f_byte(b_1), '61')
 			libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+
+		_note_version(buffer)
 
 	cadena = libhex.get_msg2(81)
 	b_1 = libdef.countByte1(b_1)
@@ -229,6 +233,15 @@ def send_wait(b_1,epout,epin,buffer):
 	cadena = cadena.format(libdef.f_byte(b_1))
 	libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
 	return b_1
+
+# The controller version: IN bytes 11-14 of the 72 Get Version reply (command echo in byte 1), as the
+# lab USBC.dll reads it (LEDGER.md PL123). None until a 72 reply is seen. Logged only.
+controller_version = None
+
+def _note_version(buffer):
+	global controller_version
+	if buffer[1] == 0x72:
+		controller_version = int.from_bytes(bytes(buffer[11:15]), "little", signed=True)
 
 # The two counters below are used in send_pkt2 to simplify message generation.
 
