@@ -77,5 +77,38 @@ class LagTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, vh.ERR_TRAVEL)
 
 
+def drive(ramp, last_reply):
+    """Feed ``run_move`` replies that follow at lag 0; every reply after the last ramp setpoint is ``last_reply(out)``."""
+    def answer(counts, echo, **fields):
+        return vh.Reply(counts=tuple(counts), switches=0, now=0.0, echo=echo % 255 + 1, **fields)
+
+    generator = vm.run_move(answer((0,) * 8, 0), ramp, lead_limit_deg=LEAD_DEG)
+    out = next(generator)
+    for echo in range(1, 200):
+        late = echo >= len(ramp)
+        try:
+            out = generator.send(last_reply(out, echo) if late else answer(out.setpoints, echo))
+        except StopIteration as done:
+            return done.value
+
+
+class DrainTests(unittest.TestCase):
+    """PL125 review: the drain must check the same things as the ramp and needs a readable echo to finish."""
+
+    def setUp(self):
+        start = vm.home_joints()
+        self.ramp = vm.setpoints(start, (start[0] + math.radians(5), *start[1:]), 500)
+
+    def test_an_impact_on_the_final_reply_faults(self):
+        with self.assertRaises(vh.HomeError) as caught:
+            drive(self.ramp, lambda out, echo: vh.Reply(counts=tuple(out.setpoints), switches=0, now=0.0,
+                                                         echo=echo % 255 + 1, impact=0x01))
+        self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
+
+    def test_an_unreadable_echo_never_answers_the_last_setpoint(self):
+        with self.assertRaises(vh.HomeError):
+            drive(self.ramp, lambda out, echo: vh.Reply(counts=tuple(out.setpoints), switches=0, now=0.0, echo=0))
+
+
 if __name__ == "__main__":
     unittest.main()

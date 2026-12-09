@@ -69,7 +69,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `transport.probe.CONNECT_WARNING` | text | ours | operator warning text | n/a |
 | `preflight.VID`, `preflight.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
-| `pacing.MAX_TRUSTED_LAG` | 25 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (at most 21 in flight with pacing; the controller dropped its backlog at about 51) | PL118, PL117, PL125 |
+| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 30 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
 | `pacing.CONTROLLER_PERIOD_S` | 0.030 | ours | above the INI's 24 ms cycle and the arm's measured 23.8 to 23.9 ms, so a slightly slower controller still drains at the limit (also `libdef.CONTROLLER_PERIOD`) | PL117, PL118 |
 | `pacing.LINK_QUEUE_LIMIT` | 20 | ours | `HomingBuffers` reused as the in-flight cap for every message (also `libdef.LINK_QUEUE_LIMIT`); the controller dropped its backlog at about 51 | PL117, PL118 |

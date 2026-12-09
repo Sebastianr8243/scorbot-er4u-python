@@ -22,7 +22,7 @@ the controller's.
 from math import sqrt, trunc
 
 from . import limits, nominal, source_model, vendor_home as vh, vendor_model
-from .pacing import MAX_TRUSTED_LAG
+from .pacing import ID_RING, MAX_TRUSTED_LAG
 from .vendor_profile import DEFAULT_ACCEL_FRACTION, DEFAULT_JERK_FRACTION, VendorProfile
 
 TICK_SECONDS = 24.0 / 1000
@@ -157,8 +157,12 @@ def run_move(first, ramp, *, lead_limit_deg):
         # ``lag`` setpoints were never checked, and a base frozen 8 deg out finished as a success at lag 20.
         final = len(sent) - 1
         for _ in range(MAX_TRUSTED_LAG + 2):
+            if run.reply.emergency:
+                raise vh.HomeError(vh.ERR_EMERGENCY, "emergency input active")
+            run.check_impact(0)
             check_lead(sent[-1])
-            if len(sent) - 1 - run.reply.lag >= final:
+            # an unreadable echo (0) keeps the previous lag, so it answers nothing
+            if 1 <= run.reply.echo <= ID_RING and len(sent) - 1 - run.reply.lag >= final:
                 break
             sent.append(sent[-1])
             yield from run.cycle()

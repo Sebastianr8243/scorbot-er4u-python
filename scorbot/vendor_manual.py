@@ -31,7 +31,7 @@ import time
 from dataclasses import dataclass
 
 from . import vendor_home as vh
-from .pacing import MAX_TRUSTED_LAG
+from .pacing import ID_RING, MAX_TRUSTED_LAG
 from .vendor_profile import VendorProfile
 
 MANUAL_ORDER = 26
@@ -200,8 +200,11 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
         # setpoints went unchecked: an axis jammed near the end closed as fine at lag 20, 1,884 counts out.
         final = len(run.sent) - 1
         for _ in range(MAX_TRUSTED_LAG + 2):
-            if len(run.sent) - 1 - run.reply.lag >= final:
+            # an unreadable echo (0) keeps the previous lag, so it answers nothing
+            if 1 <= run.reply.echo <= ID_RING and len(run.sent) - 1 - run.reply.lag >= final:
                 break
+            if impact:
+                raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {impact:#04x} while the jog closed", axis)
             run.sent.append(run.setp[axis])
             yield from run.send(vh.NOP)
             impact = impact or run.reply.impact

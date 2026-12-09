@@ -11,7 +11,7 @@ from scorbot import vendor_home as vh, vendor_manual as vm
 from tests.test_vendor_manual import OPEN, Clock, reply
 
 
-def lagged(depth, *, frozen=False, close_at=120, stop_at=None, freeze_at=None, lag=None):
+def lagged(depth, *, frozen=False, close_at=120, stop_at=None, freeze_at=None, lag=None, late=None, late_fields=None):
     control = vm.JogControl(3.0, clock=Clock())
     generator = vm.velocity_jog(reply(), 0, -100, control, OPEN)
     sent, history = [], [reply().counts]
@@ -28,7 +28,11 @@ def lagged(depth, *, frozen=False, close_at=120, stop_at=None, freeze_at=None, l
             if len(sent) == stop_at:
                 out = generator.throw(vh.HomeError(vh.ERR_STOPPED, "a stop was requested"))
             else:
-                out = generator.send(reply(answered, lag=depth if lag is None else lag))
+                fields = {"lag": depth if lag is None else lag}
+                if late is not None and len(sent) >= late:
+                    fields.update(late_fields)
+                out = generator.send(vh.Reply(counts=tuple(answered), switches=0, now=0.0,
+                                              **{"echo": len(sent) % 255 + 1, **fields}))
         except StopIteration as done:
             return sent, done.value
         except vh.HomeError as error:
@@ -85,6 +89,17 @@ class LagTests(unittest.TestCase):
         with self.assertRaises(vh.HomeError) as caught:
             lagged(0, frozen=True, lag=vm.MAX_TRUSTED_LAG + 1)
         self.assertEqual(caught.exception.code, vm.ERR_LEAD)
+
+    def test_the_drain_needs_a_readable_echo_and_faults_on_impact(self):
+        """PL125 review: after the close, an echo of 0 keeps the old lag, so it must not count as the answer;
+        an impact during the drain faults at once rather than after more holds."""
+        sent, run = lagged(8)
+        close = len(sent) - 8                    # the drain's first message
+        with self.assertRaises(vh.HomeError):
+            lagged(8, late=close - 3, late_fields={"echo": 0})
+        with self.assertRaises(vh.HomeError) as caught:
+            lagged(8, late=close, late_fields={"impact": 0x01})
+        self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
 
 
 if __name__ == "__main__":
