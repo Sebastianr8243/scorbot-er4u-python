@@ -77,6 +77,27 @@ Ctrl+C in terminal 2 stops a move that is running (the server calls Stop when it
 
 In a script: `from scorbot.bridge import Arm`, then `with Arm() as arm: arm.move_by(dz=20)`. Absolute moves (`to`, `go`) are refused until `calibration\arm.json` has a box: `arm_characterise.py` writes it from the points it reached, and `teach` grows it to every taught spot. A script that ends leaves the server homed for the next one.
 
+## Fallback B: the vendor DLL drives the arm
+
+Use this if Stack 2's Home fails on the arm. The vendor DLL's own Home is the proven one.
+
+1. On the lab PC, start the server with the same command shown above and leave it running:
+   ```powershell
+   & $py tools\usbc_server\usbc_server.py --dll-dir $bin --online
+   ```
+2. Run LeRobot with `--robot.backend=dll` added to the usual real-arm command from `plugins/lerobot_robot_scorbot/README.md`:
+   ```powershell
+   lerobot-teleoperate --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
+     --robot.log_dir=logs/lerobot-real --teleop.type=scorbot_joint_keys --fps=10 `
+     --robot.backend=dll
+   ```
+
+What is different: each action is one point move, so the arm moves slower and coarser. The gripper is only fully open or fully closed. It runs on the Windows lab PC only, and the server must stay running.
+
+Stopping: the physical red stop always wins. Ctrl+C in LeRobot sends stop.
+
+Unverified on the arm.
+
 ## If it goes wrong
 
 | Symptom | Fix |

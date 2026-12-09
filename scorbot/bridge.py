@@ -10,13 +10,14 @@ Positions are mm in the DLL's own task frame. Its origin and axis directions are
 Home; examples/arm_characterise.py measures them. Commands are checked by the server (the trust boundary), not
 here. The same calls work on FakeArm, which needs no server.
 
-    python -m scorbot.bridge where | by DX DY DZ | to X Y Z | open | close | speed N | home | teach NAME | go NAME | stop | quit
+    python -m scorbot.bridge where | by DX DY DZ | to X Y Z | joints J1 J2 J3 J4 J5 | open | close | speed N | home | teach NAME | go NAME | stop | quit
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import socket
 import sys
 import time
@@ -170,6 +171,10 @@ class Arm:
         """Relative move in mm; the server refuses more than 50 mm on any axis, or a step that leaves the measured box."""
         return self._position("move_by", dx=dx, dy=dy, dz=dz)
 
+    def move_joints(self, millideg) -> Position:
+        """Absolute joint move: five finite whole numbers in the DLL's joint millidegrees."""
+        return self._position("move_joints", millideg=_joint_ints(millideg))
+
     def wrist_by(self, dpitch: float = 0.0, droll: float = 0.0) -> Position:
         """Relative wrist step in the DLL's own pitch and roll units (probably 0.001 degree; unverified). At most 10000 per axis."""
         return self._position("wrist_by", dpitch=dpitch, droll=droll)
@@ -232,6 +237,7 @@ class FakeArm:
     def __init__(self, start=(300.0, 0.0, 200.0), homed=True):
         self.x, self.y, self.z = start
         self.pitch = self.roll = 0
+        self.joint = [0, 0, 0, 0, 0]
         self.homed, self.open, self.commands = homed, True, []
 
     def close(self):
@@ -244,7 +250,7 @@ class FakeArm:
         pass
 
     def where(self):
-        return Position(self.x, self.y, self.z, self.pitch, self.roll)
+        return Position(self.x, self.y, self.z, self.pitch, self.roll, joint=list(self.joint))
 
     def home(self):
         self.commands.append(("home",))
@@ -257,6 +263,14 @@ class FakeArm:
     def move_by(self, dx=0.0, dy=0.0, dz=0.0):
         self.commands.append(("move_by", dx, dy, dz))
         self.x, self.y, self.z = self.x + dx, self.y + dy, self.z + dz
+        return self.where()
+
+    def move_joints(self, millideg):
+        ints = _joint_ints(millideg)
+        if not self.homed:
+            raise ArmError("move_joints needs a Home in this session first")
+        self.commands.append(("move_joints", tuple(ints)))
+        self.joint = list(ints)
         return self.where()
 
     def wrist_by(self, dpitch=0.0, droll=0.0):
@@ -289,6 +303,30 @@ class FakeArm:
 
     def go(self, name, positions=POSITIONS):
         return go(self, name, positions)
+
+
+def _joint_ints(millideg) -> list[int]:
+    """Validate 5 finite whole numbers and return them as ints."""
+    if isinstance(millideg, (str, bytes)):
+        raise ValueError(f"move_joints needs 5 values, got {type(millideg).__name__}")
+    try:
+        values = list(millideg)
+    except TypeError:
+        raise ValueError("move_joints needs 5 values") from None
+    if len(values) != 5:
+        raise ValueError(f"move_joints needs 5 values, got {len(values)}")
+    ints = []
+    for value in values:
+        if isinstance(value, bool):
+            raise ValueError(f"move_joints values must be numbers, got {value!r}")
+        try:
+            finite = math.isfinite(value)
+        except TypeError:
+            raise ValueError(f"move_joints values must be finite whole numbers, got {value!r}") from None
+        if not finite or int(value) != value:
+            raise ValueError(f"move_joints values must be finite whole numbers, got {value!r}")
+        ints.append(int(value))
+    return ints
 
 
 def _load(path):
@@ -343,11 +381,11 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--calibration-dir", default="calibration",
                         help="folder for positions.json and arm.json used by teach and go (one per arm; default calibration)")
-    parser.add_argument("command", choices=("where", "by", "wrist", "to", "open", "close", "speed", "home",
+    parser.add_argument("command", choices=("where", "by", "wrist", "to", "joints", "open", "close", "speed", "home",
                                             "teach", "go", "stop", "quit"))
     parser.add_argument("args", nargs="*")
     args = parser.parse_args(argv)
-    needs = {"by": 3, "wrist": 2, "to": 3, "speed": 1, "teach": 1, "go": 1}.get(args.command, 0)
+    needs = {"by": 3, "wrist": 2, "to": 3, "joints": 5, "speed": 1, "teach": 1, "go": 1}.get(args.command, 0)
     if len(args.args) != needs:
         parser.error(f"{args.command} takes {needs} value(s)")
     positions, box = Path(args.calibration_dir) / POSITIONS.name, Path(args.calibration_dir) / BOX.name
@@ -359,6 +397,7 @@ def main(argv=None):
                 "by": lambda: arm.move_by(*numbers),
                 "wrist": lambda: arm.wrist_by(*numbers),
                 "to": lambda: arm.move_to(*numbers),
+                "joints": lambda: arm.move_joints(numbers),
                 "open": lambda: arm.gripper(open=True),
                 "close": lambda: arm.gripper(open=False),
                 "speed": lambda: arm.speed(int(numbers[0])),
