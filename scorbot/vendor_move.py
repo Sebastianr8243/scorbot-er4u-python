@@ -126,6 +126,7 @@ def run_move(first, ramp, *, lead_limit_deg):
     counts and switches its control and motors off, using the same abort path as the post-Home gripper.
     """
     run = vh._Run(first, 0)
+    sent = [tuple(run.setp[:5])]         # setpoints sent, oldest first; a reply answers the one ``lag`` back
     try:
         for counts in ramp:
             if run.reply.emergency:
@@ -134,11 +135,15 @@ def run_move(first, ramp, *, lead_limit_deg):
             problem = nominal.vendor_limit_problem(dict(zip(limits.RECORDED_MOTORS, counts)))
             if problem:
                 raise vh.HomeError(vh.ERR_TRAVEL, f"vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured: {problem}")
-            lead = [abs(a - b) / source_model.COUNTS_PER_DEGREE[m]
-                    for m, a, b in zip(limits.RECORDED_MOTORS, counts, run.reply.counts)]
+            # The reply describes the arm ``lag`` messages ago; move it on by what was sent since then, so only
+            # a real following error counts (LEDGER PL124). With no lag this is the next setpoint minus the counts.
+            answered = sent[max(0, len(sent) - 1 - run.reply.lag)]
+            lead = [abs(a - (b + latest - old)) / source_model.COUNTS_PER_DEGREE[m]
+                    for m, a, b, latest, old in zip(limits.RECORDED_MOTORS, counts, run.reply.counts, sent[-1], answered)]
             if any(value > lead_limit_deg for value in lead[:3]) or sum(lead[3:]) > 2 * lead_limit_deg:
                 raise vh.HomeError(vh.ERR_TRAVEL, "the arm is not following: the next command leads too far")
             run.setp = [*counts, 0, 0, 0]
+            sent.append(tuple(counts))
             yield from run.cycle()
     except vh.HomeError as error:
         run.aborting = True
