@@ -92,6 +92,8 @@ class ScorbotRobotConfig(RobotConfig):
     transport: str = "auto"        # real arm only: Intelitek's driver first, as scripts/lab_day.py
     speed_pct: float = 25.0         # stream speed, percent of the vendor's MaxSpeed (1 to 100)
     step_limit: str = "fixed"       # "speed": the step per action follows speed_pct (PolicyArm)
+    backend: str = "stack2"         # "dll": fallback B, the vendor DLL through tools/usbc_server (DllPolicyArm, arm-api A14)
+    dll_step_deg: float = 5.0       # backend "dll" only: degrees per joint per action (one point move each)
     log_dir: Path = Path("rehearsal/lerobot")
     robot_id: str = "lab-er4u-1"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
@@ -147,6 +149,10 @@ class ScorbotRobot(Robot):
             raise RuntimeError(f"{self} is already connected.")
         if not self.config.simulate and not self.config.real_arm_confirmed:
             raise ValueError(REAL_ARM_REFUSED)
+        if self.config.backend not in ("stack2", "dll"):
+            raise ValueError(f"backend must be 'stack2' or 'dll', not {self.config.backend!r}")
+        if self.config.backend == "dll" and self.config.simulate:
+            raise ValueError("backend 'dll' drives the real arm server; the simulator uses backend 'stack2'")
         log = Path(self.config.log_dir) / f"lerobot-{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}.jsonl"
         try:
             if self.config.simulate:
@@ -157,10 +163,15 @@ class ScorbotRobot(Robot):
                 # No SIGINT handler: stopping from inside one could cut into a command the main thread is sending.
                 atexit.register(self.disconnect)
                 self._exit_hook = True
-                controller = Scorbot(log_path=log, robot_id=self.config.robot_id, transport=self.config.transport)
-            arm = PolicyArm(controller,
-                            speed_pct=self.config.speed_pct,
-                            step_limit=self.config.step_limit, wrist=True)
+                controller = None if self.config.backend == "dll" else Scorbot(
+                    log_path=log, robot_id=self.config.robot_id, transport=self.config.transport)
+            if controller is None:
+                from scorbot.dll_policy_arm import DllPolicyArm
+                arm = DllPolicyArm(step_deg=self.config.dll_step_deg)
+            else:
+                arm = PolicyArm(controller,
+                                speed_pct=self.config.speed_pct,
+                                step_limit=self.config.step_limit, wrist=True)
             self._arm = arm
             arm.connect()    # PolicyArm unwinds a partial connection
             twins = [cam for cam in self.cameras.values() if hasattr(cam, "attach")]
