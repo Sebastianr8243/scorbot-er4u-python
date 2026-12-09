@@ -152,7 +152,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_manual.AXES` | base 0, shoulder 1, elbow 2 | vendor | `MoveManual`'s axis numbers are the setpoint slots; joint mode only, wrist and gripper paths not modelled | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
 | `vendor_manual.ERR_LEAD`, `manual_jog.WINDOW_MARGIN_COUNTS` | 579, 2 | ours | the lead fault's code (570 to 579 are unused by the vendor, PL60); the window cut short of the cap and limits | n/a |
 | `vendor_manual.MANUAL_ORDER` | 26 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire | n/a |
-| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers | n/a |
+| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers. Lag-aware since PL124. | n/a |
 | `vendor_torque.MAX_MESSAGES` | 80 | ours | `57` messages to send before giving up on an answer | n/a |
 | `vendor_torque.TOTAL_SECONDS` | 5.0 | ours | bound on one reading | n/a |
 
