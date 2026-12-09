@@ -17,7 +17,11 @@ controller stopping a mode-H drive in hardware when a switch trips):
   - Each axis has a switch band in joint counts; IN byte 5 has the axis bit set while inside it. The
     shoulder's band is above the start (found by driving -V), every other band is below it.
 
-    python pipe_server.py OUT.jsonl [--seconds 90] [--band-width 2000] [--roll-width 2000]
+    python pipe_server.py OUT.jsonl [--seconds 90] [--band-width 2000] [--roll-width 2000] [--echo-lag 0] [--version 0]
+
+``--echo-lag N`` models a controller N messages behind: each message is applied, and its ID and command echoed, only
+when the Nth message after it arrives (a ``47`` is queued like any other; whether the real one drops the backlog
+is not modelled). ``--version N`` is the 32-bit result of ``72`` Get Version (IN bytes 11-14). Both are models.
 
 Refuses to run if a ScorBot USB device (VID_09F1) is present, or if that cannot be checked.
 """
@@ -67,6 +71,8 @@ def s32(data, at):
 
 
 class Plant:
+    version = 0
+
     def __init__(self, width=2000, roll_width=None):
         self.bands = bands(width, width if roll_width is None else roll_width)
         self.phys = [0.0] * 5 + [GRIPPER_START]
@@ -127,6 +133,8 @@ class Plant:
         packet[1] = data[4]                               # echo of the command letter
         packet[2] = 0x08                                  # idle baseline, e-stop released
         packet[5] = self.switch_bits()
+        if data[4] == 0x72:
+            packet[11:15] = self.version.to_bytes(4, "little", signed=True)
         for n in range(8):
             raw = (self.reported(n) if n < 6 else 0) + ZERO24
             packet[19 + 5 * n:22 + 5 * n] = (raw & 0xFFFFFF).to_bytes(3, "little")
@@ -135,7 +143,7 @@ class Plant:
         return bytes(packet)
 
 
-def serve(out_path, seconds, plant, connect_seconds=60.0):
+def serve(out_path, seconds, plant, connect_seconds=60.0, echo_lag=0):
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateNamedPipeW.restype = wintypes.HANDLE
     k32.CreateNamedPipeW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
@@ -156,6 +164,7 @@ def serve(out_path, seconds, plant, connect_seconds=60.0):
     print("client connected", flush=True)
     start, count = time.monotonic(), 0
     buffer = ctypes.create_string_buffer(4096)
+    backlog, last = [], bytes(64)                         # --echo-lag: messages received, not yet applied
     with open(out_path, "x", encoding="utf-8") as log:
         while time.monotonic() - start < seconds:
             got = wintypes.DWORD(0)
@@ -164,7 +173,10 @@ def serve(out_path, seconds, plant, connect_seconds=60.0):
                 break
             data = buffer.raw[:got.value].ljust(64, b"\0")
             count += 1
-            plant.on_out(data)
+            backlog.append(data)
+            if len(backlog) > echo_lag:
+                last = backlog.pop(0)
+                plant.on_out(last)
             log.write(json.dumps({"n": count, "t": round(time.monotonic() - start, 4), "len": got.value,
                                   "out": data.hex(), "rep": [plant.reported(n) for n in range(6)],
                                   "sw": plant.switch_bits()}) + "\n")
@@ -172,7 +184,7 @@ def serve(out_path, seconds, plant, connect_seconds=60.0):
                 log.write(json.dumps({"n": count, **event}) + "\n")
             plant.events.clear()
             log.flush()
-            reply = plant.reply(data)
+            reply = plant.reply(last)
             sent = wintypes.DWORD(0)
             k32.WriteFile(handle, reply, len(reply), ctypes.byref(sent), None)
     print("done", count, "packets", flush=True)
@@ -185,9 +197,13 @@ def main():
     parser.add_argument("--connect-seconds", type=float, default=60, help="how long to wait for the DLL to connect")
     parser.add_argument("--band-width", type=int, default=2000, help="switch width, counts, every axis but the roll")
     parser.add_argument("--roll-width", type=int, help="the wrist roll switch width (default: --band-width)")
+    parser.add_argument("--echo-lag", type=int, default=0, help="messages the controller is behind (model)")
+    parser.add_argument("--version", type=int, default=0, help="the 72 Get Version result (model)")
     args = parser.parse_args()
     refuse_if_arm_present()
-    serve(args.out, args.seconds, Plant(args.band_width, args.roll_width), args.connect_seconds)
+    plant = Plant(args.band_width, args.roll_width)
+    plant.version = args.version
+    serve(args.out, args.seconds, plant, args.connect_seconds, args.echo_lag)
 
 
 if __name__ == "__main__":
