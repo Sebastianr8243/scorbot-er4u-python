@@ -99,11 +99,16 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 
 ## 3d. Next visit
 
-Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 14).
+Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 16).
 
-1. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
-2. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
-3. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
+1. Scorbase joint-angle and count check (first because it decides whether our angle model is usable): after our Home, with the arm at rest, close our tools and open Scorbase (the vendor software); read in Scorbase:
+   - (a) shoulder joint angle at home, with the sign Scorbase shows (our model predicts -120.28, or +120.28 in the opposite sign convention; a reading near +-90 means our model is wrong).
+   - (b) shoulder encoder count at home (0 expected; anything else is an offset between our Home and the vendor's).
+   - (c) shoulder jogs of +5 and -5 deg: physical direction (up/back or down/forward) and change in encoder count with its sign for each (model predicts about -567 counts for +5 deg, and that the jog toward -124 deg stops after about 3.7 deg).
+   - (d) base jog of +5 deg: change in encoder count with its sign (model predicts about -709).
+2. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
+3. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
+4. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 

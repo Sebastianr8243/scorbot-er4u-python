@@ -22,3 +22,5 @@ To fill it: `python scripts/lab_summary.py logs\*.jsonl --sheet` prints each row
 | 12 | Reconnect count match (skip re-homing?) | Unknown | After Home, disconnect and reconnect, then read the counts; record whether they match | | |
 | 13 | 20-minute timed teleop record session | Unknown | Write down minutes spent homing, encoding, resetting, redoing and recording | | |
 | 14 | `lerobot-replay` encoder counts (3 episodes) | Unknown | Run `lerobot-replay` for 3 episodes and save the log to compare counts against the recording | | |
+| 15 | Shoulder in Scorbase: (a) angle at home with sign, (b) count at home, (c) +5/-5 jog direction and count change | Model -120.28 deg (or +120.28), count 0, +5 deg about -567 counts, toward -124 stops after about 3.7 deg (vendor model, unverified) | After our Home, close our tools and open Scorbase; read shoulder angle and count at home, then jog +5 and -5 deg and note physical direction and count change | | |
+| 16 | Base +5 deg jog count change in Scorbase | About -709 counts (vendor model, unverified) | In Scorbase after Home, jog base +5 deg and record the encoder count change with its sign | | |
