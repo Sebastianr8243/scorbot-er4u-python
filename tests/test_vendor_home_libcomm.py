@@ -260,9 +260,9 @@ class VendorHomeRunTests(unittest.TestCase):
         source, wire, ramp = self.run_one_degree_move(stop_after_writes=8)
         off = next(i for i, data in enumerate(wire.sent) if data[4] == vh.CONTROL_OFF)
         self.assertLess(off, len(ramp), "the stop did not cut the move short")
-        # Everything queued ahead of the control-off runs first: at most the queue depth, 24 ms each.
-        self.assertLessEqual(wire.lags[off] * CONTROLLER_PERIOD_S, 0.150,
-                             f"control-off waited behind {wire.lags[off]} messages")
+        # Everything queued ahead of the control-off runs first: the queue depth plus the setpoint already chosen
+        # when the stop cut the pacing wait short (libdef.check still sends it), 24 ms each.
+        self.assertLessEqual(wire.lags[off], pacing.MOTION_BUFFERS + 1, f"control-off waited behind {wire.lags[off]}")
 
     def test_a_move_runs_at_the_planned_rate_and_keeps_the_controller_fed(self):
         source, wire, ramp = self.run_one_degree_move()
