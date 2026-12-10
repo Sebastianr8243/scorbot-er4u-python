@@ -337,6 +337,67 @@ class SimDriveTests(unittest.TestCase):
                 robot.disconnect()
 
 
+@unittest.skipUnless(find_spec("ruckig"), "needs the planning extra")
+class RecordedActionTests(unittest.TestCase):
+    """#280: lerobot-record 0.7.0 records the dict it passed to send_action, read after the call."""
+
+    def test_a_30_deg_s_sweep_records_the_sent_action_and_counts_clamps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            robot = ScorbotRobot(sim_config(tmp))
+            robot.connect()
+            try:
+                small = {**dict.fromkeys(KEYS, 0.0), "base.pos": 0.1}
+                robot.send_action(small)
+                self.assertEqual((robot.last_clamped, robot.clamped_frames), ((), 0))
+                t0, frames = time.perf_counter(), 30
+                for i in range(1, frames + 1):
+                    asked = {**dict.fromkeys(KEYS, 0.0), "base.pos": 0.1 + 30.0 * i / 30}
+                    goal = asked["base.pos"]
+                    sent = robot.send_action(asked)
+                    self.assertEqual(asked, sent)        # what the dataset records is what the arm was sent
+                    self.assertEqual(robot.last_clamped, ("base.pos",) if sent["base.pos"] != goal else ())
+                    time.sleep(max(0.0, t0 + i / 30 - time.perf_counter()))
+                self.assertGreater(robot.clamped_frames, 0)
+                self.assertLessEqual(robot.clamped_frames, frames)
+            finally:
+                robot.disconnect()
+
+
+class RecordWrapperTests(unittest.TestCase):
+    """plugins/.../record.py against a stand-in lerobot_record (the real one runs in examples/lerobot_sim_check.py)."""
+
+    def stub(self, same_dict=True):
+        calls = []
+        record_mod = SimpleNamespace(record_loop=lambda **kw: calls.append(kw) or kw["robot"].bump(),
+                                     main=lambda: calls.append("main"))
+        processors = SimpleNamespace(make_default_processors=lambda: (
+            (lambda t: t[0]), (lambda t: t[0] if same_dict else dict(t[0])), None))
+        modules = {"lerobot": SimpleNamespace(), "lerobot.scripts": SimpleNamespace(lerobot_record=record_mod),
+                   "lerobot.scripts.lerobot_record": record_mod, "lerobot.processor": processors}
+        self.enterContext(mock.patch.dict(sys.modules, modules))
+        from lerobot_robot_scorbot import record
+        return record, record_mod, calls
+
+    def test_each_recorded_episode_logs_its_clamp_count(self):
+        record, record_mod, calls = self.stub()
+        robot = SimpleNamespace(clamped_frames=4)
+        robot.bump = lambda: setattr(robot, "clamped_frames", robot.clamped_frames + 3)
+        self.enterContext(mock.patch.object(record_mod, "record_loop", record_mod.record_loop))
+        record.main()
+        self.assertEqual(calls, ["main"])
+        with self.assertLogs(level="INFO") as logs:
+            record_mod.record_loop(robot=robot, dataset=object())
+            record_mod.record_loop(robot=robot)                 # the reset phase records nothing: no line
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("3 clamped frames", logs.output[0])
+
+    def test_a_lerobot_that_copies_the_action_is_refused(self):
+        record, _, calls = self.stub(same_dict=False)
+        with self.assertRaises(RuntimeError):
+            record.main()
+        self.assertEqual(calls, [])
+
+
 class TeleopMapTests(unittest.TestCase):
     def test_each_joint_key_steps_exactly_its_motor_in_either_case(self):
         from lerobot_robot_scorbot.teleop_map import JOINT_KEYS, keys_to_target

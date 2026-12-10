@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (recorded action is the sent action, #280, 2026-12-10)
+
+- `ScorbotRobot.send_action` writes what it sent into the action dict it was given, so `lerobot-record` 0.7.0 (which records that dict after the call) stores the action the arm was sent, not the teleoperator's ask. It also sets `last_clamped` (joints sent short of the ask) and counts `clamped_frames`. New `python -m lerobot_robot_scorbot.record`: `lerobot-record` plus a per-episode clamp count in the log, refusing to start if LeRobot's default pipelines copy the action. The guard and `LEAD_MARGIN_DEG` are unchanged; the 1.5 degree lead and MaxAccel cap tracking near 12 deg/s (base), so faster teleop is clamped and recorded as sent. Simulator only; unverified on the arm.
+
 ## Unreleased (vendor Home diagnosis, 2026-12-10)
 
 - Document the CLEAR replay analysis from the SDK arm log and two SCORBASE captures in PL129, including the gap after CLEAR and counterexamples to a queue-depth or poll-count rule.

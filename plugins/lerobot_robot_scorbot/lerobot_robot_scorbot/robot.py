@@ -6,7 +6,9 @@ comes from the two coupled wrist motors through ``scorbot.source_model``), plus 
 .. 100 open), plus any cameras LeRobot configures
 (``type: scorbot_twin`` renders the MuJoCo twin, posed from the simulator; ``sim_cameras.py``). A joint action is an absolute target; ``PolicyArm``
 clamps it to 0.5 degree per call and the lead limit, holding frames outside Intelitek's
-joint and encoder windows after vendor Home. The gripper is binary
+joint and encoder windows after vendor Home. ``send_action`` writes what it sent back into the action dict it
+was given (lerobot-record records that dict) and counts clamped calls (``last_clamped``, ``clamped_frames``;
+``record.py`` logs them per episode). The gripper is binary
 (``PolicyArm.set_gripper``): below 50 closes, 50 or more opens, and a change pauses the stream for the
 blocking vendor move, so that frame is slow. Its observation is the measured jaw in percent. The real arm
 needs a second explicit opt-in: LeRobot's tools connect outside their cleanup and have no stop key. A real session
@@ -56,6 +58,7 @@ except ImportError:
 SUFFIX = ".pos"
 GRIPPER_KEY = "gripper" + SUFFIX
 ACTION_KEYS = (*(m + SUFFIX for m in JOINTS), GRIPPER_KEY)
+CLAMP_TOL_DEG = 1e-9           # a joint sent this close to its ask was not clamped (float sums)
 SIM_NAME = "scorbot_sim"        # lerobot-record writes the robot's name as the dataset's robot_type
 _last_sent: dict[str, float] | None = None     # what the robot last commanded; one arm per process (see commanded_action)
 REAL_ARM_REFUSED = ("The LeRobot plugin refuses the real arm unless simulate=false and "
@@ -113,6 +116,8 @@ class ScorbotRobot(Robot):
         self._arm: PolicyArm | None = None
         self._scene = None          # the MuJoCo twin, when a camera is a twin camera
         self._exit_hook = False
+        self.last_clamped: tuple[str, ...] = ()   # joint keys the last send_action sent short of what was asked
+        self.clamped_frames = 0                    # send_action calls that clamped any joint, since construction
 
     @property
     def _motors_ft(self) -> dict[str, type]:
@@ -205,7 +210,7 @@ class ScorbotRobot(Robot):
     def send_action(self, action: dict[str, Any]) -> dict[str, Any]:
         if not self.is_connected:
             raise ConnectionError(f"{self} is not connected.")
-        action = {k: _number(k, v) if k in ACTION_KEYS else v for k, v in action.items()}   # a bad value is the caller's, not a fault
+        asked, action = action, {k: _number(k, v) if k in ACTION_KEYS else v for k, v in action.items()}   # a bad value is the caller's, not a fault
         try:
             # The gripper first: its move restarts the stream, and the joint step then goes to the new one.
             gripper = self._arm.set_gripper(action.get(GRIPPER_KEY))     # missing or not a number: hold
@@ -215,6 +220,12 @@ class ScorbotRobot(Robot):
             raise
         global _last_sent
         _last_sent = {**{m + SUFFIX: deg for m, deg in target.items()}, GRIPPER_KEY: gripper}
+        self.last_clamped = tuple(k for k, v in action.items() if k in _last_sent and k != GRIPPER_KEY
+                                  and isinstance(v, float) and abs(v - _last_sent[k]) > CLAMP_TOL_DEG)
+        self.clamped_frames += bool(self.last_clamped)
+        # lerobot-record (0.7.0) builds the dataset's action from this same dict after this call
+        # (its own TODO), so writing the sent values here makes the recorded action the one the arm got.
+        asked.update(_last_sent)
         return dict(_last_sent)
 
     def disconnect(self) -> None:
