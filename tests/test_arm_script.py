@@ -82,6 +82,55 @@ class ArmScriptTests(unittest.TestCase):
         for motor, value in ready.items():
             self.assertLessEqual(abs(end[motor] - value), limits.DRIFT_COUNTS, motor)
 
+    def test_each_jog_step_records_speed_duration_and_motor_deltas(self):
+        answers = iter(["HOME", "", "", ""])
+        code, out, events = run(lambda _prompt: next(answers), "--jog")
+        self.assertEqual(code, 0, out)
+        steps = [row for row in events if row["event"] == "jog_step"]
+        self.assertEqual([(row["joint"], row["leg"]) for row in steps],
+                         [(joint, leg) for joint in arm.JOG_JOINTS for leg in ("out", "back")])
+        for row in steps:   # GV03: speed and duration; GV04: every motor's delta against the vendor counts
+            self.assertEqual(row["speed_percent"], arm.JOG_SPEED)
+            self.assertGreater(row["total_ms"], 0)
+            self.assertEqual(set(row["expected"]), set(row["measured"]))
+            self.assertIn("gripper", row["expected"])
+            self.assertTrue(row["ok"], row)
+        self.assertIn(f"base +1 degree: speed {arm.JOG_SPEED}, {steps[0]['total_ms']} ms", out)
+
+    def test_a_jog_whose_counts_miss_the_vendor_target_fails(self):
+        real = arm.counts
+        calls = {"n": 0}
+        def off_by_one_motor(robot):
+            calls["n"] += 1
+            measured = dict(real(robot))
+            if calls["n"] == 3:            # the reading after base's +1 degree leg
+                measured["wrist_motor_1"] += limits.DRIFT_COUNTS + 1
+            return measured
+        answers = iter(["HOME", "", "", ""])
+        with patch.object(arm, "counts", off_by_one_motor):
+            code, out, events = run(lambda _prompt: next(answers), "--jog")
+        self.assertEqual(code, 1, out)
+        self.assertIn("wrist_motor_1", out)
+        self.assertNotIn("shoulder +1 degree.", out)
+        self.assertFalse([row for row in events if row["event"] == "jog_step"][-1]["ok"])
+
+    def test_a_stop_during_a_jog_leg_fails_that_step_and_ends_the_jogs(self):
+        real = arm.SimulatedScorbot.move_joint_vendor
+        calls = {"n": 0}
+        def stopped_on_the_way_back(robot, *a, **k):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise ScorbotError("The joint move ended early on a stop request")
+            return real(robot, *a, **k)
+        answers = iter(["HOME", "", "", ""])
+        with patch.object(arm.SimulatedScorbot, "move_joint_vendor", stopped_on_the_way_back):
+            code, out, events = run(lambda _prompt: next(answers), "--jog")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(calls["n"], 2)                     # no later motion
+        last = [row for row in events if row["event"] == "jog_step"][-1]
+        self.assertEqual((last["joint"], last["leg"], last["ok"]), ("base", "back", False))
+        self.assertIn("stop request", last["error"])
+
     def test_ctrl_c_before_a_jog_stops(self):
         answers = iter(["HOME", KeyboardInterrupt])
         def ask(_prompt):

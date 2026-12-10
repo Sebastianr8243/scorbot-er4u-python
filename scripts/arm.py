@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from importlib.util import find_spec
 from pathlib import Path
 
-from scorbot import Scorbot, ScorbotError, SimulatedScorbot, vendor_model, vendor_move
+from scorbot import Scorbot, ScorbotError, SimulatedScorbot, limits, vendor_model, vendor_move
 from scorbot.calibration import signed_count_delta
 from scorbot.faults import format_guidance, guidance_for
 from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS
@@ -38,16 +38,40 @@ def counts(robot):
     return state.signed_encoder_counts or state.encoder_counts
 
 
+def jog_leg(robot, joint, leg, start, target):
+    """One vendor move, recorded with its speed and time (GV03) and checked motor by motor (GV04)."""
+    total_ms = max(1, vendor_move.duration_ms(start, target, speed_percent=JOG_SPEED))
+    label = "+1 degree" if leg == "out" else "back"
+    print(f"{joint} {label}: speed {JOG_SPEED}, {total_ms} ms")
+    before = counts(robot)
+    try:
+        robot.move_joint_vendor(target, speed_percent=JOG_SPEED)
+    except (Exception, KeyboardInterrupt) as exc:   # GV05: the step fails on its own row; the caller stops the run
+        robot._record("jog_step", joint=joint, leg=leg, speed_percent=JOG_SPEED, total_ms=total_ms, ok=False,
+                      error=f"{type(exc).__name__}: {exc}")
+        raise
+    after = counts(robot)
+    vendor = [vendor_model.joints_to_counts(dict(zip(vendor_model.JOINTS, joints))) for joints in (start, target)]
+    expected = {motor: vendor[1].get(motor, 0) - vendor[0].get(motor, 0) for motor in after}
+    measured = {motor: after[motor] - before[motor] for motor in after}   # signed counts
+    off = {motor: measured[motor] - expected[motor] for motor in after
+           if abs(measured[motor] - expected[motor]) > limits.DRIFT_COUNTS}
+    robot._record("jog_step", joint=joint, leg=leg, speed_percent=JOG_SPEED, total_ms=total_ms,
+                  expected=expected, measured=measured, ok=not off)
+    print(f"{joint} {label}. Counts:", after)
+    if off:
+        raise ScorbotError(f"{joint} {leg}: counts missed the vendor target by more than "
+                           f"{limits.DRIFT_COUNTS} on {off} (measured {measured}, expected {expected})")
+
+
 def jog(robot, joint, ask):
     """Move one joint +1 degree and back to where it started (the vendor planner, speed 1)."""
     ask(f"Press Enter to move {joint} +1 degree and back (Ctrl+C to stop): ")
     start = tuple(robot._vendor_joint_target or vendor_move.home_joints())
     out = list(start)
     out[vendor_model.JOINTS.index(joint)] += math.radians(1)
-    robot.move_joint_vendor(tuple(out), speed_percent=JOG_SPEED)
-    print(f"{joint} +1 degree. Counts:", counts(robot))
-    robot.move_joint_vendor(start, speed_percent=JOG_SPEED)
-    print(f"{joint} back. Counts:", counts(robot))
+    jog_leg(robot, joint, "out", start, tuple(out))
+    jog_leg(robot, joint, "back", tuple(out), start)
 
 
 def answer_for(ask, prompt):
