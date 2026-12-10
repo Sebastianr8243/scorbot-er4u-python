@@ -160,7 +160,7 @@ def test_home_refuses_backlog_at_worker_handoff(connected, lag):
     assert state.enabled and state.fault is None
 
 
-@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 0), (None, {}, 0), (14, {"controller_version": 9}, 9)])
+@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 14), (None, {}, 0), (14, {"controller_version": 9}, 9)])
 def test_home_uses_the_controller_version(read_version, override, expected):
     with SimulatedScorbot() as robot:
         robot.enable()

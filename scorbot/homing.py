@@ -128,8 +128,8 @@ class HomingMixin:
         bytes are the vendor DLL's own, recorded against a fake controller; the replies in that
         recording were a model, so **the controller's acceptance is unverified**. The axis time
         limits and the emergency and impact checks follow the vendor homing trace. Types 14 and
-        15 use stall and distance to end coarse search passes. Home defaults to version 0, the
-        branch backed by the DLL fixtures and arm runs.
+        15 use stall and distance to end coarse search passes. Home uses the version read at
+        connect when no override is passed, falling back to 0 if the version is unavailable.
 
         Needs: motors enabled, no stream, switch bits below 32 and a readable echo within
         ``HOME_START_MAX_LAG`` messages. The red physical stop is the
@@ -163,6 +163,8 @@ class HomingMixin:
             if message is not None:
                 self._record("home_refused", method="vendor", lag=lag, error=message, state=asdict(before))
                 raise ScorbotError(message)
+            if controller_version is None:
+                controller_version = self.controller_version
             if controller_version is None:
                 controller_version = 0
             previous_home = self._homed, self._gripper_homed, self._home_counts

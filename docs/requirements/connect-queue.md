@@ -1,5 +1,5 @@
 # Connect queue requirements
-Status: baseline v2 2026-12-09
+Status: baseline v3 2026-12-09
 
 ## Goal
 Connect shall not leave a backlog in the controller's queue, and Home shall not start on one. On 2026-12-09 the lag
@@ -13,8 +13,8 @@ more, each at the fixed WRITE 8 ms + READ 5 ms (about 13 ms plus USB). The contr
 lag level and never lowers it. The `47` that `motors_off` sends second did not empty the queue on 12-09: 24 messages
 followed it and the lag was 43, so connect cannot rely on a `47` flush.
 
-The same log shows that connect read controller version 14 while Home used version 0. The DLL fixtures and arm
-runs cover the below-9 branch.
+The same log shows that connect read controller version 14 while Home used version 0. The SCORBASE capture on
+controller version 14 now supplies the shoulder pre-pass tail for the version-above-8 branch (PL127).
 
 ## Requirements
 | ID | Type | Statement | Check |
@@ -23,24 +23,23 @@ runs cover the below-9 branch.
 | CQ02 | SHALL | Against `FakeLink` at 24 ms, a full `Scorbot.connect()` shall end with lag at most 3, and the lag shall stay at most 3 for 200 idle messages after it. | test: `pytest tests/test_connect_queue.py -k connect_leaves_no_backlog` |
 | CQ03 | SHALL | CQ02 shall also hold against a fake that takes one message per received message and at most one per 24 ms, with a `47` that leaves the queue intact. Both 24 ms fakes shall stay at lag at most 3 after ten enable/disable cycles and allow vendor Home to start. | test: `pytest tests/test_connect_queue.py -k "one_per_received or enable_disable_keeps_home_lag_low"` |
 | CQ04 | SHALL | The command worker shall refuse vendor Home when its first reply has lag above `pacing.HOME_START_MAX_LAG` (3) or an unreadable echo. The caller shall receive `ScorbotError` naming the lag and log `home_refused`. The refusal shall send neither Home packets nor a stop sequence. | test: `pytest tests/test_connect_queue.py -k home_refuses_backlog` |
-| CQ05 | SHALL | `vendor_home(controller_version=None)` shall use version 0, the branch backed by the DLL fixtures and arm runs. An explicit version shall still be used as passed. `home_start` shall log `controller_version` (used) and `controller_version_read` (from connect). | test: `pytest tests/test_connect_queue.py -k version` |
-| CQ06 | SHALL | Recorded goldens and the non-`0D` Home command sequence (PL10) shall not change; only timing changes. | test: full `pytest -n 2` |
+| CQ05 | SHALL | `vendor_home(controller_version=None)` shall use the version read at connect, or 0 when it is unavailable. An explicit version shall be used as passed. `home_start` shall log `controller_version` (used) and `controller_version_read` (from connect). | test: `pytest tests/test_connect_queue.py -k version` |
+| CQ06 | SHALL | Recorded goldens and the below-9 non-`0D` Home command sequence (PL10) shall stay the same. The version-14 shoulder pre-pass tail shall match PL127. | test: full `pytest -n 2`, including `tests/test_vendor_home_v14_tail.py` |
 | CQ07 | SHALL NOT | Verification shall open a real USB device or move the arm. | `conftest.py` USB guard; fake clocks only |
 
 ## Out of scope
 - Emptying a backlog that is already there (a `47` flush): unproven on the arm (12-07 says yes, 12-09 says no). CQ04
   refuses instead. The clear probe (`home-replay-pacing:scripts/clear_probe.py`) decides whether a later change adds it.
 - The stream's pacing and the vendor DLL path (option B).
-- Using the connect-read version to select the Home branch and fixing the `48`/`47` drains for versions above 8
-  as described in [the vendor homing trace](../protocol/VENDOR_HOMING_TRACE.md#L275). This needs a DLL recording
-  for a controller version above 8.
 
 ## Assumptions
 - The controller takes one message about every 24 ms (PL117) and never faster. Unverified at 30 ms from the first
   message.
-- Version 14 is read correctly from the `72` reply (PL123); the version-above-8 branch has never run on the arm.
+- The `72` reply reports version 14 (PL123, PL127). The updated version-above-8 port remains unverified on the arm.
 
 ## Change log
 - 2026-12-09 Baseline from the 12-09 lab logs and the connect code trace.
 - 2026-12-09 Baseline v2 after review. CQ01 and CQ03 cover `47` pacing and stop latency, CQ04 checks at worker
   handoff, and CQ05 keeps version 0 as the default.
+- 2026-12-09 Baseline v3. CQ05 selects the version read at connect. CQ06 adds the captured
+  version-14 shoulder tail while keeping the below-9 golden.
