@@ -644,13 +644,14 @@ def fresh_media(buffer):
 # motors off, is then the only thing left; unverified).
 IO_ABORT_TRIES = 3
 VENDOR_USB_ERROR = 577    # scorbot.vendor_home.ERR_USB; this legacy module does not import it
-def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
+def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source, *, order=VENDOR_HOME):
 	cola_read.get()
 	failed = False
 	io_error = None
 	io_failures = 0
 	pace = getattr(source, "pace", None)
 	stop_check = getattr(source, "stop_pending", None)
+	queue_target = getattr(source, "queue_limit", None) if order == VENDOR_HOME else None
 	while True:
 		following = libdef.countByte1(b_1)
 		step = source(bytes(buffer), following)
@@ -662,8 +663,9 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
 		b_1 = following
 		try:
 			libdef.set_msg(step[1].hex(), epout, epin, buffer, WRITE, READ if pace is None else 0,
-				stop_check=stop_check)
+				stop_check=stop_check, queue_target=queue_target)
 			if pace is not None:
+				# This read delay counts toward the next write's link gap.
 				time.sleep(max(READ, pace(b_1, bytes(buffer))))
 		except Exception as exc:
 			io_failures += 1
@@ -761,7 +763,7 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 						on_fault_hold=fault_holds.append)
 					stream_hold = fault_holds[-1] if fault_holds else None
 				elif orden in (VENDOR_HOME, VENDOR_GRIPPER, VENDOR_IO, VENDOR_TORQUE, VENDOR_MANUAL):
-					b_1 = vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_result, select[1])
+					b_1 = vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_result, select[1], order=orden)
 				elif orden == 16:
 					b_1 = motors_off(b_1, epout, epin, buffer, cola_read,
 						hold=stream_hold.hex() if stream_hold is not None else None)

@@ -6,6 +6,7 @@ delays and hands the reply back. These tests pin that, the sequence byte it cont
 path (motors off, result 1).
 """
 
+from collections import deque
 from importlib.util import find_spec
 import json
 import queue
@@ -18,6 +19,7 @@ from scorbot import pacing
 from scorbot import vendor_home as vh
 from scorbot.robot import Scorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource
+from tests.test_link_pacing import CONTROLLER_HOLDS, USB_S
 from tests.vendor_home_plant import Plant
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "vendor_home_trace05.json").read_text(encoding="utf-8"))
@@ -106,6 +108,47 @@ class DrainingWire(Wire):
         self.lags.append((self.sent[-1][0] - self.echo) % 255)
         self.waiting = 0.0              # what was slept so far was the write delay
         return super().read(buffer, timeout)
+
+
+class StarvingWire(DrainingWire):
+    """Apply commands at the controller rate, including 47 (PL126). An empty queue cuts active T/H drive."""
+
+    def __init__(self, period_s):
+        super().__init__(Plant(), period_s=period_s)
+        self.queue = deque()
+        self.starved = []
+        self.drops = 0
+
+    def _advance(self):
+        while self.queue and self.busy_until <= self.now:
+            data = self.queue.popleft()
+            if data[4] == vh.CLEAR:
+                self.plant.drive[:] = [0] * 6
+            self.reply = self.plant.exchange(data)
+            self.busy_until += self.period_s
+            if not self.queue:
+                for axis, (mode, drive) in enumerate(zip(self.plant.mode, self.plant.drive)):
+                    if mode in "TH" and drive:
+                        self.starved.append((vh.NAMES[axis], self.plant.reported(axis)))
+                        self.plant.drive[axis] = 0
+
+    def write(self, data, timeout=None):
+        self.write_starts.append(self.now)
+        self.now += USB_S
+        self._advance()
+        self.sent.append(bytes(data))
+        if len(self.queue) >= CONTROLLER_HOLDS:
+            self.queue.clear()
+            self.drops += 1
+        if not self.queue:
+            self.busy_until = self.now + self.period_s
+        self.queue.append(bytes(data))
+
+    def read(self, buffer, timeout=None):
+        self.now += USB_S
+        self._advance()
+        self.lags.append(pacing.echo_lag(self.sent[-1][0], self.reply))
+        return Wire.read(self, buffer, timeout)
 
 
 class Scripted:
@@ -286,8 +329,8 @@ class VendorHomeRunTests(unittest.TestCase):
             self.run_order(Scripted(3, ("end",)))
         self.assertEqual(sleeps, [self.comm.WRITE, self.comm.READ] * 3)
 
-    def run_draining(self, source, on_write=None, *, period_s=0.016, on_sleep=None):
-        wire = DrainingWire(Plant(), period_s=period_s)
+    def run_draining(self, source, on_write=None, *, period_s=0.016, on_sleep=None, wire=None):
+        wire = wire if wire is not None else DrainingWire(Plant(), period_s=period_s)
         wire.on_write = on_write
         wire.on_sleep = on_sleep
         source.clock = lambda: wire.now
@@ -301,8 +344,29 @@ class VendorHomeRunTests(unittest.TestCase):
         self.comm.libdef.pace_reset()
         return wire, results
 
+    def test_home_keeps_the_controller_fed(self):
+        for period_s in (0.024, 0.031):
+            for axes in ((vh.ELBOW,), None):
+                with self.subTest(period_s=period_s, axes=axes):
+                    source = VendorHomeSource(version=14, axes=axes, queue_limit=pacing.HOMING_BUFFERS,
+                                              check_start_lag=True)
+                    wire, results = self.run_draining(source, wire=StarvingWire(period_s))
+                    self.assertFalse(wire.starved, f"starved={wire.starved}, max lag={max(wire.lags)}, "
+                                                    f"Home error={source.error}")
+                    self.assertIsNone(source.error)
+                    self.assertTrue(source.ok)
+                    self.assertEqual(source.result.axes_done, vh.HOMING_SEQUENCE if axes is None else axes)
+                    self.assertTrue(results.empty())
+                    self.assertEqual(wire.drops, 0)
+                    self.assertLessEqual(source.lag_first, pacing.HOME_START_MAX_LAG)
+                    self.assertLessEqual(max(wire.lags), 30)
+                    self.assertGreater(sum(15 <= lag <= 25 for lag in wire.lags), 0.8 * len(wire.lags))
+                    for lag, start, end in zip(wire.lags, wire.write_starts, wire.write_starts[1:]):
+                        gap = 0.040 if lag >= pacing.HOMING_BUFFERS else self.comm.WRITE + self.comm.READ + 2 * USB_S
+                        self.assertAlmostEqual(end - start, gap)
+
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
-        # HP03, HP04 and HP09. Every write starts 30 ms after the last (22 ms after the reply).
+        # HP03 and HP04: the 16 ms fake retains the original non-NOP command sequence.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
         wire, results = self.run_draining(source)
         self.assertIsNone(source.error)
@@ -310,8 +374,9 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertLessEqual(source.lag_max, pacing.HOMING_BUFFERS)
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
-        for wait in wire.waits[1:]:
-            self.assertAlmostEqual(wait, pacing.CONTROLLER_PERIOD_S - self.comm.WRITE)
+        for lag, wait in zip(wire.lags, wire.waits[1:]):
+            expected = 0.040 - self.comm.WRITE if lag >= pacing.HOMING_BUFFERS else self.comm.READ
+            self.assertAlmostEqual(wait, expected)
 
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
         # HP02: the vendor waits 1 ms below the limit; ours keeps the legacy 5 ms.

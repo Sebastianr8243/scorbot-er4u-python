@@ -1,5 +1,5 @@
 # Connect queue requirements
-Status: baseline v3 2026-12-09
+Status: baseline v4 2026-12-10
 
 ## Goal
 Connect shall not leave a backlog in the controller's queue, and Home shall not start on one. On 2026-12-09 the lag
@@ -19,7 +19,7 @@ controller version 14 now supplies the shoulder pre-pass tail for the version-ab
 ## Requirements
 | ID | Type | Statement | Check |
 |---|---|---|---|
-| CQ01 | SHALL | `libdef.check` shall start each write at least `CONTROLLER_PERIOD` (30 ms) after the previous write at any lag, including for `47`. A pending stop skips the pacing wait, which checks for a stop between sleep slices of at most 2 ms. | test: `pytest tests/test_link_pacing.py -k every_message`; `pytest tests/test_vendor_home_libcomm.py -k stop_is_not_held_back` |
+| CQ01 | SHALL | Outside vendor Home queue pacing (HP10), `libdef.check` shall start each write at least `CONTROLLER_PERIOD` (30 ms) after the previous write at any lag, including for `47`. A pending stop skips the pacing wait, which checks for a stop between sleep slices of at most 2 ms. | test: `pytest tests/test_link_pacing.py -k every_message`; `pytest tests/test_vendor_home_libcomm.py -k stop_is_not_held_back` |
 | CQ02 | SHALL | Against `FakeLink` at 24 ms, a full `Scorbot.connect()` shall end with lag at most 3, and the lag shall stay at most 3 for 200 idle messages after it. | test: `pytest tests/test_connect_queue.py -k connect_leaves_no_backlog` |
 | CQ03 | SHALL | CQ02 shall also hold against a fake that takes one message per received message and at most one per 24 ms, with a `47` that leaves the queue intact. Both 24 ms fakes shall stay at lag at most 3 after ten enable/disable cycles and allow vendor Home to start. | test: `pytest tests/test_connect_queue.py -k "one_per_received or enable_disable_keeps_home_lag_low"` |
 | CQ04 | SHALL | The command worker shall refuse vendor Home when its first reply has lag above `pacing.HOME_START_MAX_LAG` (3) or an unreadable echo. The caller shall receive `ScorbotError` naming the lag and log `home_refused`. The refusal shall send neither Home packets nor a stop sequence. | test: `pytest tests/test_connect_queue.py -k home_refuses_backlog` |
@@ -43,3 +43,4 @@ controller version 14 now supplies the shoulder pre-pass tail for the version-ab
   handoff, and CQ05 keeps version 0 as the default.
 - 2026-12-09 Baseline v3. CQ05 selects the version read at connect. CQ06 adds the captured
   version-14 shoulder tail while keeping the below-9 golden.
+- 2026-12-10 Baseline v4 clarifies CQ01's scope alongside HP10 (PL128).
