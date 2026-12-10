@@ -55,7 +55,7 @@ Hardware claims are "unverified" until a bench log backs them.
 | `scripts/read_timeout_check.py` | Lab step T: one read on Intelitek's driver with nothing written, timed; never moves the arm ([checklist](docs/lab/LAB_CHECKLIST.md)) |
 | `scripts/follow_report.py` | After a stream on the arm: how far it lagged its target at each speed, from the controller log; reads files only |
 | `scripts/dataset_audit.py` | After `lerobot-record`: is the dataset fit for training (time squeeze, action vs next state, clamps, stalls); reads files only |
-| `scripts/setup_lerobot.py` | Set up a separate LeRobot 0.6.1 environment: `python scripts/setup_lerobot.py --dry-run` previews the commands; run with Python 3.12 |
+| `scripts/setup_lerobot.py` | Set up a separate LeRobot 0.7.0 environment: `python scripts/setup_lerobot.py --dry-run` previews the commands; run with Python 3.12 |
 | `docs/` | Index in [docs/README.md](docs/README.md); protocol and manual notes |
 | `tests/`, `tests_extra/` | `unittest` suites, no hardware |
 
