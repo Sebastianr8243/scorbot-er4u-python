@@ -249,7 +249,7 @@ class PolicyArmGripperTests(unittest.TestCase):
 
     # ST02 (docs/requirements/streaming.md, pick for Q1, issue #170): the same-session gripper resume
     # is exempt from ST01 (near home); anything else that ends the session's trust clears it.
-    FAR = {"base": 600}         # about 4 degrees, far past ST01's 20 counts
+    FAR = {"base": 200}         # about 1.3 degrees, ten times ST01's 20 counts
 
     @staticmethod
     def reach(robot, stream, target, seconds=3.0):
@@ -287,6 +287,7 @@ class PolicyArmGripperTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         robot = SimulatedScorbot(log_path=Path(tmp.name) / "e.jsonl", robot_id="t").__enter__()
         self.addCleanup(robot.__exit__, None, None, None)
+        robot.STOP_SETTLE_INTERVAL_S = 0.01     # as tests/sim_support.py: the simulator settles at once
         robot.enable()
         robot.vendor_home()
         stream = robot.start_stream()

@@ -7,7 +7,7 @@
 - Moved the seven `scripts/make_*_fixture.py`, `scripts/replay_vendor_home.py` and `scripts/hook_log_to_rows.py` to `tools/fixtures/` (index: `tools/fixtures/README.md`).
 - Removed `examples/policy_arm_speed_sim.py`, `examples/kinematics_check.py`, `examples/preview_jog.py` and `scorbot jog preview`. `Scorbot.preview_jog` stays.
 - Removed the legacy PyQt GUI (`openScorbot/gui.py`, `main.py`, `open_SCB.ui`, its images, the GUI-only functions at the end of `libdef.py`) and the `gui` extra.
-- One source each: `robot.py` and `cli.py` take the USB ids from `scorbot.preflight.VID`/`PID` (`preflight.py` joins the motion fingerprint); the 24 ms planner tick is `pacing.PLANNER_PERIOD_S`, aliased by `streaming.DEFAULT_PERIOD_S`, `vendor_home.PLANNER_TICK_S`, `vendor_move.TICK_SECONDS`, `vendor_gripper.TICK_SECONDS` and `vendor_manual.TICK_S`. Values unchanged. The motion fingerprint changes because `libdef.py`, `robot.py`, `streaming.py` and the vendor modules were edited.
+- One source each: `preflight.py` and `cli.py` take the USB ids from `scorbot.robot.VID`/`PID` (`preflight.py` joins the motion fingerprint); the 24 ms planner tick is `pacing.PLANNER_PERIOD_S`, aliased by `streaming.DEFAULT_PERIOD_S`, `vendor_home.PLANNER_TICK_S`, `vendor_move.TICK_SECONDS`, `vendor_gripper.TICK_SECONDS` and `vendor_manual.TICK_S`. Values unchanged. The motion fingerprint changes because `libdef.py`, `robot.py`, `streaming.py` and the vendor modules were edited.
 
 ## Unreleased (one angle model on the Stack 2 / LeRobot path, #291, 2026-12-10)
 
