@@ -143,6 +143,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         self._calibration = (load_calibration(calibration_path, robot_id=robot_id)
                              if calibration_path is not None else None)
         self._input = None
+        self._output = None   # the traced OUT endpoint; its last_sent_id re-seats a sequence byte a dead sync worker took
         self._trace = None
         self._last_state_index = 0
         self._home_counts = None
@@ -313,7 +314,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                     raise ScorbotError("The USB controller endpoints were not found")
             # Copies packets during jogs (motion_trace); packets are unchanged.
             self._trace = PacketTrace()
-            endpoint_out = TrackedOutputEndpoint(endpoint_out, self._trace)
+            endpoint_out = self._output = TrackedOutputEndpoint(endpoint_out, self._trace)
             endpoint_in = TrackedInputEndpoint(endpoint_in, self._trace, on_pendant_abort=self._pendant_abort,
                                               on_emergency=self._emergency_input, output=endpoint_out)
             self._input = endpoint_in
@@ -594,6 +595,10 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 self._latch_fault("Python interrupted during a controller command")
                 self._queue_fault_off(force=True)
                 self._cancel_event.set()
+                with self._stop_lock:    # jogs and the clamp end on the stop event only, with their stop sequence
+                    self._stream_resume_from = None
+                    self._stop_cause = "KeyboardInterrupt"
+                    self._stop_event.set()
                 self._record("command_interrupted", payload=_loggable(payload))
                 raise
             # The command ran; a failed row latches (the next command is refused) but does not
@@ -1104,6 +1109,72 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                          target_deg=target_degrees, achieved_deg=achieved)
             return achieved
 
+    _EXIT_JOIN_S = 10.0   # the queued motors-off, then the exit order's own motors-off and close (~2 s at pace)
+    _DONE = 0            # conf.py general.DONE: the legacy worker's "order finished" result
+
+    def _wait_for_command_worker(self, timeout: float) -> None:
+        """Wait for the command worker to run its queued orders and exit.
+
+        If the sync worker died (a failed idle write, as on the lab PC 2026-12-10 00:19Z) it took the packet
+        sequence byte with it, and the command worker waits for that byte forever: the motors-off queued at the
+        fault never reaches USB. Hand it the last packet ID sent, once, and the encoder mean the dead worker
+        also took (rebuilt from the last reply), so the queued orders still run.
+        Unverified on the arm: whether the controller accepts the next ID after a failed write.
+        """
+        deadline = time.monotonic() + timeout
+        reseated = False
+        while self._command_thread.is_alive() and time.monotonic() < deadline:
+            self._command_thread.join(timeout=0.02)
+            if reseated or not self._spinning_without_byte():
+                continue
+            last_id = self._output.last_attempted_id if self._output is not None else None
+            if last_id is None:
+                return   # nothing to re-seat it with; waiting cannot help
+            reseated = True
+            self._record_quietly("sequence_reseated", last_attempted_id=last_id)
+            # A short read may have overwritten part of the buffer: back to the last complete reply, in place,
+            # as the legacy jog recovery does (safe-shutdown.md SD01), before the mean is rebuilt from it.
+            latest = getattr(self._input, "_latest", None)
+            if latest is not None and len(latest.data) == len(self._buffer):
+                self._buffer[:] = array.array("B", latest.data) if isinstance(self._buffer, array.array) \
+                    else type(self._buffer)(latest.data)
+            if self._reads.empty():
+                self._reads.put(self._legacy("libcomm").fresh_media(self._buffer))
+            self._sync.put(last_id)
+
+    def _spinning_without_byte(self) -> bool:
+        """The sync worker is dead and the command worker waits for a sequence byte: it does no USB I/O."""
+        return self._sync_dead() and self._command_waiting.is_set()
+
+    def _close_when_workers_end(self) -> None:
+        """Close the link from a daemon thread once both workers have ended, never under one that may write.
+
+        A slow motors-off on a failing link (26 exchanges at the 1.5 s write timeout) outlasts disconnect's wait;
+        without this the handle stayed open after both workers had exited.
+        """
+        workers = [w for w in (self._command_thread, self._sync_thread) if w is not None]
+        link, device = self._link, self._device
+
+        def close():
+            while any(worker.is_alive() for worker in workers):
+                time.sleep(0.05)
+            try:
+                if link is not None:
+                    link.close()
+                elif device is not None:
+                    import usb.util
+                    usb.util.dispose_resources(device)
+                self._record_quietly("link_closed_late")
+            except Exception as exc:
+                self._record_quietly("link_close_late_failed", error=str(exc))
+
+        threading.Thread(target=close, daemon=True, name="scorbot-late-close").start()
+
+    def _motors_off_unconfirmed(self) -> None:
+        message = "motors-off NOT confirmed: use the red stop / check the MOTORS LED"
+        print(f"\n*** {message} ***", file=sys.stderr, flush=True)
+        self._record_quietly("motors_off_unconfirmed", error=message, fault=self._fault)
+
     def disconnect(self):
         self._stream_resume_from = None
         self._clear_idle_holds()
@@ -1111,18 +1182,34 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
             return
         self._abandon_stream()
         self._cancel_event.set()
-        # If either worker died, an exit command can never reach USB; leave the
-        # daemon thread, since the session is already faulted.
-        if self._link_alive():
-            if self._fault is None:
-                self._command([528, 1, 1])
-            else:
-                self._commands.put([528, 1, 1])
-            self._command_thread.join(timeout=5)
-            if self._command_thread.is_alive():
-                raise ScorbotError(
-                    "Command worker is still active; USB resources remain open. "
-                    "Use the physical stop if motor state is uncertain")
+        # The exit order sends the motors-off group (its second message is the stop, 47) and closes the
+        # controller side. Motors-off counts as confirmed only when that order reports done: every write of
+        # it was accepted by the driver (not proof the controller obeyed; unverified on the arm).
+        confirmed = self._command_thread is None
+        short_before = self._output.short_writes if self._output is not None else 0
+        try:
+            if self._command_thread is not None and self._command_thread.is_alive():
+                if self._fault is None and self._link_alive():
+                    self._command([528, 1, 1])
+                    confirmed = True
+                    self._command_thread.join(timeout=self._EXIT_JOIN_S)
+                else:
+                    exit_order = _CommandWithResults([528, 1, 1])
+                    self._commands.put(exit_order)
+                    self._wait_for_command_worker(self._EXIT_JOIN_S)
+                    confirmed = self._DONE in list(exit_order.results.queue)
+                # libdef.check ignores a short write's count (PyUSB may report fewer than 64 bytes): not confirmed.
+                if self._output is not None and self._output.short_writes != short_before:
+                    confirmed = False
+                # A worker still waiting for a byte nobody will send does no I/O: the link can be closed under it.
+                if self._command_thread.is_alive() and not self._spinning_without_byte():
+                    self._close_when_workers_end()
+                    raise ScorbotError(
+                        "Command worker is still active; USB resources remain open until it ends. "
+                        "Use the physical stop if motor state is uncertain")
+        finally:
+            if not confirmed:
+                self._motors_off_unconfirmed()
         if self._sync_thread is not None and self._sync_thread.is_alive():
             self._sync.put(528)
             self._sync_thread.join(timeout=5)
@@ -1142,6 +1229,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         self.transport_used = None
         self._buffer = None
         self._input = None
+        self._output = None
         self._trace = None
         self._last_state_index = 0
         self._enabled = False
