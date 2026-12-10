@@ -341,6 +341,20 @@ class VendorHomeRunTests(unittest.TestCase):
             wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10))
         self.assertGreater(len(wire.replays), 0, "40 ms after CLEAR must trigger a stale setpoint replay")
 
+    def test_a_stall_after_the_write_after_a_clear_does_not_change_the_bytes(self):
+        # #304: host stalls of 31-172 ms sat between the first and second write after a CLEAR on the arm.
+        # Timing may move; what is sent may not: the non-NOP sequence still matches the recorded DLL trace.
+        source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
+
+        def stall(wire, seconds):
+            if seconds > 0 and len(wire.sent) > 1 and wire.sent[-2][4] == vh.CLEAR:
+                wire.now += 0.050
+
+        wire, results = self.run_draining(source, on_sleep=stall)
+        self.assertTrue(source.ok, source.error)
+        self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
+        self.assertTrue(results.empty())
+
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP03 and HP04: the 16 ms fake retains the original non-NOP command sequence.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)

@@ -133,12 +133,62 @@ def _open_message(error, path):
     return f"Could not open {path}: {error}"
 
 
+class _Watchdog:
+    """One thread per link that cancels a blocking call past its deadline (#304: a thread per call put
+    ``Thread.start()`` on the sender's path about 66 times a second). Several calls can be armed at once: a stop
+    written from another thread waits behind a blocked read (PL32). The cancel is sent under the same lock as
+    ``disarm``, so a call that has ended is never cancelled, nor the next I/O on its thread."""
+
+    def __init__(self, cancel_io):
+        self._cancel_io = cancel_io
+        self._cond = threading.Condition()
+        self._jobs = []
+        self._thread = None
+        self._closed = False
+
+    def arm(self, timeout_ms):
+        job = {"deadline": time.monotonic() + timeout_ms / 1000.0, "thread_id": threading.get_native_id(),
+               "fired": False}
+        with self._cond:
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, daemon=True, name="device-link-watchdog")
+                self._thread.start()
+            self._jobs.append(job)
+            self._cond.notify()
+        return job
+
+    def disarm(self, job):
+        with self._cond:
+            if job in self._jobs:
+                self._jobs.remove(job)
+
+    def close(self):
+        with self._cond:
+            self._closed = True
+            self._cond.notify()
+
+    def _run(self):
+        with self._cond:
+            while not self._closed:
+                if not self._jobs:
+                    self._cond.wait()
+                    continue
+                now = time.monotonic()
+                for job in self._jobs:
+                    if job["deadline"] <= now:
+                        job["fired"] = True
+                        job["deadline"] = now + CANCEL_RETRY_S   # a cancel sent too early is lost: repeat it
+                        self._cancel_io(job["thread_id"])
+                self._cond.wait(max(0.0, min(job["deadline"] for job in self._jobs) - time.monotonic()))
+
+
 class DeviceLink:
     """One open handle to the controller and the two endpoint-shaped views of it."""
 
     def __init__(self, path=DEFAULT_PATH, *, api=None):
         self._api = api if api is not None else Win32Api()
         self._lock = threading.Lock()
+        self._watchdog = _Watchdog(self._api.cancel_io)
         self.path = path
         try:
             self._handle = self._api.create_file(path)
@@ -156,39 +206,22 @@ class DeviceLink:
     def close(self):
         with self._lock:
             handle, self._handle = self._handle, None
+        self._watchdog.close()
         if handle is not None:
             self._api.close_handle(handle)
 
     def _timed(self, call, timeout_ms):
-        """Run a blocking call; after ``timeout_ms`` cancel it from a timer thread and raise ``TimeoutError``."""
-        state = {"fired": False}
-        done = threading.Event()
-        guard = threading.Lock()
-        thread_id = threading.get_native_id()
-
-        def watchdog():
-            if done.wait(timeout_ms / 1000.0):
-                return
-            while True:
-                with guard:
-                    if done.is_set():
-                        return
-                    state["fired"] = True
-                    self._api.cancel_io(thread_id)
-                if done.wait(CANCEL_RETRY_S):
-                    return
-
-        if timeout_ms and timeout_ms > 0:
-            threading.Thread(target=watchdog, daemon=True).start()
+        """Run a blocking call; past ``timeout_ms`` the link's watchdog cancels it and ``TimeoutError`` is raised."""
+        job = self._watchdog.arm(timeout_ms) if timeout_ms and timeout_ms > 0 else None
         try:
             return call()
         except Win32Error as error:
-            if state["fired"] and error.code == ERROR_OPERATION_ABORTED:
+            if job is not None and job["fired"] and error.code == ERROR_OPERATION_ABORTED:
                 raise TimeoutError(f"no answer from the controller within {timeout_ms} ms") from error
             raise DeviceLinkError(f"USB I/O failed: {error}") from error
         finally:
-            with guard:
-                done.set()
+            if job is not None:
+                self._watchdog.disarm(job)
 
 
 class _OutEndpoint:

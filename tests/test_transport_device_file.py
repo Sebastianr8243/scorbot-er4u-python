@@ -182,6 +182,59 @@ class TimeoutTests(unittest.TestCase):
         time.sleep(0.05)
         self.assertFalse([c for c in api.calls if c[0] == "cancel"])
 
+    def test_many_timed_calls_share_one_watchdog_thread(self):
+        # #304: a new thread per USB call (about 66 a second in Home) put Thread.start() on the sender's path.
+        api = FakeApi([bytes(64)] * 50)
+        device = link(api)
+        with mock.patch.object(df.threading, "Thread", wraps=threading.Thread) as made:
+            for _ in range(50):
+                device.endpoint_out.write(bytes(64), 1500)
+                device.endpoint_in.read(bytearray(64), 1500)
+        self.assertLessEqual(made.call_count, 1)
+        device.close()
+
+    def test_a_blocked_read_still_times_out_while_another_thread_writes(self):
+        # PL32: a stop can be written from another thread while a read blocks. Each call keeps its own deadline.
+        api = FakeApi(block=True)
+        device = link(api)
+        outcome = {}
+
+        def blocked_read():
+            outcome["reader"] = threading.get_native_id()
+            try:
+                device.endpoint_in.read(bytearray(64), 80)
+            except TimeoutError:
+                outcome["timed_out"] = True
+
+        reader = threading.Thread(target=blocked_read)
+        reader.start()
+        time.sleep(0.02)
+        device.endpoint_out.write(bytes(64), 1500)
+        reader.join(2.0)
+        self.assertTrue(outcome.get("timed_out"))
+        self.assertEqual({c for c in api.calls if c[0] == "cancel"}, {("cancel", outcome["reader"])})
+        device.close()
+
+    def test_a_call_that_ended_is_never_cancelled_later(self):
+        api = FakeApi([bytes(64)] * 3)
+        device = link(api)
+        for _ in range(3):
+            device.endpoint_in.read(bytearray(64), 30)
+        time.sleep(0.1)
+        self.assertFalse([c for c in api.calls if c[0] == "cancel"])
+        device.close()
+
+    def test_close_stops_the_watchdog(self):
+        api = FakeApi([bytes(64)])
+        device = link(api)
+        before = threading.active_count()
+        device.endpoint_in.read(bytearray(64), 1500)
+        device.close()
+        deadline = time.monotonic() + 2.0
+        while threading.active_count() > before and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertLessEqual(threading.active_count(), before)
+
 
 class CloseTests(unittest.TestCase):
     def test_close_is_idempotent_and_use_afterwards_fails(self):
