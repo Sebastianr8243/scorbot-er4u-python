@@ -5,6 +5,8 @@ USBC.dll copies them into the link's version field (``+0xC0``, read by ``GetVers
 
 from importlib.util import find_spec
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 from tests.test_legacy_golden import Arm, load_legacy
 
@@ -28,6 +30,13 @@ class VersionArm(Arm):
 
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class ControllerVersionTests(unittest.TestCase):
+    def setUp(self):
+        # The version and the bytes are the subject, not the pacing: skip the link gap
+        # (checked in test_link_pacing) and the write/read sleeps (pinned in test_legacy_golden).
+        libdef = load_legacy()["libdef"]
+        self.enterContext(mock.patch.object(libdef, "CONTROLLER_PERIOD", 0))
+        self.enterContext(mock.patch.object(libdef, "time", SimpleNamespace(sleep=lambda seconds: None)))
+
     def connect(self, arm):
         sync = load_legacy()["libsync"]
         sync.msg_start(arm, arm, bytearray(arm.reply))

@@ -9,6 +9,7 @@ from scorbot import MotionStopped, ScorbotError
 from scorbot.dry_link import DryScorbot
 from scorbot.simulated import encode_packet
 from scorbot.state import decode_state
+from tests.link_waits import skip_link_waits
 from tests.sim_support import SimulatedRobotCase
 
 
@@ -51,6 +52,8 @@ class MotionEmergencyTests(SimulatedRobotCase):
     def test_a_single_emergency_reply_during_a_real_worker_jog_stops_and_latches(self):
         # DryScorbot injects fake endpoints; connect and the legacy workers are unchanged.
         robot = DryScorbot()
+        # The bound below counts packets, not time, so the link gap is not needed to prove it.
+        skip_link_waits(self, robot._legacy("libdef"))
         with robot:
             robot.enable()
             # The fake plant starts at vendor zero; this test isolates the worker's emergency path.
