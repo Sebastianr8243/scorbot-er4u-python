@@ -230,7 +230,8 @@ class MenuTests(unittest.TestCase):
         with mock.patch.object(cli, "run_child") as child:
             result = invoke("record")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for flag in ("lerobot-record", "--robot.type=scorbot", "--robot.simulate=true",
+        self.assertTrue(result.stdout.startswith("python -m lerobot_robot_scorbot.record "), result.stdout)
+        for flag in ("--robot.type=scorbot", "--robot.simulate=true",
                      "--teleop.type=scorbot_joint_keys", "--dataset.push_to_hub=false"):
             self.assertIn(flag, result.stdout)
         self.assertNotIn("--robot.simulate=false", result.stdout)

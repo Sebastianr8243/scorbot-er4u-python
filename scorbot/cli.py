@@ -292,7 +292,7 @@ def main(argv=None) -> int:
     if command == "doctor":
         return _doctor(argv[1:])
     if command == "record":
-        flags = ["lerobot-record", "--robot.type=scorbot", "--robot.simulate=true",
+        flags = ["python -m lerobot_robot_scorbot.record", "--robot.type=scorbot", "--robot.simulate=true",
                  "--teleop.type=scorbot_joint_keys",
                  "--dataset.repo_id=local/my_first_demo", "--dataset.root=rehearsal/my_first_demo",
                  '--dataset.single_task="move the arm"', "--dataset.push_to_hub=false",
