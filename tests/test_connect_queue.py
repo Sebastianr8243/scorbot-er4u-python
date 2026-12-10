@@ -6,6 +6,7 @@ from unittest import mock
 import pytest
 
 from scorbot import ScorbotError, pacing
+from scorbot import vendor_home as vh
 from scorbot.lab.dry_link import DryScorbot
 from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER
@@ -92,6 +93,27 @@ def test_connect_leaves_no_backlog(connected, link_type):
     assert link.drops == 0
 
 
+def one_home_packet(_first, **_kwargs):
+    yield vh.Out(vh.MODE)
+    return vh.HomeResult((), 1, 0.0)
+
+
+@pytest.mark.parametrize("link_type", [ConnectLink, OnePerReceivedLink], ids=["periodic", "one_per_received"])
+def test_enable_disable_keeps_home_lag_low(connected, link_type):
+    link = link_type()
+    robot = connected(link)
+    for _ in range(10):
+        robot.enable()
+        robot.disable()
+    assert robot._input.latest_echo_lag <= pacing.HOME_START_MAX_LAG
+    robot.enable()
+    assert robot._input.latest_echo_lag <= pacing.HOME_START_MAX_LAG
+    start = len(link.arm.sent)
+    with mock.patch.object(vh, "vendor_home", one_home_packet):
+        robot.vendor_home()
+    assert any(packet[4] == vh.MODE for packet in link.arm.sent[start:])
+
+
 @pytest.mark.parametrize("lag", [4, 43, None])
 def test_home_refuses_backlog(connected, lag):
     link = ConnectLink()
@@ -109,7 +131,36 @@ def test_home_refuses_backlog(connected, lag):
         assert record.call_args.kwargs["lag"] == lag
 
 
-@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 14), (None, {}, 0), (14, {"controller_version": 0}, 0)])
+@pytest.mark.parametrize("lag", [4, None])
+def test_home_refuses_backlog_at_worker_handoff(connected, lag):
+    link = ConnectLink()
+    robot = connected(link)
+    robot.enable()
+    command = robot._command
+    sent = len(link.arm.sent)
+
+    def change_echo(payload, **kwargs):
+        assert payload[0] == VENDOR_HOME_ORDER
+        link.echo_override = lambda sent: 0 if lag is None else (sent - lag - 1) % pacing.ID_RING + 1
+        robot.get_state(after_index=len(link.lags) + 1)
+        command(payload, **kwargs)
+
+    detail = "unreadable" if lag is None else str(lag)
+    with mock.patch.object(robot, "_command", change_echo), mock.patch.object(robot, "_record") as record, \
+            mock.patch.object(vh, "vendor_home", one_home_packet):
+        try:
+            with pytest.raises(ScorbotError, match=rf"lag.*{detail}"):
+                robot.vendor_home()
+        finally:
+            assert {packet[4] for packet in link.arm.sent[sent:]} <= {vh.NOP}
+    refusals = [call for call in record.call_args_list if call.args == ("home_refused",)]
+    assert len(refusals) == 1
+    assert refusals[0].kwargs["lag"] == lag
+    state = robot.get_state()
+    assert state.enabled and state.fault is None
+
+
+@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 0), (None, {}, 0), (14, {"controller_version": 9}, 9)])
 def test_home_uses_the_controller_version(read_version, override, expected):
     with SimulatedScorbot() as robot:
         robot.enable()
@@ -119,3 +170,4 @@ def test_home_uses_the_controller_version(read_version, override, expected):
         start = next(call for call in record.call_args_list if call.args == ("home_start",))
         home = next(command for command in robot.sim.commands if command[0] == VENDOR_HOME_ORDER)
         assert home[1].version == start.kwargs["controller_version"] == expected
+        assert start.kwargs.get("controller_version_read", "missing") == read_version

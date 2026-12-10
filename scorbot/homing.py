@@ -5,10 +5,10 @@ from dataclasses import asdict
 
 from . import vendor_home as vendor_home_port
 from .errors import MotionStopped, ScorbotError
-from .pacing import HOME_START_MAX_LAG, HOMING_BUFFERS
+from .pacing import HOMING_BUFFERS
 from .state import HOME_SWITCH_BITS
 from .vendor_home_source import TOTAL_SECONDS as VENDOR_HOME_SECONDS
-from .vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource
+from .vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource, home_start_lag_refusal
 
 
 class HomingMixin:
@@ -128,12 +128,12 @@ class HomingMixin:
         bytes are the vendor DLL's own, recorded against a fake controller; the replies in that
         recording were a model, so **the controller's acceptance is unverified**. The axis time
         limits and the emergency and impact checks follow the vendor homing trace. Types 14 and
-        15 use stall and distance to end coarse search passes. By default Home uses the version
-        read at connect, or 0 if it is unknown.
+        15 use stall and distance to end coarse search passes. Home defaults to version 0, the
+        branch backed by the DLL fixtures and arm runs.
 
         Needs: motors enabled, no stream, switch bits below 32 and a readable echo within
         ``HOME_START_MAX_LAG`` messages. The red physical stop is the
-        operator's safety; there are no typed confirmations. Any error, a stop request or an interrupt first
+        operator's safety; there are no typed confirmations. Once Home starts, an error, stop request or interrupt
         sends the vendor's stop (``47``, ``4D 0`` to every motor, hold the setpoints, ``4F FF
         53``), then switches the motors off and latches a fault: the counters may be partly
         zeroed, so build a new ``Scorbot`` before going on. ``request_stop`` ends it that way.
@@ -159,19 +159,21 @@ class HomingMixin:
                 raise MotionStopped("A stop was requested before the vendor home started; "
                                     "nothing was sent", state=before, started=False)
             lag = self._input.latest_echo_lag
-            if lag is None or lag > HOME_START_MAX_LAG:
-                detail = "unreadable echo" if lag is None else f"{lag} exceeds {HOME_START_MAX_LAG}"
-                message = f"Vendor Home refused: reply lag {detail}"
+            message = home_start_lag_refusal(lag)
+            if message is not None:
                 self._record("home_refused", method="vendor", lag=lag, error=message, state=asdict(before))
                 raise ScorbotError(message)
             if controller_version is None:
-                controller_version = self.controller_version if self.controller_version is not None else 0
+                controller_version = 0
+            previous_home = self._homed, self._gripper_homed, self._home_counts
             self._homed = False
             self._gripper_homed = False
             self._home_counts = None
             source = VendorHomeSource(version=controller_version, stop_event=self._stop_event,
-                                      cancel_event=self._cancel_event, queue_limit=HOMING_BUFFERS)
+                                      cancel_event=self._cancel_event, queue_limit=HOMING_BUFFERS,
+                                      check_start_lag=True)
             self._record("home_start", method="vendor", controller_version=controller_version,
+                         controller_version_read=self.controller_version,
                          wrist_homed=True, gripper_homed=True, state=asdict(before))
             trace = self._trace
             if trace is not None:
@@ -193,6 +195,14 @@ class HomingMixin:
                 if trace is not None:
                     self._record_home_trace(trace, failing=True, joint="vendor_home")
                 raise
+            if source.refusal is not None:
+                if not self._fault:
+                    self._homed, self._gripper_homed, self._home_counts = previous_home
+                if trace is not None:
+                    trace.stop()
+                self._record("home_refused", method="vendor", lag=source.lag_first, error=source.refusal,
+                             state=asdict(before))
+                raise ScorbotError(source.refusal)
             with self._fail_closed("home_failed", "Vendor home failed unexpectedly after the last message"):
                 if trace is not None:     # a log write that fails here must still switch the motors off
                     self._record_home_trace(trace, failing=False, joint="vendor_home")

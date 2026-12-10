@@ -76,13 +76,18 @@ class DrainingWire(Wire):
         self.queue = []                 # (finish time, ID) of every message sent
         self.echo = first_id
         self.waits, self.lags, self.waiting = [], [], 0.0
+        self.write_starts = []
         self.on_write = None
+        self.on_sleep = None
 
     def sleep(self, seconds):
+        if self.on_sleep is not None:
+            self.on_sleep(self, seconds)
         self.now += seconds
         self.waiting += seconds
 
     def write(self, data, timeout=None):
+        self.write_starts.append(self.now)
         self.waits.append(self.waiting)
         self.waiting = 0.0
         if data[4] == vh.CLEAR:
@@ -281,9 +286,10 @@ class VendorHomeRunTests(unittest.TestCase):
             self.run_order(Scripted(3, ("end",)))
         self.assertEqual(sleeps, [self.comm.WRITE, self.comm.READ] * 3)
 
-    def run_draining(self, source, on_write=None, *, period_s=0.016):
+    def run_draining(self, source, on_write=None, *, period_s=0.016, on_sleep=None):
         wire = DrainingWire(Plant(), period_s=period_s)
         wire.on_write = on_write
+        wire.on_sleep = on_sleep
         source.clock = lambda: wire.now
         buffer = bytearray(wire.reply)
         reads, results = queue.Queue(), queue.Queue()
@@ -296,8 +302,7 @@ class VendorHomeRunTests(unittest.TestCase):
         return wire, results
 
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
-        # HP03, HP04 and HP09. CQ01 keeps the lag low from the first write. An ordinary write waits until
-        # 30 ms after the last (22 ms after the reply). A 47 still goes out after the Home's own read delay.
+        # HP03, HP04 and HP09. Every write starts 30 ms after the last (22 ms after the reply).
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
         wire, results = self.run_draining(source)
         self.assertIsNone(source.error)
@@ -305,11 +310,8 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertLessEqual(source.lag_max, pacing.HOMING_BUFFERS)
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
-        for lag, wait, nxt in zip(wire.lags, wire.waits[1:], wire.sent[1:]):   # the wait after each reply, by its lag
-            expected = pacing.CONTROLLER_PERIOD_S - self.comm.WRITE
-            if nxt[4] == vh.CLEAR:
-                expected = max(self.comm.READ, pacing.next_read_delay(lag, pacing.HOMING_BUFFERS, pacing.PC_PERIOD_S))
-            self.assertAlmostEqual(wait, expected, msg=f"lag {lag}")
+        for wait in wire.waits[1:]:
+            self.assertAlmostEqual(wait, pacing.CONTROLLER_PERIOD_S - self.comm.WRITE)
 
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
         # HP02: the vendor waits 1 ms below the limit; ours keeps the legacy 5 ms.
@@ -320,12 +322,14 @@ class VendorHomeRunTests(unittest.TestCase):
 
     def test_the_stop_is_not_held_back_by_pacing(self):
         # HP05: use a controller slower than the link gap so it builds a backlog. The stop (47) follows
-        # the legacy 5 ms read wait, with no link delay. Ordinary abort packets still follow HP09.
+        # the legacy 5 ms read wait, with no link delay on the abort packets.
         stop = threading.Event()
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS, stop_event=stop)
-        marks = []
+        marks, abort_waits = [], []
 
         def stop_at_the_limit(wire):
+            if source.aborting and source.error is None:
+                abort_waits.append(wire.waits[-1])
             if not stop.is_set() and source.lag >= pacing.HOMING_BUFFERS and len(wire.sent) > 200:
                 stop.set()
                 marks.append(len(wire.sent))
@@ -336,9 +340,28 @@ class VendorHomeRunTests(unittest.TestCase):
         cut = marks[0]
         self.assertGreaterEqual(max(wire.lags[cut - 2:cut]), pacing.HOMING_BUFFERS)   # it landed at the limit
         self.assertEqual(wire.sent[cut][4], vh.CLEAR)
-        for wait, packet in zip(wire.waits[cut:], wire.sent[cut:]):
-            expected = self.comm.READ if packet[4] == vh.CLEAR else pacing.CONTROLLER_PERIOD_S - self.comm.WRITE
-            self.assertAlmostEqual(wait, expected)
+        self.assertGreaterEqual(len(abort_waits), 7)
+        for wait in abort_waits:
+            self.assertAlmostEqual(wait, self.comm.READ)
+
+    def test_the_stop_is_not_held_back_when_requested_mid_wait(self):
+        stop = threading.Event()
+        source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS, stop_event=stop)
+        marks = []
+
+        def stop_during_gap(wire, seconds):
+            if not marks and len(wire.sent) > 20 and wire.waiting >= self.comm.READ:
+                marks.append((len(wire.sent), wire.now + min(0.001, seconds / 2)))
+                stop.set()
+
+        wire, results = self.run_draining(source, on_sleep=stop_during_gap)
+        self.assertEqual(source.error.code, vh.ERR_STOPPED)
+        self.assertEqual(results.get_nowait(), 1)
+        pending, requested_at = marks[0]
+        self.assertLessEqual(wire.write_starts[pending] - requested_at, 0.002)
+        self.assertNotEqual(wire.sent[pending][4], vh.CLEAR)
+        self.assertEqual(wire.sent[pending + 1][4], vh.CLEAR)
+        self.assertAlmostEqual(wire.waits[pending + 1], self.comm.READ)
 
     def test_a_source_without_pace_keeps_the_legacy_timing(self):
         # HP06: only the home asks for pacing; the shared loop's other orders keep (WRITE, READ).

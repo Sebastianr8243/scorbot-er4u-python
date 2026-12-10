@@ -1,5 +1,5 @@
 # Connect queue requirements
-Status: baseline v1 2026-12-09
+Status: baseline v2 2026-12-09
 
 ## Goal
 Connect shall not leave a backlog in the controller's queue, and Home shall not start on one. On 2026-12-09 the lag
@@ -13,17 +13,17 @@ more, each at the fixed WRITE 8 ms + READ 5 ms (about 13 ms plus USB). The contr
 lag level and never lowers it. The `47` that `motors_off` sends second did not empty the queue on 12-09: 24 messages
 followed it and the lag was 43, so connect cannot rely on a `47` flush.
 
-A second fault, found in the same log: connect read controller version 14, but every caller runs
-`robot.vendor_home()` with the default version 0, so the Home ran the below-9 branch.
+The same log shows that connect read controller version 14 while Home used version 0. The DLL fixtures and arm
+runs cover the below-9 branch.
 
 ## Requirements
 | ID | Type | Statement | Check |
 |---|---|---|---|
-| CQ01 | SHALL | `libdef.check` shall start each write no sooner than `CONTROLLER_PERIOD` (30 ms) after the previous write, at any lag, for every message except a `47`. | test: `pytest tests/test_link_pacing.py -k every_message` |
-| CQ02 | SHALL | Against `FakeLink` at 24 ms, a full `Scorbot.connect()` shall end with lag at most 3, and the lag shall stay at most 3 for 200 idle messages after it. Today's code fails this. | test: `pytest tests/test_connect_queue.py -k connect_leaves_no_backlog` |
-| CQ03 | SHALL | The same shall hold against a fake that takes one message per message received and no faster than one per 24 ms (the 12-09 model), and against a fake whose `47` does not empty the queue. | test: `pytest tests/test_connect_queue.py -k one_per_received` |
-| CQ04 | SHALL | `Scorbot.vendor_home` shall refuse to start, with an error that names the lag, when the last reply's lag is above `pacing.HOME_START_MAX_LAG` (3). It shall send nothing in that case. | test: `pytest tests/test_connect_queue.py -k home_refuses_backlog` |
-| CQ05 | SHALL | `vendor_home` shall use the controller version that connect read (`robot.controller_version`) when the caller passes none; `None` (never read) keeps 0. `home_start` shall log the version used. | test: `pytest tests/test_connect_queue.py -k version` |
+| CQ01 | SHALL | `libdef.check` shall start each write at least `CONTROLLER_PERIOD` (30 ms) after the previous write at any lag, including for `47`. A pending stop skips the pacing wait, which checks for a stop between sleep slices of at most 2 ms. | test: `pytest tests/test_link_pacing.py -k every_message`; `pytest tests/test_vendor_home_libcomm.py -k stop_is_not_held_back` |
+| CQ02 | SHALL | Against `FakeLink` at 24 ms, a full `Scorbot.connect()` shall end with lag at most 3, and the lag shall stay at most 3 for 200 idle messages after it. | test: `pytest tests/test_connect_queue.py -k connect_leaves_no_backlog` |
+| CQ03 | SHALL | CQ02 shall also hold against a fake that takes one message per received message and at most one per 24 ms, with a `47` that leaves the queue intact. Both 24 ms fakes shall stay at lag at most 3 after ten enable/disable cycles and allow vendor Home to start. | test: `pytest tests/test_connect_queue.py -k "one_per_received or enable_disable_keeps_home_lag_low"` |
+| CQ04 | SHALL | The command worker shall refuse vendor Home when its first reply has lag above `pacing.HOME_START_MAX_LAG` (3) or an unreadable echo. The caller shall receive `ScorbotError` naming the lag and log `home_refused`. The refusal shall send neither Home packets nor a stop sequence. | test: `pytest tests/test_connect_queue.py -k home_refuses_backlog` |
+| CQ05 | SHALL | `vendor_home(controller_version=None)` shall use version 0, the branch backed by the DLL fixtures and arm runs. An explicit version shall still be used as passed. `home_start` shall log `controller_version` (used) and `controller_version_read` (from connect). | test: `pytest tests/test_connect_queue.py -k version` |
 | CQ06 | SHALL | Recorded goldens and the non-`0D` Home command sequence (PL10) shall not change; only timing changes. | test: full `pytest -n 2` |
 | CQ07 | SHALL NOT | Verification shall open a real USB device or move the arm. | `conftest.py` USB guard; fake clocks only |
 
@@ -31,6 +31,9 @@ A second fault, found in the same log: connect read controller version 14, but e
 - Emptying a backlog that is already there (a `47` flush): unproven on the arm (12-07 says yes, 12-09 says no). CQ04
   refuses instead. The clear probe (`home-replay-pacing:scripts/clear_probe.py`) decides whether a later change adds it.
 - The stream's pacing and the vendor DLL path (option B).
+- Using the connect-read version to select the Home branch and fixing the `48`/`47` drains for versions above 8
+  as described in [the vendor homing trace](../protocol/VENDOR_HOMING_TRACE.md#L275). This needs a DLL recording
+  for a controller version above 8.
 
 ## Assumptions
 - The controller takes one message about every 24 ms (PL117) and never faster. Unverified at 30 ms from the first
@@ -39,3 +42,5 @@ A second fault, found in the same log: connect read controller version 14, but e
 
 ## Change log
 - 2026-12-09 Baseline from the 12-09 lab logs and the connect code trace.
+- 2026-12-09 Baseline v2 after review. CQ01 and CQ03 cover `47` pacing and stop latency, CQ04 checks at worker
+  handoff, and CQ05 keeps version 0 as the default.

@@ -650,6 +650,7 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
 	io_error = None
 	io_failures = 0
 	pace = getattr(source, "pace", None)
+	stop_check = getattr(source, "stop_pending", None)
 	while True:
 		following = libdef.countByte1(b_1)
 		step = source(bytes(buffer), following)
@@ -660,10 +661,9 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
 			break
 		b_1 = following
 		try:
-			if pace is None:
-				libdef.set_msg(step[1].hex(), epout, epin, buffer, WRITE, READ)
-			else:
-				libdef.set_msg(step[1].hex(), epout, epin, buffer, WRITE, 0)
+			libdef.set_msg(step[1].hex(), epout, epin, buffer, WRITE, READ if pace is None else 0,
+				stop_check=stop_check)
+			if pace is not None:
 				time.sleep(max(READ, pace(b_1, bytes(buffer))))
 		except Exception as exc:
 			io_failures += 1

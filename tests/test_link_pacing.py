@@ -102,8 +102,8 @@ class LinkPacingTests(unittest.TestCase):
                     for sequence, command in enumerate(commands, 1):
                         self.lib.set_msg(f"{sequence:02x}000000{command:02x}", link, link, buffer, 0.008, 0.005)
                 gaps = [end - start for start, end in zip(link.write_starts, link.write_starts[1:])]
-                for gap, expected in zip(gaps, (pacing.CONTROLLER_PERIOD_S, 0.018, pacing.CONTROLLER_PERIOD_S)):
-                    self.assertAlmostEqual(gap, expected)
+                for gap in gaps:
+                    self.assertAlmostEqual(gap, pacing.CONTROLLER_PERIOD_S)
 
     def test_the_home_timing_never_overflows_the_controller(self):
         link = FakeLink()

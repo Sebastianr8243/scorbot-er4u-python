@@ -479,21 +479,24 @@ def filter(msg, setup):
 # read       -> Delay before starting the next message after a read request
 #
 # The controller takes about 24 ms per message and dropped its backlog at about 51 (PL117). Pace from the first
-# write to avoid building a backlog during connect (PL126). A 47 (clear) bypasses the wait so it can stop promptly.
-# It emptied the queue on 2026-12-07, but the 47 in motors_off did not on 2026-12-09.
-CLEAR = 0x47
+# write to avoid building a backlog during connect (PL126). Bypass the added wait during a stop.
 CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
-_link = {"last_write": None}
+_link = {"last_write": None, "stop_check": None}
 _clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
+
+def set_stop_check(stop_check):
+	"""Use the session's stop predicate, or None to clear it."""
+	_link["stop_check"] = stop_check
 
 def pace_reset():
 	_link["last_write"] = None
+	set_stop_check(None)
 
-def set_msg(cadena, epout, epin, buffer, write,read):
+def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None):
 	cadena = fill_msg(cadena, MSG_LEN)
 	#filter(cadena, 'write')
 	x = bytes.fromhex(cadena)
-	check(x, epout, epin, buffer, write,read)
+	check(x, epout, epin, buffer, write,read, stop_check=stop_check)
 	#filter(buffer, 'read') # Communicates with the controller by sending and receiving messages.
 ## NOTE: The sleeps are essential to allow the controller time to generate the
 ## correct response.
@@ -506,12 +509,20 @@ def set_msg(cadena, epout, epin, buffer, write,read):
 # write     -> Delay before making a read request after a write
 # read      -> Delay before starting the next message after a read request
 #
-def check(x,epout,epin,buffer, write,read):
+def check(x,epout,epin,buffer, write,read, *, stop_check=None):
 	last_write = _link["last_write"]
-	if last_write is not None and not (len(x) > 4 and x[4] == CLEAR):
+	if last_write is not None:
+		session_stop_check = _link["stop_check"]
 		elapsed = _clock() - last_write
-		if 0 <= elapsed < CONTROLLER_PERIOD:	# ignore a timestamp ahead of a test's clock
-			time.sleep(CONTROLLER_PERIOD - elapsed)
+		remaining = CONTROLLER_PERIOD - elapsed if elapsed >= 0 else 0
+		while remaining > 0:
+			if ((session_stop_check is not None and session_stop_check())
+					or (stop_check is not None and stop_check())):
+				break
+			delay = builtins.min(0.002, remaining)
+			time.sleep(delay)
+			# Account for oversleep while also allowing a test stub that doesn't advance the clock.
+			remaining = builtins.min(remaining - delay, CONTROLLER_PERIOD - (_clock() - last_write))
 	_link["last_write"] = _clock()
 	try:
 		epout.write(x, TIME_OUT_W)

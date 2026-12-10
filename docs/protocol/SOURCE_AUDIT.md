@@ -71,8 +71,8 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
 | `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 30 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
-| `pacing.CONTROLLER_PERIOD_S` | 0.030 s | ours | minimum gap between write starts from connect onward except for a `47`, above the INI's 24 ms cycle and the arm's measured 23.8 to 23.9 ms (also `libdef.CONTROLLER_PERIOD`) | PL117, PL126 |
-| `pacing.HOME_START_MAX_LAG` | 3 messages | ours | maximum measured reply lag allowed before vendor Home starts | CQ04, PL126 |
+| `pacing.CONTROLLER_PERIOD_S` | 0.030 s | ours | minimum gap for all writes from connect onward while no stop is pending, above the measured 23.8 to 23.9 ms controller cycle (also `libdef.CONTROLLER_PERIOD`) | PL117, PL126 |
+| `pacing.HOME_START_MAX_LAG` | 3 messages | ours | maximum lag accepted on the first reply the vendor Home worker sees | CQ04, PL126 |
 | `pacing.HOMING_BUFFERS` | 20 | vendor | `HomingBuffers`: the queue limit while homing | PL03, PL116 |
 | `pacing.PC_PERIOD_S` | 0.016 | vendor | `PCPeriod`; the slow wait is half of it | PL05 |
 | `pacing.FAST_DELAY_S` | 0.001 | vendor | the DLL waits 1 ms below the queue limit | `VENDOR_DLL_PROTOCOL.md` section 2 |
