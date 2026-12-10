@@ -32,8 +32,8 @@ try:
 except ImportError:  # Run as a script: scripts/ itself is on sys.path.
     from vendor_check import read_rows
 
-MOVED_COUNTS = 5        # ours: a motor whose command spans more than this moved (bench_stream's ARRIVED_COUNTS)
-SETTLED_COUNTS = 5      # ours: within this of the last command is settled (bench_stream's ARRIVED_COUNTS)
+MOVED_COUNTS = 5        # ours: a motor whose command spans more than this moved (scripts/arm.py's ARRIVED_COUNTS)
+SETTLED_COUNTS = 5      # ours: within this of the last command is settled (scripts/arm.py's ARRIVED_COUNTS)
 WINDOW_S = 0.25         # ours: speed is measured over at least this long, so one noisy reply is not a peak
 STREAM_ENDS = ("stream_complete", "stream_stopped")
 

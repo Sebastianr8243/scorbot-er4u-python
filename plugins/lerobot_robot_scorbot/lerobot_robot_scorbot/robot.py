@@ -89,7 +89,7 @@ def _number(key: str, value: Any) -> Any:
 class ScorbotRobotConfig(RobotConfig):
     simulate: bool = False
     real_arm_confirmed: bool = False  # explicit second opt-in; unverified on the arm
-    transport: str = "auto"        # real arm only: Intelitek's driver first, as scripts/lab_day.py
+    transport: str = "auto"        # real arm only: Intelitek's driver first, as scripts/arm.py
     speed_pct: float = 25.0         # stream speed, percent of the vendor's MaxSpeed (1 to 100)
     step_limit: str = "fixed"       # "speed": the step per action follows speed_pct (PolicyArm)
     backend: str = "stack2"         # "dll": fallback B, the vendor DLL through tools/usbc_server (DllPolicyArm, arm-api A14)

@@ -135,7 +135,7 @@ def _count_deltas(events, before_kind, after_kind, planned):
 
 
 def review_stream(path):
-    """A stream trial record (examples/bench_stream.py): one motor out and back."""
+    """A stream trial record (the format of the removed examples/bench_stream.py): one motor out and back."""
     rows = read_rows(path)
     events = {row.get("type"): row for row in rows}
     required = ("session", "connected", "home_complete", "home_observation",
@@ -298,7 +298,7 @@ def main():
     parser.add_argument("--idle", type=Path)
     parser.add_argument("--bench", type=Path, action="append", default=[])
     parser.add_argument("--stream", type=Path, action="append", default=[],
-                        help="Stream trial record (examples/bench_stream.py)")
+                        help="Stream trial record (from the removed examples/bench_stream.py)")
     parser.add_argument("--gripper", type=Path, action="append", default=[],
                         help="Gripper trial record (examples/bench_gripper.py)")
     parser.add_argument("--session", type=Path,

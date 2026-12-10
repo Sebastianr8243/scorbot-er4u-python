@@ -92,9 +92,8 @@ Each pick below was accepted as written; ST02 is a slightly stricter form of the
 ## Callers and ST01
 | Caller | Start pose | ST01 |
 |---|---|---|
-| `examples/bench_stream.py` | Homes, then refuses unless every motor is within 5 counts of home | Satisfies it |
+| `scripts/arm.py --stream` (replaces `examples/bench_stream.py` and `scripts/bring_up.py`, removed 2026-12) | Homes (and with `--jog` jogs +1 degree and back first), then refuses unless every motor is within 5 counts of home | Satisfies it |
 | `examples/policy_loop.py` | Homes, then starts one stream | Satisfies it |
-| `scripts/bring_up.py` (and `scripts/lab_day.py`, which runs it) | Jogs +1 then -1 degree, checks it is back within 20 counts of the state read after home, then streams | Satisfies it while that state is at home. The build checks against home, not that state, so the two 20-count bands cannot add up to 40 |
 | `PolicyArm.connect` (and the LeRobot plugin) | Starts the stream after vendor Home | Satisfies it right after Home; a later connect away from home is refused |
 | `PolicyArm` gripper handoff | Restarts the stream wherever the gripper move left the arm | Exempt as a resume (ST02) |
 

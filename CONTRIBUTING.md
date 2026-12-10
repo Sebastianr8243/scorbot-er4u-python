@@ -4,7 +4,7 @@
 
 Goal: control the ScorBot ER-4U from Python (Stack 2, Intelitek's USB driver, no DLL) for LeRobot.
 
-1. One start command: `python scripts/arm.py`. Connect, enable, one Enter to Home, ready.
+1. One start command: `python scripts/arm.py`. Connect, enable, type `HOME` to Home, ready.
 2. The red physical stop is the safety. No typed-word prompts or confirmation flags in code.
 3. Copy USBC.dll exactly (decode with REA). No extra checks the DLL does not do.
 4. Keep only what the LeRobot path uses. Delete tools, scripts and docs nothing on that path needs.

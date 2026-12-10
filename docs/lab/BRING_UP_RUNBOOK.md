@@ -32,10 +32,10 @@ Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture
 .\.venv\Scripts\python.exe -m scorbot.transport.probe --transport device_file --online
 .\.venv\Scripts\python.exe scripts/arm.py --transport device_file
 # After Home passes, add 1-degree jogs and streaming check:
-.\.venv\Scripts\python.exe scripts/arm.py --transport device_file --jog --stream
+.\.venv\Scripts\python.exe scripts/arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-`--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb; `auto` tries `device_file` and falls back only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for Enter to Home. On an error it prints what it probably means and what to do.
+`--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb; `auto` tries `device_file` and falls back only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME` to Home. `--stream` then asks for `HOME_OK` and `STREAM`; on the real arm it also needs `--acknowledge-supervised-motion`. On an error it prints what it probably means and what to do.
 
 ## Order and PASS
 
@@ -44,9 +44,9 @@ Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture
    `probe --online --reads 200 --log logs\probe-reads.jsonl` also times 200 idle replies (gap min/median/p95/max in ms,
    echo-lag histogram; `None` means the reply echoed no usable ID). It sends nothing beyond the handshake.
 2. Connect and enable motors: `scripts/arm.py` connects, enables motors, and asks you to confirm the MOTORS and POWER LEDs are green.
-3. HOME: press Enter to run `vendor_home` (the vendor's sequence, including wrist and gripper).
+3. HOME: type `HOME` to run `vendor_home` (the vendor's sequence, including wrist and gripper).
 4. Optional `--jog`: moves base, shoulder, and elbow +1 degree and back (vendor planner, speed 1), one Enter each.
-5. Optional `--stream`: runs the streaming check after Home.
+5. Optional `--stream` (real arm: with `--acknowledge-supervised-motion`): type `HOME_OK`, then `STREAM`, for one motor out and back after Home.
 6. Disconnect cleanly at exit. Check the MOTORS LED independently.
 
 ## Abort and record

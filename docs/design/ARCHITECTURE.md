@@ -287,7 +287,7 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Calibration load, count wrap | `tests/test_arm_control.py` | no measured arm file | Fit method is adequate |
 | Kinematics, nominal spans | `tests_extra/test_kinematics.py`, `test_nominal.py` | none | DH geometry vs arm |
 | MCAP write, replay, review, watch, USBPcap parse | `tests/test_session.py`, `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
-| Full G1 sequence, offline | `tests/test_bench_joint.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
+| Full G1 sequence, offline | `tests/test_arm_script.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
 | Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
 | Sync worker pause during a command is tolerated | not testable | none yet | Inherited from GUI behaviour |

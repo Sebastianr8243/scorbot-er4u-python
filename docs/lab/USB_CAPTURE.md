@@ -35,7 +35,7 @@ For each capture: in Wireshark pick the `USBPcapN` interface for the hub the con
 **B. Python** (`python.pcapng`), same steps with the repository tools:
 1. Start the capture.
 2. Idle: `python examples/record_raw_state.py --output idle.jsonl --robot-id ... --arm-label ... --controller-label ... --driver ... --operator ... --pose-note "..." --seconds 10 --acknowledge-connect-handshake`
-3. Home and jog: `python scripts/arm.py --transport device_file --jog` (confirm MOTORS and POWER LEDs are green, press Enter to Home, then Enter for each 1-degree jog)
+3. Home and jog: `python scripts/arm.py --transport device_file --jog` (confirm MOTORS and POWER LEDs are green, type `HOME` to Home, then Enter for each 1-degree jog)
 4. Stop the capture after the script disconnects.
 
 Keep the JSONL logs from the Python scripts next to the capture; they give the host-side view of the same session.

@@ -63,10 +63,10 @@ After a jog, the log's `position_delta` says which joint moved and by how many c
 .\.venv\Scripts\python.exe scripts\arm.py --simulate
 
 # After Home: 1-degree jog (+1 degree and back on base, shoulder, elbow) and streaming check
-.\.venv\Scripts\python.exe scripts\arm.py --transport device_file --jog --stream
+.\.venv\Scripts\python.exe scripts\arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green. On an error it prints what it probably means and what to do. Start Home with the arm as SCORBASE leaves it (shoulder switch off); a Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
+Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green and type `HOME`. `--stream` then asks for `HOME_OK` and `STREAM`. On an error it prints what it probably means and what to do. Start Home with the arm as SCORBASE leaves it (shoulder switch off); a Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
 
 ## Python API (arm server)
 

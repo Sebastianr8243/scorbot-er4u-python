@@ -42,7 +42,7 @@ UNKNOWNS = {
 ALWAYS_BY_HAND = {
     "1": "CurrentParFolder in ER4CONF.INI beside USBC.dll on the lab PC",
     "3": "photo or protractor at Home",
-    "4": "no tool jogs pitch alone (bench_joint takes base, shoulder, elbow; wrist streams go out and back): "
+    "4": "no tool jogs pitch alone (scripts/arm.py --jog takes base, shoulder, elbow; wrist streams go out and back): "
          "jog pitch a known angle, counts moved / degrees",
     "6": "hand-over step X: Stack 1 pose, then the Stack 2 probe; the counts must agree",
     "9": "step T: scripts/read_timeout_check.py prints the time and PASS, FAIL or FINDING (empty reads at once: "
@@ -268,7 +268,7 @@ def row_stream(files):
             names.append(controller_name or name)
             sources.update(flagged)
     if not found:
-        return _row("stream tracking", by_hand="no stream trace: run arm.py --stream, "
+        return _row("stream tracking", by_hand="no stream trace: run arm.py --stream --acknowledge-supervised-motion, "
                                                "then scripts/follow_report.py on its controller log")
     return _row("stream tracking", "; ".join(found), "stream_trace (follow_report)", ", ".join(names),
                 flagged=sorted(sources))

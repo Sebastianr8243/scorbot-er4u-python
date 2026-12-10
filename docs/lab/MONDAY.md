@@ -39,9 +39,9 @@ Which moves have been compared with Intelitek's DLL: [LAB_COVERAGE.md](../protoc
    & $vpy -m scorbot.transport.probe --transport device_file --online --reads 200 --log logs\probe.jsonl
    & $vpy scripts\arm.py --transport device_file
    ```
-   Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for Enter to run vendor Home. On an error it prints what it probably means and what to do. Add `--jog` (+1 degree and back on base, shoulder, elbow, one Enter each) and `--stream` (streaming check) after Home passes:
+   Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME` to run vendor Home. On an error it prints what it probably means and what to do. Add `--jog` (+1 degree and back on base, shoulder, elbow, one Enter each) and `--stream` (streaming check: type `HOME_OK`, then `STREAM`; the real arm also needs `--acknowledge-supervised-motion`) after Home passes:
    ```powershell
-   & $vpy scripts\arm.py --transport device_file --jog --stream
+   & $vpy scripts\arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
    ```
    **Pass:** Probe reads 200 of 200 replies (gap median 14 to 25 ms, no `None` echo, worst lag at most 60, repeats at most 4); Home completes and every joint lines up with its tape mark within about 2 degrees; `--jog` and `--stream` finish cleanly.
    **Stop if:** Error 574 (gripper too slow; do not raise the limit), or a joint off its mark.

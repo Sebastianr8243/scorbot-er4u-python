@@ -1,5 +1,5 @@
 # Lab step G vendor degree moves
-Status: baseline v1 2026-11-08 (authorized task brief)
+Status: baseline v1 2026-11-08 (authorized task brief); 2026-12: `scripts/bring_up.py` was removed and `scripts/arm.py --jog` replaces G. GV03-GV05 are not implemented there
 
 ## Goal
 Pin G's 1 degree out-and-back moves to the existing DLL-matched joint profile after vendor Home. All verification is desk-only; physical behavior remains unverified on the arm.
@@ -7,12 +7,12 @@ Pin G's 1 degree out-and-back moves to the existing DLL-matched joint profile af
 ## Requirements
 | ID | Type | Statement | Check |
 |---|---|---|---|
-| GV01 | SHALL | Move the selected base, shoulder or elbow joint by +1 degree in vendor radians from the current vendor target, then return to the saved starting target exactly. | test: `tests/test_bring_up.py::BringUpTests::test_degree_moves_use_vendor_targets_and_return_to_start`, `test_degree_moves_start_at_the_current_vendor_target` |
-| GV02 | SHALL NOT | Call jog_joint or preview_jog for G's two degree moves. | test: `tests/test_bring_up.py::BringUpTests::test_degree_moves_use_vendor_targets_and_return_to_start` |
-| GV03 | SHALL | Use a low fixture-covered speed and record that speed and the resulting duration in milliseconds for each degree step. | test: `tests/test_bring_up.py::BringUpTests::test_degree_moves_use_vendor_targets_and_return_to_start` |
-| GV04 | SHALL | Check every motor's signed encoder delta against vendor target counts minus vendor start counts, including coupled wrist motors, and retain the final back-to-origin check. | test: `tests/test_bring_up.py::BringUpTests::test_degree_moves_use_vendor_targets_and_return_to_start`, `test_degree_move_rejects_unexpected_motor_counts`, `test_degree_return_still_checks_the_original_encoder_counts` |
-| GV05 | SHALL | Fail the active degree step and end the ladder on a stop during either move, without later motion, with a fault latched and the session disconnected. | test: `tests/test_bring_up.py::BringUpTests::test_stop_during_a_vendor_degree_move_fails_the_step` |
-| GV06 | SHALL | Preserve the HOME and per-axis JOG prompts and the simulated lab-day path. | test: `tests/test_bring_up.py::BringUpTests::test_vendor_home_needs_one_typed_home`, `test_each_velocity_jog_waits_for_an_ok_and_declining_skips_it`; `tests/test_lab_day.py::SimulatedDayTests::test_simulate_runs_every_step_with_a_velocity_jog_per_axis_into_one_log` |
+| GV01 | SHALL | Move the selected base, shoulder or elbow joint by +1 degree in vendor radians from the current vendor target, then return to the saved starting target exactly. | test: `tests/test_arm_script.py::ArmScriptTests::test_jog_moves_each_joint_and_returns` (back within `limits.DRIFT_COUNTS` of the Ready counts, from the current vendor target) |
+| GV02 | SHALL NOT | Call jog_joint or preview_jog for G's two degree moves. | review: `scripts/arm.py` `jog` calls only `move_joint_vendor` |
+| GV03 | SHALL | Use a low fixture-covered speed and record that speed and the resulting duration in milliseconds for each degree step. | removed 2026-12 with `scripts/bring_up.py`; not checked by `scripts/arm.py --jog` |
+| GV04 | SHALL | Check every motor's signed encoder delta against vendor target counts minus vendor start counts, including coupled wrist motors, and retain the final back-to-origin check. | removed 2026-12 with `scripts/bring_up.py`; not checked by `scripts/arm.py --jog` |
+| GV05 | SHALL | Fail the active degree step and end the ladder on a stop during either move, without later motion, with a fault latched and the session disconnected. | removed 2026-12 with `scripts/bring_up.py`; not checked by `scripts/arm.py --jog` |
+| GV06 | SHALL | Preserve the HOME and per-axis JOG prompts and the simulated lab-day path. | test: `tests/test_arm_script.py::ArmScriptTests::test_declining_leds_never_calls_home`, `test_ctrl_c_before_a_jog_stops` (the lab-day path was removed 2026-12) |
 | GV07 | SHALL NOT | Open a real device, run online commands, change SDK packet generation or add dependencies during this task. | script: requested desk verification commands; `git diff -- scorbot openScorbot pyproject.toml uv.lock` is empty |
 
 ## Out of scope
@@ -29,6 +29,7 @@ None for this desk-only change.
 
 ## Change log
 - 2026-11-08 Initial baseline from the supplied outcome, constraints and verification commands.
+- 2026-12-09 `scripts/bring_up.py` removed; `scripts/arm.py --jog` covers GV01, GV02 and GV06. It does not record speed and duration per step (GV03), check motor deltas against the vendor targets (GV04) or fail a step on a stop with its own row (GV05; a stop still ends the run with exit 1).
 
 ## Verification (2026-11-08)
 | ID | Result | Evidence |

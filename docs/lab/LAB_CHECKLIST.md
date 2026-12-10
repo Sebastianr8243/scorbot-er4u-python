@@ -24,7 +24,7 @@ What the driver package says (`Driver/ERUSB.inf` and `ERUSB.sys` from the privat
 
 1. Red stop within reach, base secured, arm path clear, jaws empty.
 2. `probe --transport auto --online --reads 200 --log logs\probe-reads.jsonl`. Connecting briefly energises then releases the motors, so stay clear. Read the timing line: replies should be ~16 to 25 ms apart; a non-zero `None` count means replies echoed no usable ID.
-3. If the probe is sane: `python scripts/arm.py --transport device_file` (LED check, Enter to Home; add `--jog` and `--stream` after Home). Stop at the first failure; do not retry blindly.
+3. If the probe is sane: `python scripts/arm.py --transport device_file` (LED check, type `HOME` to Home; add `--jog` and `--stream --acknowledge-supervised-motion` after Home). Stop at the first failure; do not retry blindly.
 4. Stream only after the ladder passes and vendor Home establishes the encoder zero. Travel uses the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured on our arm; lab, stream and policy examples default to no extra cap. `--travel-cap-deg` can add a positive bound without an imposed ceiling. The 5 degree jog ceiling, stream lead/step and speed limits still apply.
 
 Any fault latches the session. After a fault, build a new instance; do not force-close.
@@ -46,7 +46,7 @@ Stack 2 start, Home, 1-degree jogs, and streaming (`scripts/arm.py`; confirms MO
 ```powershell
 & $vpy scripts\arm.py --transport device_file                  # Home (real arm, Intelitek's driver)
 & $vpy scripts\arm.py --transport device_file --jog            # Home, then base, shoulder, elbow +1 degree and back (one Enter each)
-& $vpy scripts\arm.py --transport device_file --stream         # Home, then streaming check
+& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion   # Home, then streaming check (HOME_OK, STREAM)
 & $vpy scripts\arm.py --simulate --jog --stream                # no arm
 ```
 
@@ -65,7 +65,7 @@ For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `l
 
 ## 3b. Pass and fail, written before the visit
 
-Run `scripts/arm.py --transport device_file` (with `--jog` and `--stream` after Home passes) and `scorbot.transport.probe`. Afterwards run `python scripts/lab_summary.py logs\*.jsonl --sheet` for the record sheet.
+Run `scripts/arm.py --transport device_file` (with `--jog` and `--stream --acknowledge-supervised-motion` after Home passes) and `scorbot.transport.probe`. Afterwards run `python scripts/lab_summary.py logs\*.jsonl --sheet` for the record sheet.
 
 Each step has its pass line fixed now, so the result cannot be argued afterwards. Stop at the first fail and write it down. The rows marked "no motion" command nothing; the rest move the arm and need a go each time.
 
@@ -86,8 +86,8 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 |---|---|
 | Streaming period (the LeRobot frame budget) | P gives the idle gap; the streaming period comes from the `host_monotonic_ns` of the step records in the `scripts/arm.py --stream` log |
 | Counts per degree and direction, per joint | After Home: `scripts/arm.py --transport device_file --jog`, a 1 degree jog per joint read with a phone level (moves) |
-| Stream lag, overshoot, settle | After G: `scripts/arm.py --transport device_file --stream`, then `scripts/follow_report.py` on its controller log (moves) |
-| Repeatability (proxy) | Run `scripts/arm.py --transport device_file --stream` three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
+| Stream lag, overshoot, settle | After G: `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion`, then `scripts/follow_report.py` on its controller log (moves) |
+| Repeatability (proxy) | Run `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion` three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
 | Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
 | Stack 1 action rate | After H: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 

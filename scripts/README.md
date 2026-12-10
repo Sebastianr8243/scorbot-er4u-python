@@ -1,8 +1,8 @@
 # scripts/
 
-Offline analysis tools, Windows setup and the explicitly supervised `bring_up.py` lab runner. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
+Offline analysis tools, Windows setup and `arm.py`, the one supervised launcher for the arm. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
 
-Most scripts are reachable as `scorbot lab ...` or `scorbot analyze ...`; `scorbot` passes flags through unchanged.
+Several scripts are reachable as `scorbot lab watch`, `scorbot lab summary` or `scorbot analyze ...` (`scorbot lab --help`, `scorbot analyze --help` list them); `scorbot` passes flags through unchanged. `arm.py` has no `scorbot` command: run it directly.
 
 A new script gets a row in the table below and in the README's "Scripts and examples" table, in the same PR.
 
@@ -34,7 +34,7 @@ A new script gets a row in the table below and in the README's "Scripts and exam
 | `vendor_check.py` | Compare an exported trace with the layout read from the vendor DLL; one line per claim (matches, CONTRADICTED, not seen) | JSONL from `usb_trace.py export` or `from-log` | Stdlib only. The layout is from disassembly (`docs/protocol/VENDOR_DLL_PROTOCOL.md`); a match is evidence about that trace, never a safety verdict. Exit 1 on a contradiction |
 | `export_policy_dataset.py` | Turn `policy_loop.py` records into a training dataset: `data.npz` (per frame: `observation_state` and `observation_counts`, `action` = the clamped target position, `clamped`, `timestamp`, `episode_index`, `frame_index`) plus `meta.json` (fps, motors, units, per-episode provenance, refused runs). One run is one episode | policy_loop JSONL files | NumPy only, no LeRobot (a LeRobot writer would be a second step in its own environment). Refuses failed runs, runs with policy errors, anything that is not a policy run, and, for the whole export, mixed real and simulated data or mixed rates. Never overwrites the output folder. Reloads what it wrote and compares it with the source rows; exit 1 on any difference. Degrees are the vendor prior, labelled UNCALIBRATED. Written 2026-10-16; only run on simulated records |
 | `lab_summary.py` | One page from lab-day logs (idle, jog, stream, policy): count direction, commanded scale against the vendor prior, measured scale with `--phone joint=deg`, teach-pendant events (DLL naming, unverified), and reviewer problems. `--sheet` also accepts `lab-day.jsonl`, loads its listed logs and prints step results and velocity jogs | lab JSONL files or, with `--sheet`, the lab-day index | Reuses `review_lab_logs.py` and `lab_sheet.py`. A lead to check against what you saw, never a safety or calibration verdict. Exit 1 on any problem. Only checked on hand-made and simulated records |
-| `lab_sheet.py` | The `--sheet` mode of `lab_summary.py`: `docs/lab/LAB_RECORD_SHEET.md` row by row, a value with its record and file, or what to read by hand; an index adds lab steps and signed out/back velocity counts, skipped axes or missing jogs | lab JSONL, each sibling `<run>.controller.jsonl`, and each path listed in a lab-day index, once each | Missing logs and mixed real/simulated sources are problems. Reuses `review_lab_logs.py` and `follow_report.py`. Requirements: `docs/requirements/lab-sheet.md` and `docs/requirements/lab-day.md`. Never opens USB; values are leads, never verdicts; only simulated logs checked |
+| `lab_sheet.py` | The `--sheet` mode of `lab_summary.py`: `docs/lab/LAB_RECORD_SHEET.md` row by row, a value with its record and file, or what to read by hand; an index adds lab steps and signed out/back velocity counts, skipped axes or missing jogs | lab JSONL, each sibling `<run>.controller.jsonl`, and each path listed in a lab-day index (written by the removed `lab_day.py`), once each | Missing logs and mixed real/simulated sources are problems. Reuses `review_lab_logs.py` and `follow_report.py`. Requirements: `docs/requirements/lab-sheet.md` and `docs/requirements/lab-day.md` (retired 2026-12). Never opens USB; values are leads, never verdicts; only simulated logs checked |
 | `build_bench_kit.py` | Zip the working tree for the Windows PC into `dist/` | repo files | Packs `scorbot/`, `openScorbot/`, `examples/`, `docs/`, `tests/`, `scripts/` and a few root files, never `references/`, plus `dist/usb-tools/zadig-2.9.exe` if present (`DIRECTORIES` in the script) |
 | `setup_windows.ps1` | Create `.venv`, `pip install -e ".[windows,test]"`, `pip check`, run unit tests | | No USB access, no driver change |
 | `windows_usb_check.ps1` | List `VID_09F1&PID_0007` in Windows and run enumeration-only preflight | | Read-only |
@@ -70,6 +70,6 @@ Scripts use `$ErrorActionPreference = 'Stop'`, resolve the repo root from `$PSSc
 
 ## Do not
 
-- Do not import `openScorbot` protocol modules or open a device from an analysis script. `bring_up.py` is the supervised SDK runner exception. (`fit_calibration.py` imports only `openScorbot.motion_profile`, pure.)
+- Do not import `openScorbot` protocol modules or open a device from an analysis script. `arm.py` is the supervised SDK launcher exception. (`fit_calibration.py` imports only `openScorbot.motion_profile`, pure.)
 - Do not overwrite outputs; use exclusive create.
 - Do not have a review or fit script emit "safe", "calibrated" or "validated" language beyond what its checks prove.

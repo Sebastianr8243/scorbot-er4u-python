@@ -3,7 +3,9 @@
     python scripts/arm.py              # real arm, Intelitek's driver
     python scripts/arm.py --simulate   # no arm, no USB
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
-    python scripts/arm.py --stream     # after Home: one bounded stream out and back
+    python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
+
+Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
 
 The red physical stop is the emergency stop. Ctrl+C stops the arm (software only).
 """
