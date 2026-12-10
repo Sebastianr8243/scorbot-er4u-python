@@ -9,7 +9,7 @@ name is the ``DriverLink`` entry of ``USBC.INI`` (``\\\\.\\ERUSBDevice0`` in the
 
 This module does the same in Python so our code runs on Intelitek's driver and skips the Zadig swap.
 ``Scorbot(transport="device_file"|"auto")`` uses it. Never run against a device, unverified on the arm.
-The exclusive open means SCORBASE and ``usbc_home`` must be closed first. ``ERUSB.sys`` serves each read
+The exclusive open means SCORBASE and any vendor-DLL tool must be closed first. ``ERUSB.sys`` serves each read
 and write inside its dispatch routine and waits up to 5 s for the controller itself, then completes the
 request with ``STATUS_TIMEOUT`` (a success status) and whatever bytes arrived; the request is never pending
 and has no cancel routine, so ``CancelSynchronousIo`` (the watchdog below) most likely cannot end it early
@@ -123,7 +123,7 @@ class Win32Api:
 
 def _open_message(error, path):
     if error.code == ERROR_SHARING_VIOLATION:
-        return (f"{path} is already open in another program. Close SCORBASE, usbc_home and anything else "
+        return (f"{path} is already open in another program. Close SCORBASE, the vendor-DLL tools and anything else "
                 "that talks to the controller, then try again.")
     if error.code in (ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND):
         return (f"{path} does not exist. Intelitek's driver is not bound to the controller (it may still be on "
