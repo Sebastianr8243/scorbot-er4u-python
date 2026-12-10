@@ -4,11 +4,11 @@
 
 **Goal:** our own Python code (Stack 2, no vendor DLL) drives the Intelitek ScorBot ER-4U through its original controller, so LeRobot can record demos and run VLA policies on it as a teaching tool. Decided 2026-10-31.
 
-**In one paragraph:** there are two stacks (map: root `CONTRIBUTING.md`, "Layers"). **Stack 1** drives Intelitek's own `USBC.dll` from Python (`tools/usbc_*`); its vendor Home ran on the real arm on 2026-10-20 (Home OK in 134 s, order 2, 3, 5, 4, 1, 6; log in the private repo). The arm server and Python API (`tools/usbc_server`, `scorbot/bridge.py`) are built on Stack 1 and ran end to end on the lab DLL against a fake controller, but not yet on the arm. **Stack 2** is our own USB protocol (`scorbot.Scorbot`, `openScorbot`) and the main path: its vendor-Home port now sends the lab DLL's commands in the DLL's order on a fake controller, and its whole bring-up passes there, but its one real home attempt (2026-10-06, the older legacy home) failed after 4.2 s. 2026-11-03 visit: no bench log recorded in the repo. Next visit: date not set. Stack 1 is the backup.
+**In one paragraph:** there are two stacks (map: root `CONTRIBUTING.md`, "Layers"). **Stack 1** drives Intelitek's own `USBC.dll` from Python (`tools/usbc_*`); its vendor Home ran on the real arm on 2026-10-20 (Home OK in 134 s, order 2, 3, 5, 4, 1, 6; log in the private repo). The arm server and Python API (`tools/usbc_server`, `scorbot/bridge.py`) are built on Stack 1 and ran end to end on the lab DLL against a fake controller, but not yet on the arm. **Stack 2** is our own USB protocol (`scorbot.Scorbot`, `openScorbot`) and the main path: its vendor-Home port now sends the lab DLL's commands in the DLL's order on a fake controller, and its whole bring-up passes there, its first real home attempt (2026-10-06, the older legacy home) failed after 4.2 s, and its vendor Home completed on the real arm on 2026-12-10 (about 80 s). Jogs and streaming have not run on the arm. Stack 1 is the backup.
 
 2026-11-05 cut B (issue #190): the velocity jog no longer uses the source-model window; every motion path has the one vendor limit. 2026-11-03 desk change: Stack 2 jogs, joint moves, streams and PolicyArm use the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured. Vendor Home establishes the required zero; extra travel caps default to None. Requirements: [one-limit](requirements/one-limit.md). No arm run.
 
-Stack 2 Home completed on the real arm on 2026-12-10 03:00Z (stack2 c525617), log logs/arm-real-20261210T030026.jsonl on branch lab-2026-12-09.
+Stack 2 vendor Home completed on the real arm on 2026-12-10 03:00Z (stack2 c525617, `scripts/arm.py`), log `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`.
 
 ## Evidence scale
 
@@ -23,7 +23,7 @@ Stack 2 Home completed on the real arm on 2026-12-10 03:00Z (stack2 c525617), lo
 
 "Reviewed" is a separate column: yes means two independent reviews found nothing open; it never raises the level. A simulator run is E2, never more.
 
-## Stack 1: vendor DLL (the backup, and the only path that has moved the arm)
+## Stack 1: vendor DLL (the backup)
 
 | Capability | Level | Reviewed | Proof | What is in the way |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Stack 2 Home completed on the real arm on 2026-12-10 03:00Z (stack2 c525617), lo
 |---|---|---|---|---|
 | Connect, handshake, raw state read | E4 | no | `evidence/2026-09-29-idle-capture-handoff.md (in git history)` | Only one idle capture |
 | Legacy home | E4 (failed) | no | `evidence/2026-10-06-lab-logs/ANALYSIS.md (in git history)` | Failed at 4.2 s |
-| Vendor-home port (`scorbot/vendor_home.py`) | E3 | no (gripper end changed 2026-10-31; 3 review rounds, the last still open on ledger PL29) | `tests/fixtures/vendor_home_trace05.json` (lab DLL on the fake, command for command), the full Stack 2 bring-up on the pipe fake, [`protocol/LEDGER.md`](protocol/LEDGER.md) | Start the arm with `python scripts/arm.py --transport device_file` (`scripts/lab_day.py` removed 2026-12) |
+| Vendor-home port (`scorbot/vendor_home.py`) | E4 | no (gripper end changed 2026-10-31; 3 review rounds, the last still open on ledger PL29) | Real arm 2026-12-10 03:00Z, Home complete in about 80 s (`logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`, stack2 c525617); `tests/fixtures/vendor_home_trace05.json` (lab DLL on the fake, command for command), [`protocol/LEDGER.md`](protocol/LEDGER.md) | Ran once. Start the arm with `python scripts/arm.py --transport device_file` |
 | Packet codec (`scorbot/transport/`) | E3 | no | `tests/test_transport_codec.py` | Not wired into `Scorbot` |
 | Joint jog, streaming, gripper, software stop | E2 | no | `tests/`, `tests_extra/` | Never ran on the arm |
 | Streaming soak on the desk fake | E2 | no | 2026-11-09: `scripts/stream_soak.py`, `tests_extra/test_stream_soak.py`, [requirements](requirements/stream-soak.md); replaces PL12's uncommitted scratch stream trial with repeatable fault injection and packet JSONL | All five fault scenarios pass on the desk: reply-age watchdog, repeat tolerance and exact stream hold through recovery/queued motors-off. Fake Home uses a packet clock. Still unverified on the arm |

@@ -4,7 +4,7 @@ Numbers the desk cannot settle. None of these needs its own test: each comes fro
 [checklist](LAB_CHECKLIST.md) you are running anyway. Write the value, the log file and the time.
 Until a dated line is filled in here, the matching claim stays unverified.
 
-To fill it: `python scripts/lab_summary.py logs\*.jsonl --sheet --phone base=<deg>` prints each row the logs can answer (value, record, file) and what to read by hand for the rest; check every value against what you saw.
+To fill it: `python scripts/lab_summary.py logs\*.jsonl --sheet` prints each row the logs can answer (value, record, file) and what to read by hand for the rest; check every value against what you saw.
 
 | # | Unknown | Desk value (source) | How to read it at the lab | Value seen | Log |
 |---|---|---|---|---|---|

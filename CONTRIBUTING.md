@@ -34,7 +34,7 @@ This is an engineering lab. The red physical stop is the only emergency stop.
 
 ## Layers
 
-Two stacks. **Stack 2 (our own USB protocol) is the main path** (decision 2026-10-31: LeRobot VLAs as a teaching tool, no vendor DLL). It has not moved the arm yet; its one real home attempt failed (2026-10-06), and the next try is the 2026-11-02 lab visit. **Stack 1 (vendor DLL) is the backup**, and the only path that has moved the arm (vendor Home, 2026-10-20).
+Two stacks. **Stack 2 (our own USB protocol) is the main path** (decision 2026-10-31: LeRobot VLAs as a teaching tool, no vendor DLL). Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming have not run on the arm. **Stack 1 (vendor DLL) is the backup** (vendor Home on the arm, 2026-10-20).
 
 Stack 1:
 

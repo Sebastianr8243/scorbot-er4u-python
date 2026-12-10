@@ -35,7 +35,7 @@ Full table with evidence levels: [docs/STATUS.md](docs/STATUS.md).
 | Arm server and Python API (`move_by`, `move_to`, gripper, speed) | Tested, and run against the DLL on a fake controller. Not yet run on the arm |
 | Physical mm scale of moves | Unmeasured. `examples/arm_characterise.py` measures it |
 | Pick and place (`examples/pick_place.py`) | Written, not yet run on the arm |
-| Our own USB protocol (`scorbot.Scorbot`, "Stack 2") | Experimental. Never moved the arm; its one home attempt failed. See [docs/STACK2_SDK.md](docs/STACK2_SDK.md) |
+| Our own USB protocol (`scorbot.Scorbot`, "Stack 2") | Experimental. Its vendor Home ran on the real arm once, 2026-12-10 (`logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`); jogs and streaming not yet run on the arm. See [docs/STACK2_SDK.md](docs/STACK2_SDK.md) |
 
 Hardware claims are "unverified" until a bench log backs them.
 

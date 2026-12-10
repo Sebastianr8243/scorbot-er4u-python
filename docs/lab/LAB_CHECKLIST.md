@@ -105,4 +105,4 @@ The same fallback as `RUN_THE_ARM.md` (uninstall the device with "remove the dri
 
 ## 5. Afterwards
 
-Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `python scripts/lab_summary.py logs\*.jsonl --sheet --phone base=<deg>`. Write what actually happened, including the cancel-test result and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
+Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `python scripts/lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; counts per degree are by hand: the counts `arm.py --jog` prints after each +1 degree, against the phone-level angle). Write what actually happened, including the cancel-test result and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
