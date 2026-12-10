@@ -21,7 +21,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 | R08 | SHALL NOT | Calibration is built from vendor-display (SCORBASE) readings. | test: `pytest tests/test_arm_control.py -k test_vendor_display_cannot_validate_calibration` |
 | R09 | SHALL NOT | A packet is built or sent whose bytes or sequence the legacy code never sent without a capture or recorded vendor-DLL evidence (`CONTRIBUTING.md`, second invariant). | review: for any change under `openScorbot/` or the vendor-home bytes, a reviewer compares the hash from `scorbot/provenance.py:motion_source_sha256` before and after and reads the cited evidence |
 | R10 | SHALL NOT | Intelitek manuals, `USBC.dll`, or its decompiled output are committed. | script: `git ls-files references \| grep -i -E "pdf\|dll"` prints nothing; `git ls-files \| grep -i usbc.dll` prints nothing |
-| R11 | SHALL NOT | `USBC.dll` is loaded by any path other than the tools in `tools/` (`usbc_home`, `usbc_jog`, `usbc_move`, `usbc_server`, `usbc_fake`). | review: `grep -rn "USBC" --include=*.py` shows no other loader |
+| R11 | SHALL NOT | `USBC.dll` is loaded by any code in this repository (the vendor-DLL tools live in the stack1 repository). | review: `grep -rn "USBC" --include=*.py` shows no loader |
 | R25 | SHALL NOT | A stream target leads the arm by more than the jog ceiling (5 degrees) before the session faults. | test: `pytest tests_extra -k stream` (not yet checked that a lead-limit test exists) |
 | R26 | SHALL NOT | `scripts/arm.py` offers a jog larger than 1 degree: `--jog` is a fixed +1 degree and back, with no step-size option. | observable: `python scripts\arm.py --simulate --jog --delta 2 --logs rehearsal` refuses with a usage error (exit 2) before connecting and writes no log |
 
@@ -76,5 +76,6 @@ Decided 2026-10-13: "near home" confirmation stays lab procedure; shoulder bound
 - 2026-10-13 R25, R26 added; open questions answered as above. Still draft: not yet baselined.
 - 2026-10-20 R11 widened to every `tools/usbc_*` tool, with no agent restriction; the hardware switch, typed words and acknowledge flags were removed. `requirements/hardware-gate.md (in git history)` is retired.
 - 2026-10-20 R11 lists `usbc_server` (the arm API's DLL session, `docs/requirements/arm-api.md`); approved with the arm API plan.
+- 2026-12-10 R11: no loader left here; Stack 1 moved to https://github.com/Sebastianr8243/scorbot-er4u-stack1 (#292).
 - 2026-11-05 R16 and R24 removed with the inch home, the pre-home move and the park (issue #189, cut A); R04 no longer names the coupled-move exception.
 - 2026-12-09 R17 and R26 rewritten against `scripts/arm.py`: `python -m scorbot.lab` and `examples/bench_joint.py` were removed (2026-12, tool removed). R17's check no longer requires SIMULATED on every status line, only on the first line, on a stop and in the log name, which is what `arm.py` prints.

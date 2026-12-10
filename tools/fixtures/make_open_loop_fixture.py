@@ -3,7 +3,7 @@
     python tools/fixtures/make_open_loop_fixture.py rehearsal/lab-dll-out.jsonl tests/fixtures/dll_lab_open_loop.json
 
 The recording is the JSONL ``tools/usbc_fake/pipe_server.py`` wrote while the lab ``USBC.dll`` ran a Home and
-one small move (``tools/usbc_fake/fake_move.py``). Each row has ``out``, the 64-byte OUT packet as hex. The
+one small move (``tools/usbc_fake/fake_move.py``, now in the stack1 repo). Each row has ``out``, the 64-byte OUT packet as hex. The
 fixture keeps only what does not depend on how many cycles a wait took:
 
 * ``initialization``  the non-``0D`` messages before the first ``47`` (the DLL's ``Initialization``).

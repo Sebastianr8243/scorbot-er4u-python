@@ -6,7 +6,6 @@
 
 | Doc | Read when |
 |---|---|
-| [`API.md`](API.md) | Writing a script against `scorbot.bridge.Arm`: calls, units, errors |
 | [`STATUS.md`](STATUS.md) | What works and how sure we are |
 | [`STACK2_SDK.md`](STACK2_SDK.md) | The experimental own-USB-protocol SDK (`scorbot.Scorbot`); vendor Home ran on the arm once (2026-12-10), nothing else yet |
 | [`requirements/home-pacing.md`](requirements/home-pacing.md) | Vendor Home paced at `HomingBuffers` (20); desk fakes only, physical-arm behaviour unverified |
@@ -25,7 +24,7 @@
 |---|---|
 | [`TRAIN_ON_GPU_PC.md`](lab/TRAIN_ON_GPU_PC.md) | Record on the lab PC, train on the GPU PC, copy back and rehearse rollout; hardware unverified |
 | [`LAB_PC_SETUP.md`](lab/LAB_PC_SETUP.md) | Four steps to get the lab PC ready before lab day (code, install, vendor folder, doctor); no arm motion |
-| [`RUN_THE_ARM.md`](lab/RUN_THE_ARM.md) | Setting up the lab PC and moving the arm through the vendor DLL: probe, connect, jog, Home, point move, errors |
+| [`RUN_THE_ARM.md`](lab/RUN_THE_ARM.md) | Moving the arm with Stack 2: probe, Home, jog, stream, errors (the vendor-DLL steps are in the stack1 repo) |
 | [`BRING_UP_RUNBOOK.md`](lab/BRING_UP_RUNBOOK.md) | Stack 2 start and check with `scripts/arm.py`: `--simulate`, `--transport device_file`, Home, `--jog`, and `--stream` |
 | [`LAB_CHECKLIST.md`](lab/LAB_CHECKLIST.md) | Stack 2 first-visit page: driver path, Windows prep, probe order, restoring Intelitek's driver after a WinUSB swap |
 | [`MONDAY.md`](lab/MONDAY.md) | One-page lab-day order: emergency stop, setup, steps H through G, bench trials |

@@ -4,7 +4,7 @@ Written 2026-10-26 so the idea is not lost. Everything about the arm here is unv
 
 ## The two stacks
 
-- **Stack 1 (vendor DLL):** Intelitek's `USBC.dll` and ERUSB driver, with our Python on top (`tools/usbc_*`, `scorbot/bridge.py`). Vendor Home ran on the real arm on 2026-10-20. The DLL plans each move itself and refuses a new target mid-move, so control is "go to this point, tell me when done".
+- **Stack 1 (vendor DLL):** Intelitek's `USBC.dll` and ERUSB driver, with our Python on top (now in https://github.com/Sebastianr8243/scorbot-er4u-stack1, #292). Vendor Home ran on the real arm on 2026-10-20. The DLL plans each move itself and refuses a new target mid-move, so control is "go to this point, tell me when done".
 - **Stack 2 (own USB):** our own protocol code (`openScorbot/`, `scorbot/robot.py`) over pyusb. Never moved the arm; its one real home attempt failed on 2026-10-06. Control is streaming: send the next setpoint about every 20 ms.
 
 ```
@@ -18,14 +18,14 @@ Only the last link differs. The AI side talks to a `Robot` interface (`get_obser
 | | Stack 1 | Stack 2 |
 |---|---|---|
 | Fits | Chunked actions: pick and place, "move to the cup"; the AI decides where, the DLL decides how | Continuous, reactive control at a steady rate |
-| Ready | Closest: bridge merged (PR #29), not yet run on the arm | Needs the first successful jog, then driver and timing work |
+| Ready | Closest: arm API merged (PR #29), not yet run on the arm | Needs the first successful jog, then driver and timing work |
 | Limit | No new target mid-move | Unproven; timing sleeps are load-bearing |
 
 ## Decision (2026-10-26, proposed)
 
 > **Superseded 2026-10-31:** Stack 2 is the main path (LeRobot VLAs with no vendor DLL); Stack 1 is the backup. Kept below as it was proposed.
 
-1. Stack 1 first: a LeRobot-style `Robot` class over `bridge.py`, tested with `FakeArm`, then run at the lab with a person present at the arm.
+1. Stack 1 first: a LeRobot-style `Robot` class over Stack 1's `Arm` API, tested with its fake, then run at the lab with a person present at the arm.
 2. Stack 2 step zero in the same visit if time allows: read state and make one 1 degree jog.
 3. Stack 2 streaming and speed only after step 2 works.
 

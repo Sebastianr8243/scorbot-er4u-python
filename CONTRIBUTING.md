@@ -15,7 +15,7 @@ Verify: `python -m pytest -n 2 -q tests`
 Nothing moves the real arm unless a person is at the red stop and says go.
 
 
-Python SDK, legacy USB protocol code, lab tools and offline research tools for the Intelitek ScorBot ER-4U arm (USB `09F1:0007`, original Controller-USB). The vendor Home through Intelitek's DLL ran on the real arm on 2026-10-20; everything else is unverified on hardware. **To move the arm: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md)** (the vendor-DLL tools in `tools/`). Deeper docs: [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md), [docs/protocol/PROTOCOL.md](docs/protocol/PROTOCOL.md), [docs/manual/HARDWARE_REFERENCE.md](docs/manual/HARDWARE_REFERENCE.md). Old plans, specs, checklists and evidence were in `docs/archive/`, removed in #49; read one with `git show dab41a0^:docs/archive/<file>`.
+Python SDK, legacy USB protocol code, lab tools and offline research tools for the Intelitek ScorBot ER-4U arm (USB `09F1:0007`, original Controller-USB). The vendor Home through Intelitek's DLL ran on the real arm on 2026-10-20; everything else is unverified on hardware. **To move the arm: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md)** (Stack 2; the vendor-DLL tools are in the stack1 repo). Deeper docs: [docs/design/ARCHITECTURE.md](docs/design/ARCHITECTURE.md), [docs/protocol/PROTOCOL.md](docs/protocol/PROTOCOL.md), [docs/manual/HARDWARE_REFERENCE.md](docs/manual/HARDWARE_REFERENCE.md). Old plans, specs, checklists and evidence were in `docs/archive/`, removed in #49; read one with `git show dab41a0^:docs/archive/<file>`.
 
 Each subdirectory has a README.md with module-level rules. Read it before editing there.
 
@@ -36,16 +36,7 @@ This is an engineering lab. The red physical stop is the only emergency stop.
 
 Two stacks. **Stack 2 (our own USB protocol) is the main path** (decision 2026-10-31: LeRobot VLAs as a teaching tool, no vendor DLL). Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming have not run on the arm. **Stack 1 (vendor DLL) is the backup** (vendor Home on the arm, 2026-10-20).
 
-Stack 1:
-
-```mermaid
-flowchart TD
-  P["your script, examples/arm_characterise.py, pick_place.py (64-bit Python)"] --> A1["scorbot/bridge.py Arm (the Python API)"]
-  A1 -- "JSON lines, 127.0.0.1:8765" --> SV["tools/usbc_server (32-bit, one homed session)"]
-  T["tools/usbc_home, usbc_jog, usbc_move (one-shot lab tools)"] --> D
-  SV --> D["Intelitek USBC.dll (lab PC only, never committed)"]
-  D --> DR["ERUSB driver -> ER-4U controller"]
-```
+Stack 1 lives in its own repository since 2026-12-10 (#292): `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.
 
 Stack 2:
 
@@ -72,8 +63,7 @@ flowchart TD
 | `docs/` | `lab/RUN_THE_ARM.md` (run the arm), protocol and manual reference, architecture. `archive/` holds old specs, plans, checklists and evidence |
 | `models/er4u_meshes/` | Optional community link meshes for the 3D view. Only the README is tracked; never commit the STL files (licence unclear) |
 | `tools/foxglove/` | Foxglove layouts for MCAP sessions recorded before the recorder was removed in #290 |
-| `tools/usbc_home/`, `usbc_jog/`, `usbc_move/`, `usbc_server/` | The vendor-DLL lab tools (32-bit, stdlib). `usbc_server` keeps one homed session and serves the Python API `scorbot/bridge.py` over 127.0.0.1 (`docs/requirements/arm-api.md`) |
-| `tools/usbc_fake/` | The vendor DLL's Home against a fake controller on a named pipe (no USB, no arm), with switch widths you choose; guards against a real device |
+| `tools/usbc_fake/` | `pipe_server.py`, the fake controller on a named pipe (no USB, no arm) that the vendor DLL was run against; `scripts/stream_soak.py` reuses its model. The scripts that drive the DLL are in the stack1 repo |
 | `tools/usbc_analysis/` | Ghidra export script and query tool for static analysis of the vendor `USBC.dll`. Never commit the DLL or its decompiled output |
 | `models/` | OpenSCAD, STL, DXF parts from the original project (encoder, home jig) |
 | `references/` | Local only: vendor manuals, never committed (`references/*.pdf` is git-ignored) |

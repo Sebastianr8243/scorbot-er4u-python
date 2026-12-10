@@ -56,13 +56,13 @@ Simplest close (pick): a binary `gripper.pos` (0 closed, 100 open, threshold at 
 
 ## 4. Stack 1 vs Stack 2 behind LeRobot
 
-They are not behind the same plugin today: Stack 1 has its own, `lerobot_robot_scorbot_stack1` on `main` (relative xyz in mm plus gripper, over `scorbot.bridge.Arm`). Datasets from the two are not interchangeable.
+They are not behind the same plugin today: Stack 1 has its own, `lerobot_robot_scorbot_stack1` (relative xyz in mm plus gripper, over Stack 1's `Arm` API; Stack 1 now lives in https://github.com/Sebastianr8243/scorbot-er4u-stack1). Datasets from the two are not interchangeable.
 
 | | Stack 1 plugin (vendor DLL) | Stack 2 plugin (this chain) |
 |---|---|---|
 | Effort to a first real LeRobot run | Low: built, has `allow_real`, gripper and cameras included | Medium (code built; only vendor Home has run on the arm, 2026-12-10): real-arm opt-in (`simulate=false`, `real_arm_confirmed=true`), vendor travel limits, binary gripper (#112) and cleanup hooks built; unverified on the arm until lab steps pass |
 | Risk | Lower: the vendor plans each move inside a measured box; but each frame is one blocking point move (no new target mid-move), so motion is stop-and-go | Higher: streaming, its period and its stop sequence have never run on the arm; first trials are one motor, about a degree |
-| Proof | Vendor Home E4 (2026-10-20); bridge E3 (desk run on the lab DLL, fake controller); plugin sim and FakeArm with lerobot 0.6.1 (2026-10-28) | Plugin sim with lerobot 0.6.1 (2026-11-01, E2); USB connect E4, legacy home failed (2026-10-06), vendor Home E4 (2026-12-10, once) |
+| Proof | Vendor Home E4 (2026-10-20); arm API E3 (desk run on the lab DLL, fake controller); plugin sim and FakeArm with lerobot 0.6.1 (2026-10-28) | Plugin sim with lerobot 0.6.1 (2026-11-01, E2); USB connect E4, legacy home failed (2026-10-06), vendor Home E4 (2026-12-10, once) |
 | Fits | Chunked "go there" actions, slow demos | Continuous joint control at a steady rate, which is what VLA policies expect |
 
 **Pick for the first real-arm LeRobot runs: Stack 1, pending the lab.** Both stacks have homed this arm once (Stack 1 2026-10-20, Stack 2 2026-12-10) and neither has run a move after Home; Stack 1's plugin needs no code change to try. **Pick for the long term: Stack 2, pending the lab.** It is the one that can follow a policy's targets continuously without the vendor DLL; it becomes the first choice once step G passes and one supervised `scripts/arm.py --transport device_file --stream` trial follows within its lead limit.
@@ -78,4 +78,4 @@ Each one fills a number this page only has as a prior. Order follows the lab che
 | Stream lag (encoder vs command) | After G, operator go: one supervised `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion` trial (moves) | `scripts/follow_report.py` (#80) on the controller log: worst lag vs the lead limit, peak speed vs MaxSpeed, overshoot, settle time |
 | Replay repeatability (proxy) | `lerobot-replay` is unverified on the arm until lab checks pass (the plugin requires explicit opt-in: `simulate=false`, `real_arm_confirmed=true`). Proxy: run `scripts/arm.py --transport device_file --stream` three times; compare the settled counts at the end of each leg, and the tape marks from step H (moves) | The `measured` counts in each log's last step records; `scripts/follow_report.py` gives each settle time |
 | Gripper move time and travel | Step G's three gripper drives: time from first setpoint to stall, and counts travelled | The `scripts/arm.py` log (`logs/arm-real-*.jsonl`); sets how long a gripper action stalls the LeRobot loop |
-| Stack 1 action rate (the first-run pick) | After H: `examples/arm_latency.py --speed 20`, then 50 (moves, up and down in z) | Its own `logs/arm-latency-*.jsonl`: calls per second for `where`, `move_by` and the gripper |
+| Stack 1 action rate (the first-run pick) | After H, in the stack1 repo: `examples/arm_latency.py --speed 20`, then 50 (moves, up and down in z) | Its own `logs/arm-latency-*.jsonl`: calls per second for `where`, `move_by` and the gripper |
