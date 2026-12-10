@@ -71,7 +71,7 @@ For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `l
 
 ## 3b. Pass and fail, written before the visit
 
-Run `scorbot.transport.probe`, then run `scripts/arm.py` in the section 3 order: Home (`& $vpy scripts\arm.py --transport device_file`) and `--report`, `--jog` and `--report` (checking +1 degree direction), Home 3 more times noting each report's lag max, and only then `--stream --acknowledge-supervised-motion`. Every step needs the operator at the physical stop; stop at the first FAIL; results are unverified until logged. Afterwards run `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` for the record sheet.
+Run `scorbot.transport.probe`, then the section 3 order (Home, `--report`, `--jog`, `--report`, Home 3 more times, then `--stream`). Afterwards run `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` for the record sheet.
 
 Each step has its pass line fixed now, so the result cannot be argued afterwards. Stop at the first fail and write it down. The rows marked "no motion" command nothing; the rest move the arm and need a go each time.
 
@@ -111,4 +111,4 @@ The same fallback as `RUN_THE_ARM.md` (uninstall the device with "remove the dri
 
 ## 5. Afterwards
 
-Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; row 11 direction check is by hand from the `--jog` run and its `jog_step` rows—whether +1 degree moved the way the vendor model expects per joint, with calibration staying the vendor model and no measuring). Write what actually happened, including the cancel-test result, each Home report's lag max, and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
+Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; row 11, the direction check, is by hand). Write what actually happened, including the cancel-test result, each Home report's lag max, and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
