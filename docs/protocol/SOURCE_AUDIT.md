@@ -74,6 +74,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `pacing.CONTROLLER_PERIOD_S` | 0.030 s | ours | minimum gap for all writes from connect onward while no stop is pending, above the measured 23.8 to 23.9 ms controller cycle (also `libdef.CONTROLLER_PERIOD`) | PL117, PL126 |
 | `pacing.HOME_START_MAX_LAG` | 3 messages | ours | maximum lag accepted on the first reply the vendor Home worker sees | CQ04, PL126 |
 | `pacing.HOMING_BUFFERS` | 20 | vendor | `HomingBuffers`: the queue limit while homing | PL03, PL116 |
+| `pacing.MOTION_BUFFERS` | 4 | vendor | `ManualBuffers`: the queue kept during a vendor joint move (not `Buffers` 45: the backlog dropped at about 51) | PL130 |
 | `pacing.PC_PERIOD_S` | 0.016 | vendor | `PCPeriod`; the slow wait is half of it | PL05 |
 | `pacing.FAST_DELAY_S` | 0.001 | vendor | the DLL waits 1 ms below the queue limit | `VENDOR_DLL_PROTOCOL.md` section 2 |
 | `packet.MAX_TRACE_PACKETS` | 4000 | ours | size of the in-memory packet log | n/a |

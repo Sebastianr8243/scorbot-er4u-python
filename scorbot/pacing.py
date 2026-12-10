@@ -17,6 +17,9 @@ QUEUE_LIMIT = 45
 """The vendor INI's ``Buffers`` for normal moves (HomingBuffers 20, TPBuffers 6, ManualBuffers 4)."""
 HOMING_BUFFERS = 20
 """The vendor INI's ``HomingBuffers``: the queue limit while homing (LEDGER PL03)."""
+MOTION_BUFFERS = 4
+"""The vendor INI's ``ManualBuffers``: the queue kept during a vendor joint move (PL130). Not the vendor's
+``Buffers`` (45): the controller dropped its backlog at about 51 and Home already peaked at 48."""
 PC_PERIOD_S = 0.016
 """The vendor's ``PCPeriod``: the controller takes one message about every 16 ms (LEDGER PL05)."""
 FAST_DELAY_S = 0.001
