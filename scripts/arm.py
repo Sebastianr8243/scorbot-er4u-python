@@ -4,6 +4,7 @@
     python scripts/arm.py --simulate   # no arm, no USB
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
     python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
+    python scripts/arm.py --report LOG.jsonl   # health check of a saved Home run log, no USB
 
 Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
 
@@ -11,6 +12,7 @@ The red physical stop is the emergency stop. Ctrl+C stops the arm (software only
 """
 
 import argparse
+import json
 import math
 import time
 from datetime import datetime, timezone
@@ -20,6 +22,7 @@ from pathlib import Path
 from scorbot import Scorbot, ScorbotError, SimulatedScorbot, vendor_model, vendor_move
 from scorbot.calibration import signed_count_delta
 from scorbot.faults import format_guidance, guidance_for
+from scorbot.review import format_home_run_report, home_run_report
 from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS
 
 JOG_JOINTS = ("base", "shoulder", "elbow")
@@ -119,7 +122,15 @@ def main(argv=None, ask=input):
     parser.add_argument("--acknowledge-supervised-motion", action="store_true",
                         help="required for real streaming with an operator and physical stop present")
     parser.add_argument("--logs", default="logs", help="folder for the run log")
+    parser.add_argument("--report", metavar="LOG", help="print a health check of a saved run log and exit")
     args = parser.parse_args(argv)
+
+    if args.report:
+        rows = [json.loads(line) for line in Path(args.report).read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+        report = home_run_report(rows)
+        print(format_home_run_report(report))
+        return 0 if report["verdict"] == "PASS" else 1
 
     if args.stream:
         if not args.simulate and not args.acknowledge_supervised_motion:
