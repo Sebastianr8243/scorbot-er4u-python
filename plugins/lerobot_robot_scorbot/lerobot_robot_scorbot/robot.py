@@ -26,7 +26,7 @@ from typing import Any
 from scorbot import Scorbot, SimulatedScorbot
 from scorbot.policy_arm import JOINTS, PolicyArm
 
-try:        # lerobot is optional: tests run without it. Checked against lerobot 0.6 by examples/lerobot_sim_check.py.
+try:        # lerobot is optional: tests run without it. Checked against lerobot 0.6 and 0.7 by examples/lerobot_sim_check.py.
     from lerobot.cameras import CameraConfig, make_cameras_from_configs
     from lerobot.robots import Robot, RobotConfig
     HAVE_LEROBOT = True
