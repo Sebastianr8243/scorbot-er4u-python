@@ -249,6 +249,7 @@ class _Run:
         self.cycles = 0
         self.t0 = first.now
         self.axis_t0 = first.now
+        self.active_axis = None
         self.aborting = False
 
     # --- primitives ---------------------------------------------------------------------------
@@ -259,6 +260,8 @@ class _Run:
             raise HomeError(ERR_EMERGENCY, "emergency input active")
         if self.reply.pendant_abort and not self.aborting:
             raise HomeError(ERR_STOPPED, "pendant Abort pressed")
+        if self.version > 8 and self.active_axis is not None and not self.aborting:
+            self.check_impact(self.active_axis)
         return self.reply
 
     def cycle(self):
@@ -493,33 +496,40 @@ class _Run:
             self.check_time(a)
 
     def tail(self, a, offset):
+        newer = self.version > 8
         yield from self.wait(10)
         self.hold()
         yield from self.wait(1)
         yield from self.send(CLEAR)
-        if offset:
+        if offset or newer:
             yield from self.send(MODE, 0xFF, MODE_S)
+        if offset:
             yield from self.ramp(position_vector(a, offset), a)
             self.check_impact(a)
-        if self.version < 9:
+        if not newer:
             yield from self.mode_t(a)
         zero_order = {SHOULDER: (ELBOW, WRIST_M1, WRIST_M2, SHOULDER), ELBOW: (WRIST_M1, WRIST_M2, ELBOW),
                       WRIST_M1: (WRIST_M2, WRIST_M1), WRIST_M2: (WRIST_M1, WRIST_M2)}.get(a, (a,))
         for motor in zero_order:
-            yield from self.send(SET_POSITION, 1 << motor)
-            if self.version > 8:
+            if newer:
                 self.setp[motor] = 0
+            yield from self.send(SET_POSITION, 1 << motor)
+            if newer:
+                # Let the controller consume the zero before clearing, even if the link reports no lag.
+                yield from self.drain(a)
+                yield from self.cycle()
                 yield from self.send(CLEAR)
-        # The DLL holds only once its 48s are consumed (on the fake with a backlog it waits the backlog out). Holding
-        # on a reply from before the 48 would copy the old count into a zeroed motor's setpoint, and Mode S next
-        # would drive the motor by that count.
-        yield from self.drain(a)
+                yield from self.drain(a)
+        if not newer:
+            yield from self.drain(a)
+        # Holding on a pre-zero reply would put the old count back in a zeroed motor's setpoint.
         self.hold()
         yield from self.wait(2)
         yield from self.send(MODE, 0xFF, MODE_S)
         self.check_impact(a)
 
     def axis(self, a, *, slave, fine, offset):
+        self.active_axis = a
         self.axis_t0 = self.reply.now
         if slave:
             yield from self.slave_pairs(a)
@@ -527,10 +537,11 @@ class _Run:
         if AXES[a].type == 17:
             yield from self.send(SET_POSITION, 1 << a)
             yield from self.wait(20)
-            return
-        if fine:
-            yield from self.fine(a)
-        yield from self.tail(a, offset)
+        else:
+            if fine:
+                yield from self.fine(a)
+            yield from self.tail(a, offset)
+        self.active_axis = None
 
     # --- the whole home --------------------------------------------------------------------------
     def prepass(self):
