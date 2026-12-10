@@ -255,14 +255,6 @@ class SimulatedRobotTests(unittest.TestCase):
 LABELS = ["--robot-id", "rehearsal-arm", "--arm-label", "arm-plate",
           "--controller-label", "controller-plate", "--driver", "none (simulated)",
           "--operator", "tester"]
-BENCH_TYPES = ["session", "connected", "led_observation", "led_observation",
-               "home_complete", "home_observation", "motion_preview", "before_jog",
-               "after_jog", "led_observation", "operator_observation", "disabled",
-               "led_observation"]
-# LED answers (MOTORS then POWER) that match the software at each step.
-LED_CONNECT, LED_ENABLE, LED_JOG, LED_DISABLE = "n\ng\n", "y\ng\n", "y\ng\n", "n\ng\n"
-BENCH_ANSWERS = (LED_CONNECT + "HOME\n" + LED_ENABLE + "home looked normal\nHOME_OK\nMOVE\n"
-                 + LED_JOG + "toward door ~1 deg\nnone\nno sounds\nnone\n" + LED_DISABLE)
 IDLE_ANSWERS = "n\ng\nn\no\n"
 
 
@@ -350,88 +342,6 @@ class SimulatedG1RehearsalTests(unittest.TestCase):
                 self.assertEqual(sum(e["topic"] == "/robot/state" for e in session.events),
                                  expected)
 
-    def bench(self, stdin=BENCH_ANSWERS, name="base-first-01.jsonl", *extra):
-        return run_script("examples/bench_joint.py", "--output", self.logs / name, *LABELS,
-                          "--start-pose-note", "desk rehearsal", "--joint", "base",
-                          "--delta", "1", "--simulate", "--acknowledge-supervised-motion",
-                          *extra, stdin=stdin, real_process=self.real_process)
-
-    def test_full_g1_sequence_rehearses_offline(self):
-        # The one rehearsal that starts the scripts as real child processes.
-        from scorbot.session import load_session
-        self.real_process = True
-        idle = self.idle()
-        self.assertEqual(idle.returncode, 0, idle.stderr)
-        bench = self.bench()
-        self.assertEqual(bench.returncode, 0, bench.stderr + bench.stdout)
-
-        idle_rows = [json.loads(line) for line in (self.logs / "idle-01.jsonl").read_text().splitlines()]
-        self.assertEqual(idle_rows[0]["data_source"], "simulated")
-        self.assertEqual(sum(r["type"] == "sample" for r in idle_rows), 2)
-        bench_rows = [json.loads(line) for line in
-                      (self.logs / "base-first-01.jsonl").read_text().splitlines()]
-        self.assertEqual([r["type"] for r in bench_rows], BENCH_TYPES)
-        self.assertEqual(bench_rows[0]["data_source"], "simulated")
-
-        review = run_script("scripts/review_lab_logs.py", "--idle", self.logs / "idle-01.jsonl",
-                            "--bench", self.logs / "base-first-01.jsonl", real_process=True)
-        self.assertEqual(review.returncode, 0, review.stdout + review.stderr)
-        self.assertIn("SIMULATED", review.stdout)
-
-        # Session folders created in the same second sort by their random suffix,
-        # so find each one through the name its JSONL session row recorded.
-        idle_session = self.logs / "sessions" / idle_rows[0]["mcap_session"]
-        bench_session = self.logs / "sessions" / bench_rows[0]["mcap_session"]
-        self.assertEqual(len(sessions_in(self.logs / "sessions")), 2)
-        for path in (idle_session, bench_session):
-            session = load_session(path)
-            self.assertEqual(session.errors, [], [f.message for f in session.errors])
-            self.assertEqual(session.metadata["data_source"], "simulated")
-        idle_states = [e for e in load_session(idle_session).events
-                       if e["topic"] == "/robot/state"]
-        self.assertEqual(len(idle_states), 2)
-        events = load_session(bench_session).events
-        commands = {e["payload"]["kind"]: e["payload"]["command_id"]
-                    for e in events if e["topic"] == "/robot/command"}
-        self.assertEqual(set(commands), {"home", "jog_joint"})
-        results = {e["payload"]["command_id"]: e["payload"]["status"]
-                   for e in events if e["topic"] == "/robot/command_result"}
-        self.assertEqual({results[cid] for cid in commands.values()}, {"completed"})
-        self.assertEqual([r["step"] for r in bench_rows if r["type"] == "led_observation"],
-                         ["after_connect", "after_enable", "after_jog", "after_disable"])
-        decisions = [e["payload"]["choice"] for e in events
-                     if e["topic"] == "/operator/decision"]
-        self.assertIn("motors_led=lit power_led=green", decisions)
-        self.assertNotIn("WARNING", bench.stdout)
-        watch = run_script("scripts/watch_lab_log.py", "--once",
-                           self.logs / "base-first-01.jsonl")
-        self.assertIn("LEDs (operator, after disable): MOTORS off  POWER green", watch.stdout)
-        self.assertNotIn("!!!", watch.stdout)
-
-    def test_led_mismatch_warns_is_recorded_and_fails_review_without_aborting(self):
-        # Invalid key first, then a valid one; MOTORS reported lit after disable.
-        answers = BENCH_ANSWERS.replace(LED_CONNECT, "x\nN\ng\n", 1)
-        answers = answers[:-len(LED_DISABLE)] + "y\ng\n"
-        self.assertEqual(self.idle().returncode, 0)
-        bench = self.bench(answers)
-        self.assertEqual(bench.returncode, 0, bench.stderr + bench.stdout)
-        self.assertIn("Type one key: y/n/u", bench.stdout)
-        self.assertIn("!!! WARNING (after disable): Software says motors are DISABLED but "
-                      "the MOTORS LED was reported LIT", bench.stdout)
-        rows = [json.loads(line) for line in (self.logs / "base-first-01.jsonl").read_text().splitlines()]
-        connect = next(r for r in rows if r["type"] == "led_observation")
-        self.assertEqual((connect["motors_led"], connect["power_led"]), ("off", "green"))
-        [mismatch] = [r for r in rows if r["type"] == "led_mismatch"]
-        self.assertEqual((mismatch["step"], mismatch["led"]), ("after_disable", "motors"))
-        review = run_script("scripts/review_lab_logs.py", "--idle", self.logs / "idle-01.jsonl",
-                            "--bench", self.logs / "base-first-01.jsonl")
-        self.assertEqual(review.returncode, 1, review.stdout)
-        self.assertIn("LED mismatch after_disable: motors LED reported lit", review.stdout)
-        watch = run_script("scripts/watch_lab_log.py", "--once",
-                           self.logs / "base-first-01.jsonl")
-        self.assertIn("!!! LED mismatch after_disable: Software says motors are DISABLED",
-                      watch.stdout)
-
     def test_idle_without_led_answers_stops_before_sampling(self):
         result = self.idle(stdin="")
         self.assertEqual(result.returncode, 1, result.stderr)
@@ -442,23 +352,14 @@ class SimulatedG1RehearsalTests(unittest.TestCase):
         self.assertFalse(any(r["type"] == "sample" for r in rows))
         self.assertEqual(rows[-1]["type"], "session_failed")
 
-    def test_missing_nested_session_root_is_created(self):
-        root = Path(self._tmp.name) / "new" / "nested sessions"
-        result = self.bench(BENCH_ANSWERS, "b.jsonl", "--session-root", root)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(sessions_in(root)), 1)
-
-    def test_interrupted_run_leaves_a_loadable_faulted_record(self):
-        from scorbot.session import load_session
-        # stdin ends at the HOME_OK prompt
-        result = self.bench(LED_CONNECT + "HOME\n" + LED_ENABLE + "home looked normal\n")
-        self.assertNotEqual(result.returncode, 0)
-        rows = [json.loads(line) for line in (self.logs / "base-first-01.jsonl").read_text().splitlines()]
-        self.assertEqual(rows[-1]["type"], "session_failed")
-        [path] = sessions_in(self.logs / "sessions")
-        session = load_session(path)
-        self.assertEqual(session.errors, [], [f.message for f in session.errors])
-        self.assertIn("/session/fault", {e["topic"] for e in session.events})
+    def test_review_repeats_the_simulated_label_after_the_report(self):
+        idle = run_script("examples/record_raw_state.py", "--output", self.logs / "idle.jsonl",
+                          *LABELS, "--pose-note", "desk", "--seconds", "1", "--hz", "2",
+                          "--simulate", "--acknowledge-connect-handshake",
+                          stdin="n\ng\nn\ng\n", real_process=True)
+        self.assertEqual(idle.returncode, 0, idle.stderr)
+        review = run_script("scripts/review_lab_logs.py", "--idle", self.logs / "idle.jsonl", real_process=True)
+        self.assertIn("SIMULATED", review.stdout.strip().splitlines()[-1])
 
 
 class ReviewLeftoverTests(unittest.TestCase):
@@ -505,120 +406,6 @@ class ReviewLeftoverTests(unittest.TestCase):
         self.assertIn("connect_failed", events)
 
 
-class BenchRecorderIsSecondaryTests(unittest.TestCase):
-    """The MCAP recorder must never cost the primary JSONL record or the operator flow."""
-
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.output = Path(self._tmp.name) / "base-first-01.jsonl"
-
-    def tearDown(self):
-        self._tmp.cleanup()
-
-    def run_bench(self, *patches, answers=None):
-        import contextlib
-        import io
-        from unittest.mock import patch
-        from examples import bench_joint
-        argv = ["bench_joint.py", "--output", str(self.output), *LABELS,
-                "--start-pose-note", "desk", "--joint", "base", "--delta", "1",
-                "--simulate", "--acknowledge-supervised-motion"]
-        answers = answers or BENCH_ANSWERS.splitlines()
-        stdout = io.StringIO()
-        with contextlib.ExitStack() as stack:
-            stack.enter_context(patch.object(sys, "argv", argv))
-            stack.enter_context(patch("builtins.input", side_effect=answers))
-            stack.enter_context(contextlib.redirect_stdout(stdout))
-            for item in patches:
-                stack.enter_context(item)
-            try:
-                code = bench_joint.main()
-            except BaseException as exc:  # noqa: BLE001 - tests inspect it
-                code = exc
-        rows = [json.loads(line) for line in self.output.read_text().splitlines()]
-        return code, rows, stdout.getvalue()
-
-    def test_recorder_failure_after_the_jog_keeps_the_full_bench_record(self):
-        from unittest.mock import patch
-        from scorbot.session.record import SessionError, SessionWriter
-        original = SessionWriter.log_command_result
-
-        def failing(self, command_id, status, **kwargs):
-            if command_id == "cmd-0002":  # the jog, right after the arm moved
-                raise SessionError("disk vanished")
-            return original(self, command_id, status, **kwargs)
-
-        code, rows, out = self.run_bench(patch.object(SessionWriter, "log_command_result",
-                                                      failing))
-        self.assertEqual(code, 1, out)
-        self.assertEqual([r["type"] for r in rows], BENCH_TYPES + ["recorder_failed"])
-        self.assertIn("MCAP recording is incomplete", out)
-        self.assertIn("MCAP recording stopped", out)
-
-    def test_interrupt_during_the_jog_marks_the_open_command_faulted_once(self):
-        from unittest.mock import patch
-        from scorbot.session import load_session
-        from scorbot.simulated import SimulatedScorbot
-
-        def interrupted(*_args, **_kwargs):
-            raise KeyboardInterrupt()
-
-        code, rows, out = self.run_bench(patch.object(SimulatedScorbot, "jog_joint",
-                                                      interrupted))
-        self.assertIsInstance(code, KeyboardInterrupt)
-        self.assertEqual(rows[-1]["type"], "session_failed")
-        self.assertIn("physical stop", out)
-        [path] = sessions_in(self.output.parent / "sessions")
-        results = [e["payload"] for e in load_session(path).events
-                   if e["topic"] == "/robot/command_result"
-                   and e["payload"]["command_id"] == "cmd-0002"]
-        self.assertEqual([r["status"] for r in results], ["faulted"])
-
-    def test_real_path_runs_through_the_jog_into_a_real_session(self):
-        """The non --simulate branch, with a stand-in controller that reports real states."""
-        import contextlib
-        import dataclasses
-        import io
-        from unittest.mock import patch
-        from examples import bench_joint
-        from scorbot.preflight import Check
-        from scorbot.session import load_session
-        from scorbot.simulated import SimulatedScorbot
-
-        class StandInRealController(SimulatedScorbot):
-            def get_state(self, *, after_index=None):
-                state = super().get_state(after_index=after_index)
-                return dataclasses.replace(state, simulated=False)
-
-        argv = ["bench_joint.py", "--output", str(self.output), *LABELS,
-                "--start-pose-note", "desk", "--joint", "base", "--delta", "-1",
-                "--acknowledge-supervised-motion"]
-        with patch.object(sys, "argv", argv), \
-                patch.object(bench_joint, "run_checks", return_value=[Check("USB", True, "mock")]), \
-                patch.object(bench_joint, "Scorbot", StandInRealController), \
-                patch("builtins.input", side_effect=BENCH_ANSWERS.splitlines()), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(bench_joint.main(), 0)
-        rows = [json.loads(line) for line in self.output.read_text().splitlines()]
-        self.assertEqual([r["type"] for r in rows], BENCH_TYPES)
-        self.assertEqual(rows[0]["data_source"], "real")
-        [path] = sessions_in(self.output.parent / "sessions")
-        session = load_session(path)
-        self.assertEqual(session.errors, [], [f.message for f in session.errors])
-        self.assertEqual(session.metadata["data_source"], "real")
-        self.assertEqual(sum(e["topic"] == "/robot/state" for e in session.events), 5)
-
-    def test_review_repeats_the_simulated_label_after_the_report(self):
-        logs = Path(self._tmp.name) / "rehearsal"
-        idle = run_script("examples/record_raw_state.py", "--output", logs / "idle.jsonl",
-                          *LABELS, "--pose-note", "desk", "--seconds", "1", "--hz", "2",
-                          "--simulate", "--acknowledge-connect-handshake",
-                          stdin=LED_CONNECT + "n\ng\n")
-        self.assertEqual(idle.returncode, 0, idle.stderr)
-        review = run_script("scripts/review_lab_logs.py", "--idle", logs / "idle.jsonl")
-        self.assertIn("SIMULATED", review.stdout.strip().splitlines()[-1])
-
-
 class SimulatorRealismTests(unittest.TestCase):
     """Modeled homing, rest jitter and LEDs (BACKLOG #40). Hypotheses, not measurements."""
 
@@ -662,7 +449,7 @@ class SimulatorRealismTests(unittest.TestCase):
         self.assertLess(len(controller.homing_trace), 40)
 
     def test_rehearsal_jitter_cannot_trip_the_idle_check(self):
-        from scorbot.lab.session import STABLE_COUNTS
+        from scorbot.limits import STABLE_COUNTS
         from scorbot.simulated import REHEARSAL_PROFILE
         # Two readings differ by at most twice the jitter.
         self.assertLessEqual(2 * REHEARSAL_PROFILE.rest_jitter_counts, STABLE_COUNTS)

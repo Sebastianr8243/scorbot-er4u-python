@@ -22,11 +22,11 @@ episodes/
 .pytest_cache/
 
 # Local coding-agent notes and tooling: kept on the maintainer's machine, not part of the project
-CLAUDE.md
+[Cc][Ll][Aa][Uu][Dd][Ee].md
 AGENTS.md
 LESSONS.md
 .github/copilot-instructions.md
-.claude/
+.[c]laude/
 .agents/
 
 # Intelitek manuals: copyrighted; keep local, do not publish (see docs/manual/HARDWARE_REFERENCE.md)

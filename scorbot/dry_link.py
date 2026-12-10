@@ -11,9 +11,9 @@ import math
 import queue
 import time
 
-from ..robot import Scorbot
-from ..transport.device_file import DeviceLinkError, PACKET_SIZE
-from ..vendor_home_model import Plant
+from .robot import Scorbot
+from .transport.device_file import DeviceLinkError, PACKET_SIZE
+from .vendor_home_model import Plant
 
 
 class DryLink:

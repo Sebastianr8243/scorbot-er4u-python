@@ -7,7 +7,7 @@ from unittest import mock
 
 import pytest
 
-from examples import bench_stream, policy_loop
+from examples import policy_loop
 from scorbot import Scorbot, ScorbotError, SimulatedScorbot
 from scorbot import limits, nominal, vendor_model, vendor_move
 
@@ -121,7 +121,6 @@ def test_vendor_move_setpoint_enclimit():
 
 
 @pytest.mark.parametrize("module, required", [
-    (bench_stream, ["--motor", "base", "--delta", "1"]),
     (policy_loop, ["--policy", "reach:base=5"]),
 ])
 @pytest.mark.parametrize("extra, expected", [([], None), (["--travel-cap-deg", "1000"], 1000)])

@@ -15,7 +15,7 @@ from importlib.util import find_spec
 from unittest import mock
 
 from scorbot import Scorbot
-from scorbot.lab.dry_link import DryLink, DryScorbot
+from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.transport.device_file import DeviceLinkError
 from tests.test_stream_usb_error import FailWritesWire, Source, answer
 
@@ -229,7 +229,7 @@ class CtrlCDuringOrderTests(unittest.TestCase):
         self.robot = DryScorbot(command_timeout=30, log_path=self.log)
         for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
                                          SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.lab.dry_link.time", SimpleNamespace(
+                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
                            monotonic=time.monotonic, sleep=lambda seconds: None))):
             target.start()
             self.addCleanup(target.stop)

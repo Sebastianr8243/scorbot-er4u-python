@@ -6,7 +6,7 @@ the motion was safe or accurate; that is the operator's physical review.
 
 from __future__ import annotations
 
-from ..state import JOINTS
+from .state import JOINTS
 
 LAB_LED_STEPS = ("after_connect", "after_enable")
 UNJOGGED_TOLERANCE = 20   # counts a non-jogged motor may drift before it is flagged

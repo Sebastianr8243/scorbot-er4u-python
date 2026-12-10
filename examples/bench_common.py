@@ -1,27 +1,16 @@
-"""One supervised ER-4U home and bounded jog with a durable bench record.
+"""Shared operator prompts and recording for supervised examples."""
 
-With --simulate the same procedure runs against the simulated controller, for
-rehearsal away from the lab; every record is then labelled simulated.
-"""
-
-import argparse
 import contextlib
 import functools
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
-import math
 from pathlib import Path
 import signal
 import subprocess
-import threading
 import time
 
-from scorbot import MotionStopped, Scorbot, SimulatedScorbot
-from scorbot.calibration import signed_count_delta
-from scorbot.preflight import run_checks
-from scorbot.provenance import motion_source_sha256
-from scorbot.session import BestEffortRecorder, SessionWriter
+from scorbot.session import SessionWriter
 from scorbot.state import switch_summary
 
 # Exit code for a run the operator ended at a prompt (0 = completed, 1 = failed).
@@ -64,7 +53,7 @@ _MISMATCH_TEXT = {
 }
 
 
-TRANSPORTS = ("auto", "device_file", "pyusb")    # as scripts/bring_up.py --transport
+TRANSPORTS = ("auto", "device_file", "pyusb")
 
 
 def reject_example_values(parser, **values):
@@ -180,7 +169,7 @@ def termination_as_interrupt():
 
 # -- shared by the lab scripts ----------------------------------------------
 #
-# bench_stream.py imports these, so a home-then-move procedure is written once.
+# The supervised examples share this home-then-move procedure.
 # Each script passes in its own robot classes and ``run_checks``: tests replace
 # those names on the script module, and a helper that imported them itself
 # would not see the replacement.
@@ -397,159 +386,3 @@ def report_recorder_failure(write, rec) -> None:
         write("recorder_failed", error_type=type(rec.failure).__name__,
               error=str(rec.failure))
         print("MCAP recording is incomplete; review the JSONL and recorder failure.")
-
-
-def main() -> int:
-    with termination_as_interrupt():
-        return _run()
-
-
-def _run() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    add_session_arguments(parser)
-    parser.add_argument("--joint", choices=("base", "shoulder", "elbow"), required=True)
-    parser.add_argument("--delta", type=float, required=True,
-                        help="Signed requested legacy jog in degrees, at most 1")
-    parser.add_argument("--speed", type=int, default=10)
-    parser.add_argument("--acknowledge-supervised-motion", action="store_true")
-    parser.add_argument("--session-root", type=Path, default=None,
-                        help="Folder for the MCAP session (default: <output folder>/sessions)")
-    parser.add_argument("--simulate", action="store_true",
-                        help="Rehearse with the simulated controller: no USB, no robot")
-    parser.add_argument("--stop-after-ms", type=int, default=None,
-                        help="Software-stop trial: request a stop this many milliseconds "
-                             "after the jog starts. Not an emergency stop")
-    args = parser.parse_args()
-    if not args.acknowledge_supervised_motion:
-        parser.error("An operator and the physical emergency stop are required")
-    if not math.isfinite(args.delta) or not 0 < abs(args.delta) <= 1:
-        parser.error("--delta must be nonzero and at most one degree")
-    if not 1 <= args.speed <= 20:
-        parser.error("--speed must be 1 through 20")
-    if args.stop_after_ms is not None and not 1 <= args.stop_after_ms <= 5000:
-        parser.error("--stop-after-ms must be 1 through 5000")
-    check_session_labels(parser, args)
-    output, events = new_output_paths(parser, args)
-    # Plan the jog offline now, so a delta below one motor count is refused
-    # before preflight and homing rather than after (preview never opens USB).
-    try:
-        Scorbot().preview_jog(args.joint, args.delta, speed=args.speed)
-    except ValueError as exc:
-        parser.error(f"--delta cannot be planned: {exc}")
-
-    backend = choose_backend(args.simulate, Scorbot, SimulatedScorbot, run_checks,
-                             transport=args.transport)
-    if backend is None:
-        return 1
-    robot_class, data_source = backend
-    revision = software_revision()
-    recorder = open_recorder(args, output, data_source,
-                             f"bench jog {args.joint} {args.delta:+g} deg ({output.name})")
-    with recorder as writer, output.open("x", encoding="utf-8") as stream:
-        rec = BestEffortRecorder(writer)
-        write, prompt, command = row_writer(stream), confirmation_prompt(rec), OpenCommand(rec)
-        write("session", schema_version=1, robot_id=args.robot_id,
-              arm_label=args.arm_label, controller_label=args.controller_label,
-              driver=args.driver, operator=args.operator,
-              start_pose_note=args.start_pose_note,
-              software_commit=revision, motion_source_sha256=motion_source_sha256(),
-              controller_event_log=events.name,
-              joint=args.joint, requested_delta_deg=args.delta, speed=args.speed,
-              stop_after_ms=args.stop_after_ms,
-              data_source=data_source, mcap_session=rec.path.name, led_prompts=True)
-        try:
-            with robot_class(log_path=events, robot_id=args.robot_id) as robot:
-                connect_and_home(robot, write, rec, prompt, command,
-                                 "stopped after homing; no jog requested",
-                                 vendor=True)
-                preview_state = robot.get_state()
-                preview = robot.preview_jog(
-                    args.joint, args.delta, speed=args.speed,
-                    starting_signed_counts=preview_state.signed_encoder_counts)
-                write("motion_preview", plan=preview, state=asdict(preview_state))
-                rec.log_note(f"motion preview: {args.joint} {preview['motor_count_deltas']} "
-                             f"in {len(preview['increments'])} increments")
-                print(json.dumps(preview, indent=2))
-                print("Clear the travel path and keep the emergency stop within reach.")
-                if args.stop_after_ms is not None:
-                    print(f"Stop trial: a software stop is requested {args.stop_after_ms} ms "
-                          "after the jog starts. It is NOT an emergency stop and is "
-                          "untested on the arm; the jog may still complete.")
-                if prompt("Type MOVE for one bounded jog: ", "MOVE") != "MOVE":
-                    raise OperatorDeclined("declined before the jog")
-                before = robot.get_state()
-                write("before_jog", state=asdict(before))
-                rec.log_state(before)
-                command.start("jog_joint", {
-                    "joint": args.joint, "delta_degrees": args.delta, "speed": args.speed,
-                    "motor_count_deltas": preview["motor_count_deltas"]})
-                stop_timer, outcome = None, "completed"
-                if args.stop_after_ms is not None:
-                    stop_timer = threading.Timer(args.stop_after_ms / 1000, robot.request_stop)
-                    stop_timer.daemon = True
-                    stop_timer.start()
-                try:
-                    after = robot.jog_joint(args.joint, args.delta, speed=args.speed)
-                except MotionStopped as exc:
-                    after = exc.state
-                    outcome = "stopped" if exc.started else "not_started"
-                finally:
-                    if stop_timer is not None:
-                        stop_timer.cancel()
-                if outcome == "stopped":
-                    # A stop is only an early stop if the counts say so: every planned
-                    # motor must have travelled less than its plan.
-                    try:
-                        short = all(
-                            abs(signed_count_delta(after.encoder_counts[motor],
-                                                   before.encoder_counts[motor])) < abs(planned)
-                            for motor, planned in preview["motor_count_deltas"].items())
-                    except ValueError:
-                        short = False
-                    outcome = "stopped_early" if short else "stopped_at_full_travel"
-                command_id = command.take()
-                # The primary JSONL evidence is written before any recorder call.
-                write("after_jog", state=asdict(after), stop_trial_outcome=outcome,
-                      stopped_on_request=outcome == "stopped_early")
-                status, source = {
-                    "completed": ("completed", "jog_joint() returned"),
-                    "not_started": ("rejected", "stop requested before the jog started"),
-                    "stopped_early": ("stopped", "jog_joint() stopped on request"),
-                    "stopped_at_full_travel": ("stopped", "jog_joint() stopped on request, "
-                                                          "after the full planned travel"),
-                }[outcome]
-                rec.log_command_result(command_id, status, completion_source=source)
-                rec.log_state(after)
-                if args.stop_after_ms is not None:
-                    print({
-                        "completed": "The jog completed; the stop request came too late "
-                                     "or had no effect.",
-                        "not_started": "The stop request arrived before the jog started; "
-                                       "nothing was sent. The trial is inconclusive: use a "
-                                       "longer --stop-after-ms.",
-                        "stopped_early": "The jog ended early on the stop request.",
-                        "stopped_at_full_travel": "A stop was reported, but the counts show "
-                                                  "the full planned travel. The trial does "
-                                                  "not show an early stop.",
-                    }[outcome])
-                observe_leds("after_jog", write, rec,
-                             expect_motors="lit", expect_power="green")
-                observe_and_disable(
-                    robot, write, rec,
-                    indicators_question="Other controller indicators or sounds after jog: ",
-                    issue_question="Fault, noise, unexpected motion, or other issue "
-                                   "(write 'none' if none): ")
-        except OperatorDeclined as exc:
-            return report_declined(exc, write, rec)
-        except (Exception, KeyboardInterrupt) as exc:
-            report_failure(exc, write, rec, command)
-            raise
-        report_recorder_failure(write, rec)
-    print(f"Saved bench record to {output} and controller events to {events}")
-    if rec.failure is None:
-        print(f"Saved MCAP session to {rec.path}")
-    return 1 if rec.failure is not None else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

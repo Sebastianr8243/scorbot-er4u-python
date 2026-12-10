@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from scorbot import Scorbot, ScorbotError, MotionStopped, vendor_home as vh, vendor_move as vm
-from scorbot.lab.dry_link import DryScorbot
+from scorbot.dry_link import DryScorbot
 from scorbot.vendor_home_source import VendorHomeSource
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -147,7 +147,7 @@ class Wiring(unittest.TestCase):
         # Packet bytes are the subject here; keep scheduler yields only in the worker loops.
         for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
                                          SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.lab.dry_link.time", SimpleNamespace(
+                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
                            monotonic=time.monotonic, sleep=lambda seconds: None))):
             target.start()
             self.addCleanup(target.stop)

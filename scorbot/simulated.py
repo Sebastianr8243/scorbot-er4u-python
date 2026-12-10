@@ -112,7 +112,7 @@ class SimulatorProfile:
             raise ValueError("Durations, steps, jitter and switch width must be non-negative")
 
 
-# Rehearsals (python -m scorbot.lab --simulate): each switch visibly pressed in
+# Rehearsals: each switch visibly pressed in
 # turn, about 3 s in all, and +/-1 count of rest noise (two readings then differ by
 # at most 2, inside the lab idle check's STABLE_COUNTS). Still modeled, not measured.
 REHEARSAL_PROFILE = SimulatorProfile(model_homing=True, homing_duration_s=3.0,

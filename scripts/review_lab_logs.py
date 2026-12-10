@@ -302,11 +302,11 @@ def main():
     parser.add_argument("--gripper", type=Path, action="append", default=[],
                         help="Gripper trial record (examples/bench_gripper.py)")
     parser.add_argument("--session", type=Path,
-                        help="Guided lab-session log (python -m scorbot.lab)")
+                        help="Archived guided lab-session log")
     parser.add_argument("--json", action="store_true", help="With --session: print JSON")
     args = parser.parse_args()
     if args.session is not None:
-        from scorbot.lab.review import format_session_review, review_session_rows
+        from scorbot.review import format_session_review, review_session_rows
         report = review_session_rows(read_rows(args.session))
         print(json.dumps(report, indent=2) if args.json else format_session_review(report))
         return 1 if report["problems"] else 0

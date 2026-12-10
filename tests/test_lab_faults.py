@@ -2,7 +2,7 @@
 
 import unittest
 
-from scorbot.lab.faults import COMMON_STEPS, Guidance, format_guidance, guidance_for
+from scorbot.faults import COMMON_STEPS, Guidance, format_guidance, guidance_for
 
 CASES = {
     "Command timed out; physical stop may be required": "timeout",

@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from examples import bench_gripper, bench_joint, bench_stream, policy_loop
+from examples import bench_gripper, bench_common, policy_loop
 from scorbot import Scorbot
 from scorbot.preflight import Check
 
@@ -21,8 +21,6 @@ HAS_RUCKIG = find_spec("ruckig") is not None
 LABELS = ["--robot-id", "test-arm", "--arm-label", "arm-plate", "--controller-label", "box-plate",
           "--driver", "intelitek", "--operator", "tester", "--start-pose-note", "desk"]
 SCRIPTS = {
-    "bench_joint": (bench_joint, ["--joint", "base", "--delta", "1"], False),
-    "bench_stream": (bench_stream, ["--motor", "base", "--delta", "1", "--hold-s", "1"], True),
     "bench_gripper": (bench_gripper, ["--moves", "open", "close"], False),
     "policy_loop": (policy_loop, ["--policy", "reach:base=1"], True),
 }
@@ -38,7 +36,7 @@ class ChooseBackendTests(unittest.TestCase):
             with self.subTest(transport=transport), contextlib.redirect_stdout(io.StringIO()):
                 checks = mock.Mock(return_value=[Check("USB", False, "libusb cannot see ERUSB")])
                 real = mock.Mock()
-                factory, source = bench_joint.choose_backend(False, real, object, checks,
+                factory, source = bench_common.choose_backend(False, real, object, checks,
                                                              transport=transport)
                 checks.assert_not_called()
                 self.assertEqual(source, "real")
@@ -48,14 +46,14 @@ class ChooseBackendTests(unittest.TestCase):
     def test_pyusb_runs_the_libusb_check_and_a_failure_stops(self):
         checks = mock.Mock(return_value=[Check("USB", False, "not visible")])
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertIsNone(bench_joint.choose_backend(False, mock.Mock(), object, checks,
+            self.assertIsNone(bench_common.choose_backend(False, mock.Mock(), object, checks,
                                                          transport="pyusb"))
         checks.assert_called_once_with()
 
     def test_simulate_ignores_the_transport(self):
         simulated = object()
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(bench_joint.choose_backend(True, object, simulated, mock.Mock(),
+            self.assertEqual(bench_common.choose_backend(True, object, simulated, mock.Mock(),
                                                         transport="pyusb"), (simulated, "simulated"))
 
 

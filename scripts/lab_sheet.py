@@ -162,7 +162,7 @@ def row_2(files):
                     if best is None or abs(counts[joint]) > abs(best[0][best[1]]):
                         best = (counts, joint, name, flagged)
     if best is None:
-        return _row("2", by_hand="no vendor Home in these logs: bring_up log, first state after a vendor Home")
+        return _row("2", by_hand="no vendor Home in these logs: read the first state after Home in arm.py")
     counts, joint, name, flagged = best
     return _row("2", f"largest {abs(counts[joint])} counts ({joint}) right after Home; "
                      + " ".join(f"{j} {c}" for j, c in counts.items()), "home_complete", name, flagged=flagged)
@@ -186,8 +186,8 @@ def row_5(files, phone):
         return _row("5", by_hand=f"{name} reached {abs(moved)} counts for {session.get('requested_delta_deg'):+g} "
                                  f"deg commanded, which is the vendor prior, not a measurement: read the jog on a "
                                  f"phone level and pass --phone base=<deg>")
-    return _row("5", by_hand="no base bench_joint log: jog base against a mark, counts moved / degrees "
-                             "(or bench_joint --joint base, then --phone base=<deg>)")
+    return _row("5", by_hand="no archived base jog record: use arm.py --jog against a mark and "
+                             "divide counts moved by measured degrees")
 
 
 def row_7(files):
@@ -268,7 +268,7 @@ def row_stream(files):
             names.append(controller_name or name)
             sources.update(flagged)
     if not found:
-        return _row("stream tracking", by_hand="no stream trace: bench_stream or bring_up --stream, "
+        return _row("stream tracking", by_hand="no stream trace: run arm.py --stream, "
                                                "then scripts/follow_report.py on its controller log")
     return _row("stream tracking", "; ".join(found), "stream_trace (follow_report)", ", ".join(names),
                 flagged=sorted(sources))

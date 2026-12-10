@@ -14,7 +14,6 @@ import io
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -33,9 +32,6 @@ EXPECTED_TARGETS = {
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
     ("sim", "view"): ("script", "examples/mujoco_twin_view.py"),
     ("jog", "preview"): ("script", "examples/preview_jog.py"),
-    ("lab", "day"): ("script", "scripts/lab_day.py"),
-    ("lab", "session"): ("module", "scorbot.lab"),
-    ("lab", "bring-up"): ("script", "scripts/bring_up.py"),
     ("lab", "watch"): ("script", "scripts/watch_lab_log.py"),
     ("lab", "summary"): ("script", "scripts/lab_summary.py"),
     ("analyze", "review-logs"): ("script", "scripts/review_lab_logs.py"),
@@ -161,7 +157,7 @@ class ForwardingTests(unittest.TestCase):
                 child.assert_called_once_with(self.expected_argv(command, ["--help"]))
 
     def test_developer_and_bench_scripts_are_unreachable(self):
-        excluded = {"build_bench_kit.py", "check_docs.py", "bench_joint.py", "bench_stream.py",
+        excluded = {"build_bench_kit.py", "check_docs.py", "arm.py",
                     "bench_gripper.py", "policy_loop.py", "pick_place.py", "arm_characterise.py"}
         for target in cli.TARGETS.values():
             with self.subTest(target=target):
@@ -173,10 +169,10 @@ class ForwardingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(cli, "REPO_ROOT", Path(folder)), \
                 mock.patch.object(cli, "run_child") as child:
-            result = invoke("lab", "bring-up")
+            result = invoke("lab", "watch")
             self.assertEqual(result.returncode, 1)
             self.assertIn("source checkout", result.stderr.lower())
-            self.assertIn("bring_up.py", result.stderr)
+            self.assertIn("watch_lab_log.py", result.stderr)
             child.assert_not_called()
 
 
@@ -194,45 +190,6 @@ class ChildProcessTests(unittest.TestCase):
 
 
 class SafetyGateTests(unittest.TestCase):
-    def launcher(self, *args, stdin=""):
-        self.assertNotIn("--online", args)
-        return subprocess.run([sys.executable, "-m", "scorbot", *args], cwd=REPO_ROOT,
-                              capture_output=True, text=True, timeout=120, input=stdin)
-
-    def test_bring_up_without_mode_refuses_before_connecting(self):
-        with tempfile.TemporaryDirectory() as folder:
-            result = self.launcher("lab", "bring-up", "--logs", folder)
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn("Real mode needs --online (or use --simulate)", result.stdout)
-            self.assertIn("FAIL authorization", result.stdout)
-            logs = list(Path(folder).glob("*.jsonl"))
-            self.assertEqual(len(logs), 1)
-            events = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
-            self.assertEqual([row["event"] for row in events], ["ladder_start", "step_fail", "ladder_end"])
-            self.assertEqual(events[1]["step"], "authorization")
-            self.assertIsNone(events[1]["before"])
-            self.assertIsNone(events[1]["after"])
-
-    def test_lab_day_simulated_bad_step_refuses_before_the_first_step(self):
-        # Simulated lab_day skips GO, ignoring "no"; the full P/G ladder runs
-        # hundreds of replies and a Home. Use its cheap, help-free parse refusal.
-        with tempfile.TemporaryDirectory() as folder:
-            result = self.launcher("lab", "day", "--simulate", "--from", "STOP",
-                                   "--logs", folder, stdin="no\n")
-            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-            self.assertIn("invalid choice", result.stderr)
-            self.assertIn("STOP", result.stderr)
-            self.assertNotIn("=== T:", result.stdout)
-            self.assertEqual(list(Path(folder).iterdir()), [])
-
-    def test_lab_day_requires_explicit_mode(self):
-        result = self.launcher("lab", "day", stdin="no\n")
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("required", result.stderr)
-        self.assertIn("--simulate", result.stderr)
-        self.assertIn("--online", result.stderr)
-        self.assertNotIn("=== T:", result.stdout)
-
     def test_plugin_real_arm_refusal_remains_present(self):
         path = REPO_ROOT / "plugins/lerobot_robot_scorbot/lerobot_robot_scorbot/robot.py"
         self.assertIn("REAL_ARM_REFUSED", path.read_text(encoding="utf-8"))
@@ -264,7 +221,7 @@ class MenuTests(unittest.TestCase):
                 child.assert_not_called()
 
     def test_typos_offer_nearest_command_and_start_nothing(self):
-        for args, suggestion in ((("doctr",), "doctor"), (("lab", "bringup"), "bring-up")):
+        for args, suggestion in ((("doctr",), "doctor"), (("lab", "wath"), "watch")):
             with self.subTest(args=args), mock.patch.object(cli, "run_child") as child:
                 result = invoke(*args)
                 self.assertEqual(result.returncode, 2)
