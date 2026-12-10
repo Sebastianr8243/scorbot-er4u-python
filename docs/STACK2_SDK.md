@@ -1,6 +1,6 @@
 # Stack 2: our own USB protocol (`scorbot.Scorbot`)
 
-> **The main path since 2026-10-31, not yet run on the arm.** Its one real home attempt (2026-10-06) failed; 2026-11-03 visit: no bench log recorded in the repo; the next visit's date is not set ([lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md), `scripts/lab_day.py`). The vendor-DLL path stays as the backup: [lab/RUN_THE_ARM.md](lab/RUN_THE_ARM.md) and [API.md](API.md). The rest of this page moved here from the old README with only link paths changed.
+> **The main path since 2026-10-31.** Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming not yet run on the arm. Start the arm with `python scripts/arm.py --transport device_file` (or `--simulate` with no arm); see [lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md). The vendor-DLL path stays as the backup: [lab/RUN_THE_ARM.md](lab/RUN_THE_ARM.md) and [API.md](API.md). The rest of this page moved here from the old README with only link paths changed.
 
 This repository contains the original OpenScorbot USB controller code and a small Python adapter for the **Intelitek ScorBot ER-4U**. The current milestone is supervised Python control through the original controller. The adapter exposes fresh raw USB responses, legacy homing, and small **relative** joint jogs. Calibrated absolute base/shoulder/elbow moves are gated behind per-arm physical measurements and a validated calibration file. It does not provide Cartesian motion, a verified software stop, or autonomous control.
 
@@ -38,7 +38,7 @@ with Scorbot(log_path="session.jsonl") as robot:
 
 This snippet illustrates the API. For the first hardware session, follow the first lab visit procedure; it captures idle responses and requires a physical home check before offering a jog. `jog_joint` currently accepts `base`, `shoulder`, or `elbow`; live wrist jogs remain gated pending two-motor measurements. Each call is limited to 5 degrees and legacy speed values 1–20. `speed` is the most encoder counts added per host packet (about 13 ms), not the controller's ten SCORBASE speed levels. The positive direction mapping is inherited from the old code and needs physical verification. Use the offline jog preview (`python examples\preview_jog.py --joint base --delta 1 --speed 10`) to inspect planned motor counts before a supervised trial; it shows requested setpoints, not observed motion, and opens no USB.
 
-For one-joint supervised trials, follow the arm-control bench procedure. Start with [raw-state recording](../examples/record_raw_state.py), then use [bench_joint.py](../examples/bench_joint.py) and [review_lab_logs.py](../scripts/review_lab_logs.py). Use the [measurement and calibration guide](lab/PHYSICAL_CALIBRATION.md) when an independent angle reference is available. The fitter in `scripts/fit_calibration.py` refuses vendor-only data and requires holdout and movement verification before emitting a calibrated file.
+To start the arm and run 1-degree jogs or streaming, use `python scripts/arm.py --transport device_file` (with `--jog` or `--stream`; rehearse with `--simulate`). For idle recording, use [raw-state recording](../examples/record_raw_state.py) and [review_lab_logs.py](../scripts/review_lab_logs.py). Use the [measurement and calibration guide](lab/PHYSICAL_CALIBRATION.md) when an independent angle reference is available. The fitter in `scripts/fit_calibration.py` refuses vendor-only data and requires holdout and movement verification before emitting a calibrated file.
 
 To record an experiment (commands, controller state, camera frames, operator decisions) and replay it without hardware, see Recording and replaying experiments. To develop or rehearse without the arm, use `SimulatedScorbot`, or add `--simulate` to the lab scripts. It runs the same safety code against a fake controller, and everything it produces is labelled simulated.
 
@@ -81,13 +81,9 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 | Script | scorbot | Moves the arm? | What it does |
 |---|---|---|---|
 | `python -m scorbot.preflight` | `scorbot doctor` | No | Setup checks, fixes and USB enumeration; never opens the controller |
-| `python -m scorbot.lab` | `scorbot lab session` | Yes, with `--online` | The guided lab session |
-| `examples/bench_joint.py` | | Yes, unless `--simulate` | One home and one jog of at most 1 degree |
-| `examples/bench_stream.py` | | Yes, unless `--simulate` | One streaming trial (never run on the arm) |
+| `scripts/arm.py` | | Yes, unless `--simulate` | Start the arm (`--transport device_file` or `--simulate`): LED check, vendor Home, optional `--jog` (+1 degree out/back on base, shoulder, elbow) and `--stream`; prints error guidance |
 | `examples/bench_gripper.py` | | Yes, unless `--simulate` | A vendor Home, then one gripper trial of at most four opens and closes (never run on the arm; the gripper is refused before a vendor Home) |
-| `examples/policy_loop.py` | | Yes, unless `--simulate` | A bounded, clamped multi-joint policy run (never run on the arm); `scripts/export_policy_dataset.py` turns it into a dataset |
-| `scripts/lab_day.py` | `scorbot lab day` | Yes, with `--online`; needs `--simulate` or `--online` (a bare run is refused) | Runs lab steps T, S, P (X) and G of `docs/lab/LAB_CHECKLIST.md` in order, each against its pass line |
-| `scripts/bring_up.py` | `scorbot lab bring-up` | Yes, unless `--simulate` | Supervised bring-up steps with the existing authorization gates |
+| `examples/policy_loop.py` | | Yes, unless `--simulate` | A bounded, clamped multi-joint policy run (never run on the arm) |
 | `scripts/watch_lab_log.py` | `scorbot lab watch` | No | Watch a running lab log |
 | `scripts/lab_summary.py` | `scorbot lab summary` | No | Summarize lab measurements |
 | `examples/record_raw_state.py` | | Connects, no motion, unless `--simulate` | Idle state recording |
@@ -98,14 +94,13 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 | `examples/kinematics_check.py` | | No | Offline kinematics |
 | `examples/lerobot_sim_check.py` | `scorbot sim check` | No | Check the LeRobot simulation pipeline in its separate venv |
 | `examples/mujoco_twin_view.py` | `scorbot sim view` | No | View the simulated arm |
-| `lerobot-record` (separate venv) | `scorbot record` | No | Print the plugin README's simulate command; does not run it |
-| `scripts/review_lab_logs.py` | `scorbot analyze review-logs` | No | Review lab logs. The script requires `--idle` (or `--session` for a `python -m scorbot.lab` session log) and cannot read `lab-day.jsonl`; lab-day logs are summarised with `scorbot lab summary <folder>/lab-day.jsonl --sheet` |
+| `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command |
+| `scripts/review_lab_logs.py` | `scorbot analyze review-logs` | No | Review lab logs (`--idle`, `--bench`, `--stream`, `--gripper`) |
 | `scripts/follow_report.py` | `scorbot analyze follow` | No | Measure streamed target lag |
 | `scripts/usb_trace.py` | `scorbot analyze usb-trace` | No | Read USB captures |
 | `scripts/vendor_check.py` | `scorbot analyze vendor-check` | No | Compare a trace with the vendor protocol |
 | `scripts/fit_calibration.py` | `scorbot analyze fit-calibration` | No | Fit physical calibration |
 | `scripts/build_calibration_csv.py` | `scorbot analyze build-calibration-csv` | No | Build a measurement table |
-| `scripts/export_policy_dataset.py` | `scorbot analyze export-dataset` | No | Export policy logs as a dataset |
 | `scripts/setup_windows.ps1`, `scripts/windows_usb_check.ps1` | | No | Windows setup and a read-only USB check |
 
 ## Hardware reference

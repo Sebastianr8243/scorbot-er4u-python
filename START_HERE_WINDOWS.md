@@ -29,7 +29,7 @@ uv sync --locked --extra windows --extra test --extra planning
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-`--extra planning` adds Ruckig, which the streaming trial (`examples\bench_stream.py`) needs; jogs and the guided session work without it. `uv sync` creates or updates `.venv` with Python 3.13 (`.python-version`; 3.13 is the first Windows release with a fine-grained monotonic clock) and
+`--extra planning` adds Ruckig, which `scripts\arm.py --stream` and the LeRobot plugin need; Home and `--jog` work without it. `uv sync` creates or updates `.venv` with Python 3.13 (`.python-version`; 3.13 is the first Windows release with a fine-grained monotonic clock) and
 the locked packages; `--locked` refuses to run if `uv.lock` and
 `pyproject.toml` disagree, instead of silently picking new versions. It does
 not access USB, change drivers or move the arm. All later commands in the docs
@@ -66,6 +66,6 @@ The fallback lists any present Windows device with hardware ID `VID_09F1&PID_000
 
 If Windows does not list the ID, check power, cable, USB port, and the controller's **Hardware Ids** in Device Manager. If Windows lists the correct ID but Python preflight fails, read [the USB driver section of the bench guide](docs/lab/WINDOWS_BENCH_RUN.md#2-usb-driver-and-read-only-preflight). Only consider [official Zadig](https://zadig.akeo.ie/) for that exact device after recording the current driver. Changing the driver can prevent the original Intelitek software from using the controller.
 
-After the preflight passes, run the guided lab session (`python -m scorbot.lab --online`, after rehearsing with `--simulate`; recommended; it homes with the vendor Home only, after typed EMPTY, CLEAR and HOME), or follow the per-script lab runbook. Connecting starts the legacy USB handshake, so the idle capture also requires an operator at the arm. Do not run a home or jog until the start pose from a prior successful ScorBot-software home has been reproduced and the idle capture succeeds.
+After the preflight passes, start the arm with `python scripts\arm.py --transport device_file` (rehearse first with `python scripts\arm.py --simulate`). It connects, turns motors on, asks you to confirm the MOTORS and POWER LEDs are green, and waits for Enter to run vendor Home. Add `--jog` (+1 degree and back on base, shoulder, elbow) or `--stream` after Home. See [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md). For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `lerobot-teleoperate`) with our plugin: [plugins/lerobot_robot_scorbot/README.md](plugins/lerobot_robot_scorbot/README.md).
 
 Keep the visit's raw logs for review. [Physical calibration](docs/lab/PHYSICAL_CALIBRATION.md) is a later step that requires independent angle measurements.
