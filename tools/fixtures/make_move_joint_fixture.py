@@ -1,6 +1,6 @@
 """Reduce fake-controller recordings of the lab DLL's ``MoveJoint`` calls to ``tests/fixtures/dll_lab_move_joint.json``.
 
-    python scripts/make_move_joint_fixture.py A.jsonl C.jsonl B.jsonl tests/fixtures/dll_lab_move_joint.json
+    python tools/fixtures/make_move_joint_fixture.py A.jsonl C.jsonl B.jsonl tests/fixtures/dll_lab_move_joint.json
 
 The recordings are what ``tools/usbc_fake/pipe_server.py`` wrote while the lab ``USBC.dll`` (SHA-256 starts
 6118465d) ran ``Home('A')``, ``DefineVector('A', "MJ", 4)`` and then, per move, ``Speed`` or ``Time`` if listed,
@@ -18,7 +18,7 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scorbot import vendor_move  # noqa: E402
 
 HOME = [0, -120278, 95021, 88805, 0]       # GetCurrentPosition joints after Home('A') on the fake, millidegrees

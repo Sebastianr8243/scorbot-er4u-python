@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (cleanup wave 1, #290, 2026-12-10)
+
+- Removed the MCAP session recorder `scorbot/session/` and the `mcap` dependency (with `lz4` and `zstandard` from the lock). `examples/record_raw_state.py` writes its JSONL only and no longer takes `--session-root`; it now holds its own LED prompts, `reject_example_values` and `termination_as_interrupt`. `scripts/review_lab_logs.py` still flags `recorder_failed` rows in old logs.
+- Removed `examples/policy_loop.py`, `examples/bench_gripper.py` and `examples/bench_common.py` with their tests. Gripper and policy runs on the arm go through LeRobot and the plugin (`PolicyArm`). `scripts/lab_sheet.py` still reads old `bench_gripper` logs; its tests use a simulated one archived in `tests/fixtures/gripper_trial_sim/`.
+- Moved the seven `scripts/make_*_fixture.py`, `scripts/replay_vendor_home.py` and `scripts/hook_log_to_rows.py` to `tools/fixtures/` (index: `tools/fixtures/README.md`).
+- Removed `examples/policy_arm_speed_sim.py`, `examples/kinematics_check.py`, `examples/preview_jog.py` and `scorbot jog preview`. `Scorbot.preview_jog` stays.
+- Removed the legacy PyQt GUI (`openScorbot/gui.py`, `main.py`, `open_SCB.ui`, its images, the GUI-only functions at the end of `libdef.py`) and the `gui` extra.
+- One source each: `preflight.py` and `cli.py` take the USB ids from `scorbot.robot.VID`/`PID` (`preflight.py` joins the motion fingerprint); the 24 ms planner tick is `pacing.PLANNER_PERIOD_S`, aliased by `streaming.DEFAULT_PERIOD_S`, `vendor_home.PLANNER_TICK_S`, `vendor_move.TICK_SECONDS`, `vendor_gripper.TICK_SECONDS` and `vendor_manual.TICK_S`. Values unchanged. The motion fingerprint changes because `libdef.py`, `robot.py`, `streaming.py` and the vendor modules were edited.
+
 ## Unreleased (one angle model on the Stack 2 / LeRobot path, #291, 2026-12-10)
 
 - `PolicyArm`, `DllPolicyArm`, the LeRobot plugin (observation, action, twin cameras) and its teleoperators now use absolute joint degrees from `source_model` (the vendor DLL conversion in toolbox signs, from absolute counts): at home base 0, shoulder +120.28, elbow -95.02, pitch -88.81, roll 0; elbow relative to the upper arm, pitch to the forearm; base in the vendor's sign. Before, they were degrees from home in the legacy jog scale (shoulder 115 counts per degree, base the other way, elbow and pitch to the floor). The stream's lead limit and `follow_report` use the vendor scale. The guard is unchanged; a coupled motor's lead is now held to the lead margin too. `Scorbot._counts_per_degree`, `policy_arm.wrist_degrees` and `wrist_counts` are gone; `preview_jog` keeps the legacy scale for Stack 1. Teleop: w is "shoulder up" (forward toward vertical from home); the default script now moves the shoulder forward. Unverified on the arm (lab #287).

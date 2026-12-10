@@ -186,7 +186,7 @@ def review_stream(path):
 
 
 def review_gripper(path):
-    """A gripper trial record (examples/bench_gripper.py): a vendor Home, then open and close moves."""
+    """A gripper trial record (examples/bench_gripper.py, removed in #290): a vendor Home, then open and close moves."""
     rows = read_rows(path)
     events = {row.get("type"): row for row in rows}
     required = ("session", "connected", "gripper_plan", "before_gripper", "after_gripper",
@@ -300,7 +300,7 @@ def main():
     parser.add_argument("--stream", type=Path, action="append", default=[],
                         help="Stream trial record (from the removed examples/bench_stream.py)")
     parser.add_argument("--gripper", type=Path, action="append", default=[],
-                        help="Gripper trial record (examples/bench_gripper.py)")
+                        help="Gripper trial record (from the removed examples/bench_gripper.py)")
     parser.add_argument("--session", type=Path,
                         help="Archived guided lab-session log")
     parser.add_argument("--json", action="store_true", help="With --session: print JSON")

@@ -19,6 +19,7 @@ _SOURCE_FILES = (
     "scorbot/nominal.py",
     "scorbot/pacing.py",
     "scorbot/packet.py",
+    "scorbot/preflight.py",
     "scorbot/robot.py",
     "scorbot/state.py",
     "scorbot/stream_control.py",

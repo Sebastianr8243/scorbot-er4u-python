@@ -25,7 +25,7 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from math import sqrt, trunc
 
-from .pacing import ID_RING
+from .pacing import ID_RING, PLANNER_PERIOD_S
 from .vendor_profile import VendorProfile
 from .packet import PENDANT_ABORT
 from .state import COUNT_ZERO, ERROR_OFFSETS, signed_error_word
@@ -44,7 +44,7 @@ NAMES = ("base", "shoulder", "elbow", "wrist_m1", "wrist_m2", "gripper")
 
 PLANNER_FACTOR = 0.2
 """``OffsetAx``'s speed factor for every homing planner move (``docs/protocol/VENDOR_PLANNER_MOVE.md`` section 2)."""
-PLANNER_TICK_S = 24.0 / 1000
+PLANNER_TICK_S = PLANNER_PERIOD_S
 """The planner clock advances this much per message (``PCPeriod`` x ``USBCPeriod``), whatever the link's pace."""
 PLANNER_SETTLE_CYCLES = 3
 """Messages ``OffsetAx`` waits after its queue has drained, before the caller goes on (section 6)."""

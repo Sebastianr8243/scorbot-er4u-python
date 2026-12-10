@@ -25,7 +25,7 @@ import time
 
 from . import limits
 from .calibration import signed_count_delta
-from .pacing import ID_RING, MAX_TRUSTED_LAG, MOTION_BUFFERS, echo_lag
+from .pacing import ID_RING, MAX_TRUSTED_LAG, MOTION_BUFFERS, PLANNER_PERIOD_S, echo_lag
 from .state import (COUNT_MAX, COUNT_MIN, IMPACT_DETECT_COUNTS, collision_motors, decode_state, signed_error_word,
                     teach_mode_after)
 from .vendor_profile import MANUAL_ACCEL_FRACTION, MANUAL_JERK_FRACTION, VendorProfile
@@ -33,7 +33,7 @@ from .vendor_home import decode_reply
 
 MOTORS = limits.ARM_MOTORS
 WRIST_STREAM_MOTORS = MOTORS + limits.WRIST_MOTORS   # a wrist stream: setpoint order
-DEFAULT_PERIOD_S = 0.024          # vendor planner period (PCPeriod x USBCPeriod); a prior
+DEFAULT_PERIOD_S = PLANNER_PERIOD_S  # vendor planner period (PCPeriod x USBCPeriod); a prior
 DEFAULT_HOLD_TIMEOUT_S = 0.5      # ours
 DEFAULT_REPLY_TIMEOUT_S = 0.5     # host time without an advancing controller echo
 # What Scorbot.start_stream accepts (ours). A long period turns each step into

@@ -36,7 +36,7 @@ with Scorbot(log_path="session.jsonl") as robot:
     robot.disable()
 ```
 
-This snippet illustrates the API. For the first hardware session, follow the first lab visit procedure; it captures idle responses and requires a physical home check before offering a jog. `jog_joint` currently accepts `base`, `shoulder`, or `elbow`; live wrist jogs remain gated pending two-motor measurements. Each call is limited to 5 degrees and legacy speed values 1–20. `speed` is the most encoder counts added per host packet (about 13 ms), not the controller's ten SCORBASE speed levels. The positive direction mapping is inherited from the old code and needs physical verification. Use the offline jog preview (`python examples\preview_jog.py --joint base --delta 1 --speed 10`) to inspect planned motor counts before a supervised trial; it shows requested setpoints, not observed motion, and opens no USB.
+This snippet illustrates the API. For the first hardware session, follow the first lab visit procedure; it captures idle responses and requires a physical home check before offering a jog. `jog_joint` currently accepts `base`, `shoulder`, or `elbow`; live wrist jogs remain gated pending two-motor measurements. Each call is limited to 5 degrees and legacy speed values 1–20. `speed` is the most encoder counts added per host packet (about 13 ms), not the controller's ten SCORBASE speed levels. The positive direction mapping is inherited from the old code and needs physical verification. Use `Scorbot().preview_jog(joint, delta)` to inspect planned motor counts offline before a supervised trial; it shows requested setpoints, not observed motion, and opens no USB.
 
 To start the arm and run 1-degree jogs or streaming, use `python scripts/arm.py --transport device_file` (with `--jog` or `--stream`; rehearse with `--simulate`). For idle recording, use [raw-state recording](../examples/record_raw_state.py) and [review_lab_logs.py](../scripts/review_lab_logs.py). Use the [measurement and calibration guide](lab/PHYSICAL_CALIBRATION.md) when an independent angle reference is available. The fitter in `scripts/fit_calibration.py` refuses vendor-only data and requires holdout and movement verification before emitting a calibrated file.
 
@@ -72,7 +72,7 @@ Python script
    -> original ER-4U controller
 ```
 
-The original code remains under `openScorbot/`. The new adapter is under `scorbot/`. See [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) for the system review, known gaps, and the path toward a research SDK. The old PyQt GUI is retained as reference code; it is not the SDK interface.
+The original code remains under `openScorbot/`. The new adapter is under `scorbot/`. See [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) for the system review, known gaps, and the path toward a research SDK. The old PyQt GUI was removed in #290 (it is in git history).
 
 ## Scripts and examples
 
@@ -82,16 +82,12 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 |---|---|---|---|
 | `python -m scorbot.preflight` | `scorbot doctor` | No | Setup checks, fixes and USB enumeration; never opens the controller |
 | `scripts/arm.py` | | Yes, unless `--simulate` | Start the arm (`--transport device_file` or `--simulate`): LED check, vendor Home, optional `--jog` (+1 degree out/back on base, shoulder, elbow) and `--stream`; prints error guidance |
-| `examples/bench_gripper.py` | | Yes, unless `--simulate` | A vendor Home, then one gripper trial of at most four opens and closes (never run on the arm; the gripper is refused before a vendor Home) |
-| `examples/policy_loop.py` | | Yes, unless `--simulate` | A bounded, clamped multi-joint policy run (never run on the arm) |
 | `scripts/watch_lab_log.py` | `scorbot lab watch` | No | Watch a running lab log |
 | `scripts/lab_summary.py` | `scorbot lab summary` | No | Summarize lab measurements |
 | `examples/record_raw_state.py` | | Connects, no motion, unless `--simulate` | Idle state recording |
 | `tools/usbc_home/` | | `--online` only | Vendor-DLL home; needs a 32-bit Python and the vendor DLL |
 | `tools/usbc_server/` + `python -m scorbot.bridge` | | `--online` only | One homed DLL session serving the Python API (`scorbot.bridge.Arm`); see [RUN_THE_ARM](lab/RUN_THE_ARM.md) |
 | `examples/arm_characterise.py`, `examples/pick_place.py` | | Yes, through the arm server | Measure frame, scale, repeatability and grid error; scripted pick-and-place with a per-run record |
-| `examples/preview_jog.py` | `scorbot jog preview` | No | Preview a jog offline |
-| `examples/kinematics_check.py` | | No | Offline kinematics |
 | `examples/lerobot_sim_check.py` | `scorbot sim check` | No | Check the LeRobot simulation pipeline in its separate venv |
 | `examples/mujoco_twin_view.py` | `scorbot sim view` | No | View the simulated arm |
 | `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command (`python -m lerobot_robot_scorbot.record`, `lerobot-record` plus a clamp count) |
@@ -113,8 +109,8 @@ None of these open USB or command the arm.
 
 - `scripts/watch_lab_log.py`: read-only live view of a lab run in a second terminal.
 - `scripts/usb_trace.py` with [docs/lab/USB_CAPTURE.md](lab/USB_CAPTURE.md): read Wireshark/USBPcap captures and compare the Intelitek software's packets with this code's.
-- `scorbot.kinematics` and `examples/kinematics_check.py`: nominal DH model (forward and inverse kinematics, trapezoidal trajectories) for validating the legacy `libdef.cIn`. The geometry is unmeasured, and the model is not wired into any motion command.
-- `tools/foxglove/scorbot_lab_layout.json`: Foxglove layout for recorded sessions (open the `.mcap` in Foxglove).
+- `scorbot.kinematics`: nominal DH model (forward and inverse kinematics, trapezoidal trajectories) for validating the legacy `libdef.cIn`. The geometry is unmeasured, and the model is not wired into any motion command.
+- `tools/foxglove/scorbot_lab_layout.json`: Foxglove layout for sessions recorded before the MCAP recorder was removed in #290 (open the `.mcap` in Foxglove).
 - design/OPERATOR_UX.md (in git history): the evidence behind the prompts and warnings, and the UX backlog.
 - `tests/test_legacy_properties.py`: Hypothesis property tests for the encoder and packet arithmetic. Install with `pip install -e ".[dev]"`; add `kinematics` to also run the Robotics Toolbox cross-check.
 

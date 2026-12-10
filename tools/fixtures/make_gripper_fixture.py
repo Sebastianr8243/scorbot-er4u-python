@@ -1,6 +1,6 @@
 """Reduce a fake-controller recording of the vendor DLL's post-Home gripper calls to a small golden fixture.
 
-    python scripts/make_gripper_fixture.py C:/Users/sebas/tools/usbc_desk/rec/2026-11-01-pl51/pipe-out.jsonl 203680 \
+    python tools/fixtures/make_gripper_fixture.py C:/Users/sebas/tools/usbc_desk/rec/2026-11-01-pl51/pipe-out.jsonl 203680 \
         tests/fixtures/dll_lab_gripper.json
 
 The recording is the JSONL ``tools/usbc_fake/pipe_server.py`` wrote while the lab ``USBC.dll`` ran ``Home('A')``

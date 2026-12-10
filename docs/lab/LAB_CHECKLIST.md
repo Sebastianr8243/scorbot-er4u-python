@@ -56,16 +56,7 @@ Stack 2 start, Home, 1-degree jogs, and streaming (`scripts/arm.py`; confirms MO
 & $vpy scripts\arm.py --simulate --jog --stream                # no arm
 ```
 
-Other bench trials (`bench_gripper.py` and `policy_loop.py` still use the eight session labels):
-
-```powershell
-$L = "--robot-id er4u-lab --arm-label <arm sticker> --controller-label <box sticker> --driver intelitek --operator <initials> --start-pose-note <where it is>".Split(" ")
-& $vpy examples\bench_gripper.py --output logs\gripper.jsonl @L --moves open close --acknowledge-supervised-motion
-& $vpy examples\policy_loop.py   --output logs\policy.jsonl  @L --policy reach:base=2 --steps 20 --acknowledge-supervised-motion
-& $vpy examples\policy_loop.py   --output logs\grip.jsonl    @L --policy reach:base=2 --steps 20 --grip-at 10 --acknowledge-supervised-motion   # stop, jaw open, resume (#209)
-```
-
-Labels with spaces need quotes, so for those type the flags out instead of using `$L`.
+The separate gripper and policy bench trials (`examples/bench_gripper.py`, `examples/policy_loop.py`) were removed in #290. Gripper and policy runs on the arm go through LeRobot with the plugin (below), which uses the same `PolicyArm` clamp and gripper handoff.
 
 For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `lerobot-teleoperate`) with our plugin: [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md).
 

@@ -1,6 +1,6 @@
 """Pull every planner move out of a fake-controller recording of the vendor's Home, as the setpoints it sent.
 
-    python scripts/make_planner_fixture.py DLL_PIPE.jsonl tests/fixtures/vendor_planner_moves.json
+    python tools/fixtures/make_planner_fixture.py DLL_PIPE.jsonl tests/fixtures/vendor_planner_moves.json
 
 The recording is what ``tools/usbc_fake/pipe_server.py`` wrote while Intelitek's ``USBC.dll`` ran ``Home('A')``
 (``tools/usbc_fake/README.md``). A planner move is a run of messages whose setpoints change at least

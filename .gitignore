@@ -8,6 +8,7 @@ dist-test/
 openScorbot/data.json
 openScorbot/*.log
 *.jsonl
+!tests/fixtures/gripper_trial_sim/*.jsonl
 # Evidence deliberately kept in the repo
 !docs/evidence/*.jsonl
 *.mcap

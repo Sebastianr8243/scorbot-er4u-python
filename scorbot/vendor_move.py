@@ -22,10 +22,10 @@ the controller's.
 from math import sqrt, trunc
 
 from . import limits, nominal, source_model, vendor_home as vh, vendor_model
-from .pacing import ID_RING, MAX_TRUSTED_LAG
+from .pacing import ID_RING, MAX_TRUSTED_LAG, PLANNER_PERIOD_S
 from .vendor_profile import DEFAULT_ACCEL_FRACTION, DEFAULT_JERK_FRACTION, VendorProfile
 
-TICK_SECONDS = 24.0 / 1000
+TICK_SECONDS = PLANNER_PERIOD_S
 """The planner tick, ``PCPeriod`` x ``USBCPeriod`` = 16 x 1.5 ms, added to the move clock once per message."""
 MILLIDEGREE_RADIANS = 1.7453292519943296e-05
 """The DLL's own constant: ``SetJoints`` multiplies its millidegree values by this to get its joint radians."""

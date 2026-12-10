@@ -31,7 +31,7 @@ import time
 from dataclasses import dataclass
 
 from . import vendor_home as vh
-from .pacing import ID_RING, MAX_TRUSTED_LAG
+from .pacing import ID_RING, MAX_TRUSTED_LAG, PLANNER_PERIOD_S
 from .vendor_profile import VendorProfile
 
 MANUAL_ORDER = 26
@@ -42,7 +42,7 @@ MANUAL = ((-145, 145), (145, -145), (160, -160))
 """``Manual_1`` and ``Manual_2`` from the lab's base, shoulder and elbow axis files."""
 HALF_PI = 1.5708
 """The DLL's divisor for ``NoEnc90`` on these axes."""
-TICK_S = 0.024
+TICK_S = PLANNER_PERIOD_S
 """``PCPeriod`` 16 x ``USBCPeriod`` 1.5 x 0.001, one planner tick per message."""
 _PROFILE = VendorProfile(0.6, 0.5, 0.05)
 """The manual planner's T, p and j; its acceleration half is shared with joint moves."""

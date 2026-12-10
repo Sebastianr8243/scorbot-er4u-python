@@ -1,6 +1,6 @@
 """Reduce a fake-controller recording of the vendor DLL to the open-loop golden fixture for the byte check.
 
-    python scripts/make_open_loop_fixture.py rehearsal/lab-dll-out.jsonl tests/fixtures/dll_lab_open_loop.json
+    python tools/fixtures/make_open_loop_fixture.py rehearsal/lab-dll-out.jsonl tests/fixtures/dll_lab_open_loop.json
 
 The recording is the JSONL ``tools/usbc_fake/pipe_server.py`` wrote while the lab ``USBC.dll`` ran a Home and
 one small move (``tools/usbc_fake/fake_move.py``). Each row has ``out``, the 64-byte OUT packet as hex. The

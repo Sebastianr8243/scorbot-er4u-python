@@ -16,8 +16,7 @@ from tests.test_lab_log_review import state, write_rows
 from tests.test_simulated import IDLE_ANSWERS, LABELS, run_script
 
 HAS_RUCKIG = find_spec("ruckig") is not None
-GRIP = ("n\ng\n" "EMPTY\nCLEAR\nHOME\n" "y\ng\n" "HOME_OK\nGRIP\nGRIP\n" "y\ng\n"
-        "jaws opened then closed\nnone\nno sounds\nnone\n" "n\ng\n")
+GRIPPER_ARCHIVE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "gripper_trial_sim"
 
 
 def archive_rows(kind, after, **metadata):
@@ -48,10 +47,9 @@ def setUpModule():
                       "--pose-note", "desk rehearsal", "--seconds", "1", "--hz", "4", "--simulate",
                       "--acknowledge-connect-handshake", stdin=IDLE_ANSWERS)
     assert idle.returncode == 0, idle.stderr[-500:]
-    result = run_script("examples/bench_gripper.py", "--output", LOGS / "gripper.jsonl", *LABELS,
-                        "--start-pose-note", "desk rehearsal", "--moves", "open", "close",
-                        "--simulate", "--acknowledge-supervised-motion", stdin=GRIP)
-    assert result.returncode == 0, result.stderr
+    # A simulated gripper trial archived before examples/bench_gripper.py was removed (#290).
+    for path in GRIPPER_ARCHIVE.glob("*.jsonl"):
+        shutil.copy(path, LOGS / path.name)
     jog = archive_rows("jog", {}, joint="base", requested_delta_deg=1)
     jog.insert(4, {"type": "motion_preview", "plan": {"motor_count_deltas": {"base": 142}}})
     write_rows(LOGS / "base.jsonl", jog)

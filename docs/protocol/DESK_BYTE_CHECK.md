@@ -1,6 +1,6 @@
 # Desk byte check: Stack 2 against the lab DLL (2026-10-26)
 
-What it is: the lab `USBC.dll` ran against a fake controller on a named pipe (`tools/usbc_fake`) and every 64-byte OUT message it wrote was recorded. The real `Scorbot` (legacy handshake and workers) then ran connect, enable, disable and disconnect against a fake `usb` package, and its OUT messages were compared with the DLL's. No arm, no USB. The test is `tests/test_desk_byte_check.py`; the golden file is `tests/fixtures/dll_lab_open_loop.json`, made by `scripts/make_open_loop_fixture.py`.
+What it is: the lab `USBC.dll` ran against a fake controller on a named pipe (`tools/usbc_fake`) and every 64-byte OUT message it wrote was recorded. The real `Scorbot` (legacy handshake and workers) then ran connect, enable, disable and disconnect against a fake `usb` package, and its OUT messages were compared with the DLL's. No arm, no USB. The test is `tests/test_desk_byte_check.py`; the golden file is `tests/fixtures/dll_lab_open_loop.json`, made by `tools/fixtures/make_open_loop_fixture.py`.
 
 What it proves: Stack 2 builds the same messages the DLL builds, for the steps below. What it does not prove: that the controller accepts them (the fake arm is our model), timing, or that anything moves. The `0D` keep-alive count is pacing and is not compared. Everything here is unverified on the arm until the USBPcap capture at the lab.
 

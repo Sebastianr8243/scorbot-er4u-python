@@ -30,7 +30,6 @@ EXPECTED_TARGETS = {
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
     ("sim", "view"): ("script", "examples/mujoco_twin_view.py"),
-    ("jog", "preview"): ("script", "examples/preview_jog.py"),
     ("lab", "watch"): ("script", "scripts/watch_lab_log.py"),
     ("lab", "summary"): ("script", "scripts/lab_summary.py"),
     ("analyze", "review-logs"): ("script", "scripts/review_lab_logs.py"),
@@ -156,7 +155,7 @@ class ForwardingTests(unittest.TestCase):
 
     def test_developer_and_bench_scripts_are_unreachable(self):
         excluded = {"build_bench_kit.py", "check_docs.py", "arm.py",
-                    "bench_gripper.py", "policy_loop.py", "pick_place.py", "arm_characterise.py"}
+                    "pick_place.py", "arm_characterise.py"}
         for target in cli.TARGETS.values():
             with self.subTest(target=target):
                 name = Path(target[1]).name
@@ -200,11 +199,11 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         lines = result.stdout.splitlines()
         positions = []
-        for command in ("doctor", "sim check", "sim view", "jog preview", "setup lerobot", "record"):
+        for command in ("doctor", "sim check", "sim view", "setup lerobot", "record"):
             matches = [i for i, line in enumerate(lines) if line.startswith(f"  scorbot {command} ")]
             self.assertEqual(len(matches), 1, result.stdout)
             positions.extend(matches)
-        self.assertEqual(len(set(positions)), 6, result.stdout)
+        self.assertEqual(len(set(positions)), 5, result.stdout)
         self.assertIn("scorbot ai --help", result.stdout)
         self.assertIn("scorbot lab --help", result.stdout)
         self.assertIn("scorbot analyze --help", result.stdout)
@@ -455,8 +454,8 @@ class LockCheckTests(unittest.TestCase):
     def test_missing_required_dependency_fails(self):
         locked = ('version = 1\n'
                   '[[package]]\nname = "scorbot-er4u"\nversion = "0.1.0"\n'
-                  'dependencies = [{ name = "mcap" }, { name = "numpy" }]\n'
-                  '[[package]]\nname = "mcap"\nversion = "1.5"\n'
+                  'dependencies = [{ name = "pyusb" }, { name = "numpy" }]\n'
+                  '[[package]]\nname = "pyusb"\nversion = "1.2"\n'
                   '[[package]]\nname = "numpy"\nversion = "2.0"\n'
                   '[[package]]\nname = "extra-only"\nversion = "1.0"\n')
 
@@ -471,7 +470,7 @@ class LockCheckTests(unittest.TestCase):
                     mock.patch.object(importlib.metadata, "version", side_effect=version):
                 result = cli.check_lock()
         self.assertEqual(result.level, "fail", result.detail)
-        self.assertIn("mcap", result.detail)
+        self.assertIn("pyusb", result.detail)
         self.assertNotIn("extra-only", result.detail)
 
 

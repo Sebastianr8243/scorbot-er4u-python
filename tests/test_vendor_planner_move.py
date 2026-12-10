@@ -1,22 +1,20 @@
 """The homing planner moves' setpoints, message by message, against the vendor DLL's own stream.
 
 ``tests/fixtures/vendor_planner_moves.json`` holds every planner move the lab ``USBC.dll`` sent while running
-``Home('A')`` against ``tools/usbc_fake/pipe_server.py`` on 2026-12-08 (``scripts/make_planner_fixture.py``): the
+``Home('A')`` against ``tools/usbc_fake/pipe_server.py`` on 2026-12-08 (``tools/fixtures/make_planner_fixture.py``): the
 pre-pass wrist m2 offset and pitch moves, the back-offs and the offsets, 300 setpoint tables. These are the bytes
 the DLL put in slots 0-5, not a reading of its code. What the fake cannot show: how the real controller follows
 them (unverified on the arm).
 """
 
 import json
-import sys
 import unittest
 from pathlib import Path
 
 from scorbot import vendor_home as vh
 from tests.vendor_home_plant import Plant, run, run_generator
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from make_planner_fixture import planner_moves  # noqa: E402
+from tools.fixtures.make_planner_fixture import planner_moves
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "vendor_planner_moves.json").read_text(encoding="utf-8"))
 MOVES = FIXTURE["moves"]
