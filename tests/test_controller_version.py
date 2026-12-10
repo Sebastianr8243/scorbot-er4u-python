@@ -1,6 +1,6 @@
 """The controller version from the handshake's ``72`` Get Version reply: IN bytes 11-14, little-endian. The lab
 USBC.dll copies them into the link's version field (``+0xC0``, read by ``GetVersion``) in its USB loop
-``0x1003ccc8``, case ``0x72`` of the command-echo table (``LEDGER.md`` PL123). Logged only; nothing uses it yet.
+``0x1003ccc8``, case ``0x72`` of the command-echo table (``LEDGER.md`` PL123).
 """
 
 from importlib.util import find_spec

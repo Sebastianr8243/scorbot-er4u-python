@@ -8,8 +8,8 @@ is given ``adaptive_pacing=True``, and the vendor Home (always, at ``HOMING_BUFF
 """
 
 # ours: the arm's controller dropped its backlog at about 51 (PL117), so a larger lag is a bad echo, not a backlog, and a
-# lead check would compare against a guess: fault (PL125). Pacing keeps 21 or fewer in flight at the measured 24 ms
-# (PL118), but a controller slower than its 30 ms wait builds more (lag 26 at 31 ms, desk), so the cap is not 21.
+# lead check would compare against a guess: fault (PL125). A controller slower than the 30 ms write gap can still
+# build a backlog.
 MAX_TRUSTED_LAG = 50
 ID_RING = 255
 """The legacy message IDs run 1 to 255 and wrap to 1 (``libdef.countByte1``); an IN packet's byte 0 echoes the ID it answers."""
@@ -21,12 +21,9 @@ PC_PERIOD_S = 0.016
 """The vendor's ``PCPeriod``: the controller takes one message about every 16 ms (LEDGER PL05)."""
 FAST_DELAY_S = 0.001
 CONTROLLER_PERIOD_S = 0.030
-"""The slowest write-to-write time once ``LINK_QUEUE_LIMIT`` are in flight. The arm's controller took one message per
-23.8 to 23.9 ms in three Home runs on 2026-12-07 (the vendor INI's 24 ms cycle); pacing at exactly that left no
-margin (a 26 ms controller overflowed on the desk), so this is set above it. Below the limit nothing waits."""
-LINK_QUEUE_LIMIT = HOMING_BUFFERS
-"""Messages in flight above which ``libdef.check`` sends no faster than ``CONTROLLER_PERIOD_S``, for every order.
-The controller held at most 51 and then dropped its backlog (2026-12-07, LEDGER PL07)."""
+"""Minimum time between write starts in ``libdef.check`` while no stop is pending (PL126)."""
+HOME_START_MAX_LAG = 3
+"""Maximum reply lag accepted before starting a vendor Home (CQ04)."""
 
 
 def echo_lag(sent_id, reply):

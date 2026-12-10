@@ -12,7 +12,8 @@ does I/O. Everything else, including what a stop means, lives here:
   thrown into the generator as a ``HomeError``. The generator answers with its abort messages (``47``,
   ``4D 0`` to every motor, hold, ``4F FF 53``); the source keeps feeding them out, and only then ends
   with ``("stop",)``. So an interrupted home still stops the motors first.
-* ``("end",)`` means the home finished (``result`` is set). ``("stop",)`` means it failed
+* ``("end",)`` means the home finished (``result`` is set) or the start was refused (``refusal`` is set).
+  ``("stop",)`` means it failed
   (``error`` is set); the worker then switches the motors off and reports failure.
 * The source never raises: an exception in the worker thread would kill it mid-home.
 
@@ -29,7 +30,7 @@ import dataclasses
 import time
 
 from . import vendor_home as vh
-from .pacing import ID_RING, PC_PERIOD_S, echo_lag, next_read_delay
+from .pacing import HOME_START_MAX_LAG, ID_RING, PC_PERIOD_S, echo_lag, next_read_delay
 
 VENDOR_HOME_ORDER = 22
 """Command code queued to the worker (21 is the stream, 18 the legacy home)."""
@@ -37,13 +38,24 @@ TOTAL_SECONDS = 800.0
 """Bound on the whole home: every axis' ``max_time`` in both passes adds up to about 730 seconds."""
 
 
+def home_start_lag_refusal(lag):
+    if lag is None:
+        return "Vendor Home refused: reply lag unreadable echo"
+    if lag > HOME_START_MAX_LAG:
+        return f"Vendor Home refused: reply lag {lag} exceeds {HOME_START_MAX_LAG}"
+    return None
+
+
 class VendorHomeSource:
     """One vendor home, seen from the worker thread. Build a new one for every home."""
 
     def __init__(self, *, version=0, axes=None, stop_event=None, cancel_event=None,
-                 clock=time.monotonic, total_seconds=TOTAL_SECONDS, start=None, commit=None, queue_limit=None):
+                 clock=time.monotonic, total_seconds=TOTAL_SECONDS, start=None, commit=None, queue_limit=None,
+                 check_start_lag=False):
         self.queue_limit = queue_limit
         self.pace = None if queue_limit is None else self._pace
+        self.check_start_lag = check_start_lag
+        self.refusal = None
         # ``commit(out)`` marks the message that cannot be taken back (``vendor_io.commits``). Just before handing
         # it to the worker the source checks for a stop or cancel once more and, if there is one, throws it in
         # instead of sending. After that check the message is committed: a later stop is too late and is left
@@ -97,11 +109,14 @@ class VendorHomeSource:
         if self.error is None and self.interrupted is not None:
             self.error = vh.HomeError(*self.interrupted)
 
+    def stop_pending(self):
+        return (self.aborting or self.interrupted is not None or self.error is not None
+                or any(e is not None and e.is_set() for e in (self.stop_event, self.cancel_event)))
+
     def _pace(self, sent_id, reply_bytes):
         """Seconds to wait before the next step (the worker never waits less than its ``READ``). Never raises."""
         try:
-            if (self.aborting or self.interrupted is not None or self.error is not None
-                    or any(e is not None and e.is_set() for e in (self.stop_event, self.cancel_event))):
+            if self.stop_pending():
                 return 0.0
             return next_read_delay(echo_lag(sent_id, bytes(reply_bytes)), self.queue_limit, PC_PERIOD_S)
         except Exception:
@@ -134,7 +149,11 @@ class VendorHomeSource:
         now = self.clock()
         if self.generator is None:
             self.started = now
-            self._measure_lag(reply_bytes, sequence)
+            lag = self._measure_lag(reply_bytes, sequence)
+            if self.check_start_lag:
+                self.refusal = home_start_lag_refusal(lag)
+                if self.refusal is not None:
+                    return ("end",)
             first = self.last_reply = self._decode(reply_bytes, now)
             if self.start is None:
                 self.generator = vh.vendor_home(first, version=self.version, axes=self.axes)

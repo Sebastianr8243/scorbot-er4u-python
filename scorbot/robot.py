@@ -313,15 +313,18 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                     raise ScorbotError("The USB controller endpoints were not found")
             # Copies packets during jogs (motion_trace); packets are unchanged.
             self._trace = PacketTrace()
-            endpoint_in = TrackedInputEndpoint(endpoint_in, self._trace, on_pendant_abort=self._pendant_abort,
-                                              on_emergency=self._emergency_input)
             endpoint_out = TrackedOutputEndpoint(endpoint_out, self._trace)
+            endpoint_in = TrackedInputEndpoint(endpoint_in, self._trace, on_pendant_abort=self._pendant_abort,
+                                              on_emergency=self._emergency_input, output=endpoint_out)
             self._input = endpoint_in
             if link is not None:
                 buffer = array.array("B", bytes(endpoint_in.wMaxPacketSize))
             else:
                 buffer = usb.util.create_buffer(endpoint_in.wMaxPacketSize)
             handshake_out = _HandshakeOutputEndpoint(endpoint_out)
+            legacy_def = self._legacy("libdef")
+            legacy_def.pace_reset()
+            legacy_def.set_stop_check(lambda: self._stop_event.is_set() or self._cancel_event.is_set())
             sequence, encoder_mean = legacy_sync.msg_start(handshake_out, endpoint_in, buffer)
             self._buffer = buffer
             self._sync.put(sequence)
@@ -1128,6 +1131,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                     "Sync worker is still active; USB resources remain open. "
                     "Use the physical stop if motor state is uncertain")
         self._clear_idle_holds()
+        self._legacy("libdef").pace_reset()
         if self._link is not None:
             self._link.close()
             self._link = None

@@ -48,6 +48,9 @@ class SurfaceTests(unittest.TestCase):
         expected["start_stream"] = expected["start_stream"].replace(
             "use_emergency_bit: bool = False", "use_emergency_bit: bool = True").replace(
             "wrist: bool = False)", "wrist: bool = False, resume: bool = False)")
+        # CQ05 defaults to the connected version and still accepts an explicit 0.
+        expected["vendor_home"] = expected["vendor_home"].replace(
+            "controller_version: int = 0", "controller_version: int | None = None")
         self.assertEqual(sorted(set(expected) - set(current)), [], "names removed from Scorbot")
         self.assertEqual(sorted(set(current) - set(expected)), [], "names added to Scorbot")
         changed = {name for name in expected if name in current and expected[name] != current[name]}

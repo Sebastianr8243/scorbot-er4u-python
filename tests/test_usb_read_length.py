@@ -39,6 +39,8 @@ class LegacyReadLengthTests(unittest.TestCase):
                 decode.assert_not_called()
 
     def test_complete_read_preserves_packet_timeouts_and_sleeps(self):
+        self.lib.pace_reset()  # This test checks the first transfer on a link.
+        self.addCleanup(self.lib.pace_reset)
         raw = PartialEndpoint(PACKET_SIZE)
         buffer = bytearray([0xAA] * raw.wMaxPacketSize)
         epout = mock.Mock()

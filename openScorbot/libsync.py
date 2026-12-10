@@ -235,7 +235,7 @@ def send_wait(b_1,epout,epin,buffer):
 	return b_1
 
 # The controller version: IN bytes 11-14 of the 72 Get Version reply (command echo in byte 1), as the
-# lab USBC.dll reads it (LEDGER.md PL123). None until a 72 reply is seen. Logged only.
+# lab USBC.dll reads it (LEDGER.md PL123). None until a 72 reply is seen.
 controller_version = None
 
 def _note_version(buffer):

@@ -66,6 +66,8 @@ def fake_legacy(name):
         return types.SimpleNamespace(setup=lambda: None)
     if name == "libsync":
         return types.SimpleNamespace(msg_start=lambda out, inp, buf: (1, [0] * 6))
+    if name == "libdef":
+        return types.SimpleNamespace(pace_reset=lambda: None, set_stop_check=lambda _check: None)
     return types.SimpleNamespace()
 
 
