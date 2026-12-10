@@ -132,12 +132,14 @@ def counts_to_joints(counts, axes: VendorAxes = ER4U) -> dict[str, float]:
     return dict(zip(JOINTS, (base, shoulder, elbow, pitch, roll)))
 
 
-def joints_to_counts(joints, axes: VendorAxes = ER4U) -> dict[str, int]:
+def joints_to_counts(joints, axes: VendorAxes = ER4U, *, whole=_truncate) -> dict[str, int]:
     """The DLL's joint angles in radians to encoder counts (motor order).
 
     Follows the DLL's function at 0x10030ed2 (2018 build). Each term is
     truncated toward zero on its own, as there, so a round trip through
     ``counts_to_joints`` can differ from the input by a count or two.
+    ``whole=round`` takes the nearest count instead (ours, not the DLL's), so
+    angles read from counts give the same counts back.
     Only the ER-4u gearing (1, -1, -1, 1) is implemented.
     """
     if axes.gearing != (1, -1, -1, 1):
@@ -146,11 +148,11 @@ def joints_to_counts(joints, axes: VendorAxes = ER4U) -> dict[str, int]:
     k = [axes.counts_per_radian(i) for i in range(5)]
     h = axes.horiz_pos
 
-    e0 = _truncate(h[0] + k[0] * j[0])
-    e1 = _truncate(h[1] + k[1] * j[1])
-    e2 = _truncate(h[2] + k[2] * j[2]) - e1
-    pitch_counts = _truncate(h[3] + k[3] * (j[3] + j[1] + j[2]))
-    roll_counts = _truncate(h[4] + k[4] * j[4])
+    e0 = whole(h[0] + k[0] * j[0])
+    e1 = whole(h[1] + k[1] * j[1])
+    e2 = whole(h[2] + k[2] * j[2]) - e1
+    pitch_counts = whole(h[3] + k[3] * (j[3] + j[1] + j[2]))
+    roll_counts = whole(h[4] + k[4] * j[4])
     return dict(zip(MOTORS, (e0, e1, e2, pitch_counts + roll_counts,
                              roll_counts - pitch_counts)))
 

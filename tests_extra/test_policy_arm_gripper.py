@@ -9,7 +9,7 @@ from time import monotonic, sleep
 import unittest
 from unittest import mock
 
-from scorbot import ScorbotError, SimulatedScorbot, vendor_gripper as vg
+from scorbot import ScorbotError, SimulatedScorbot, source_model, vendor_gripper as vg
 from scorbot.policy_arm import PolicyArm
 from scorbot.robot import GripperMove, MotionStopped
 from scorbot.state import decode_state
@@ -73,7 +73,8 @@ class PolicyArmGripperTests(unittest.TestCase):
         self.assertIs(arm._stream, stream)
         self.assertEqual(arm.set_gripper(10.0), 0.0)
         self.assertAlmostEqual(arm.observe(gripper=True)["gripper"], 0.0, delta=1.0)
-        self.assertEqual(arm.act({"base": 0.3}), {**dict.fromkeys(arm.joints, 0.0), "base": 0.3})
+        home = source_model.HOME_ANGLES
+        self.assertEqual(arm.act({"base": 0.3}), {**{j: home[j] for j in arm.joints}, "base": 0.3})
 
     def test_act_after_a_gripper_move_reads_the_arm_again(self):
         arm = self.arm()

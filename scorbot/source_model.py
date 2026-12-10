@@ -66,17 +66,19 @@ def angles_from_counts(counts_from_home) -> dict[str, float]:
     return vendor_model.toolbox_degrees(joints)
 
 
-def counts_from_angles(angles) -> dict[str, int]:
+def counts_from_angles(angles, *, nearest: bool = False) -> dict[str, int]:
     """Joint angles in degrees to motor counts from the session home.
 
     Each term is truncated toward zero as the vendor's code does, so a round
-    trip can differ from the input by a count or two.
+    trip can differ from the input by a count or two. ``nearest=True`` rounds
+    each term instead (ours), so angles read from counts give them back; the
+    wrist motors to within a count when their difference is odd.
     """
     degrees = _numbers(angles, JOINTS, "Angles")
     signs = (1, -1, -1, -1, 1)                     # toolbox convention back to the DLL's
     radians = {name: sign * math.radians(value)
                for name, sign, value in zip(JOINTS, signs, degrees)}
-    counts = vendor_model.joints_to_counts(radians, _AXES)
+    counts = vendor_model.joints_to_counts(radians, _AXES, whole=round if nearest else vendor_model._truncate)
     return {motor: counts[name] for motor, name in zip(MOTORS, vendor_model.MOTORS)}
 
 

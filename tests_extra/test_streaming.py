@@ -960,7 +960,12 @@ class WristReversalTests(unittest.TestCase):
     @unittest.skipUnless(HAS_RUCKIG, "ruckig not installed (pip install .[planning])")
     def test_no_setpoint_puts_pitch_or_roll_past_the_cap(self):
         from scorbot import source_model
-        from scorbot.policy_arm import clamp, wrist_counts
+        from scorbot.policy_arm import clamp, motor_counts
+
+        def wrist_counts(pitch, roll):      # degrees from the home pitch and roll
+            home = source_model.HOME_ANGLES
+            counts = motor_counts({"pitch": home["pitch"] + pitch, "roll": home["roll"] + roll})
+            return {m: counts[m] for m in ("wrist_motor_1", "wrist_motor_2")}
         from scorbot.stream_control import wrist_cap_problem
         from scorbot.streaming import WRIST_STREAM_MOTORS, StreamCore
         cap_deg, per = 2.0, source_model.COUNTS_PER_DEGREE["wrist_motor_1"]

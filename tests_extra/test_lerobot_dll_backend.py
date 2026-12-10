@@ -11,8 +11,8 @@ from pathlib import Path
 from scorbot import vendor_model, vendor_move
 from scorbot.bridge import ArmError, Position
 from scorbot.dll_policy_arm import DllPolicyArm
-from scorbot.policy_arm import wrist_counts
-from scorbot.source_model import MOTORS
+from scorbot.policy_arm import motor_counts
+from scorbot.source_model import HOME_ANGLES as H, MOTORS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "plugins" / "lerobot_robot_scorbot"))
 
@@ -56,30 +56,31 @@ def arm(stub=None, step_deg=5.0):
 
 
 class DllBackendTests(unittest.TestCase):
-    def test_home_reads_zero_degrees_and_a_closed_jaw(self):
+    def test_home_reads_the_toolbox_home_pose_and_a_closed_jaw(self):
         policy, _ = arm()
         seen = policy.observe(gripper=True)
+        self.assertAlmostEqual(seen["shoulder"], 120.28, delta=0.01)
         for joint in ("base", "shoulder", "elbow", "pitch", "roll"):
-            self.assertAlmostEqual(seen[joint], 0.0, places=6)
+            self.assertAlmostEqual(seen[joint], H[joint], places=6)
         self.assertEqual(seen["gripper"], 0.0)
 
     def test_an_action_is_one_joint_move_clamped_to_the_step(self):
         policy, stub = arm(step_deg=5.0)
-        target = policy.act({"base": 20.0, "shoulder": 2.0})
+        target = policy.act({"base": 20.0, "shoulder": H["shoulder"] - 2.0})
         self.assertAlmostEqual(target["base"], 5.0)
-        self.assertAlmostEqual(target["shoulder"], 2.0)
+        self.assertAlmostEqual(target["shoulder"], H["shoulder"] - 2.0)
         moves = [s for s in stub.sent if s[0] == "move_joints"]
         self.assertEqual(len(moves), 1)
         seen = policy.observe()
         self.assertAlmostEqual(seen["base"], 5.0, delta=0.05)       # the move landed where the degrees say
-        self.assertAlmostEqual(seen["shoulder"], 2.0, delta=0.05)
+        self.assertAlmostEqual(seen["shoulder"], H["shoulder"] - 2.0, delta=0.05)
 
     def test_wrist_pitch_and_roll_round_trip(self):
         policy, _ = arm()
-        policy.act({"pitch": 3.0, "roll": -4.0})
+        policy.act({"pitch": H["pitch"] + 3.0, "roll": -4.0})
         seen = policy.observe()
         # the DLL truncates each term of its joint/count conversion (vendor_model): a count or two per wrist motor
-        self.assertAlmostEqual(seen["pitch"], 3.0, delta=0.1)
+        self.assertAlmostEqual(seen["pitch"], H["pitch"] + 3.0, delta=0.1)
         self.assertAlmostEqual(seen["roll"], -4.0, delta=0.1)
 
     def test_bad_values_hold_and_nothing_moves_when_nothing_changes(self):
@@ -107,9 +108,9 @@ class DllBackendTests(unittest.TestCase):
 
     def test_wrist_counts_and_millidegrees_agree_with_the_vendor_model(self):
         policy, stub = arm()
-        policy.act({"pitch": 2.0})
+        policy.act({"pitch": H["pitch"] + 2.0})
         millideg = [s for s in stub.sent if s[0] == "move_joints"][-1][1]
-        counts = wrist_counts(2.0, 0.0)
+        counts = motor_counts({"pitch": H["pitch"] + 2.0})
         joints = vendor_model.counts_to_joints([0, 0, 0, counts["wrist_motor_1"], counts["wrist_motor_2"]])
         self.assertEqual(millideg, [round(joints[j] / vendor_move.MILLIDEGREE_RADIANS) for j in vendor_model.JOINTS])
 

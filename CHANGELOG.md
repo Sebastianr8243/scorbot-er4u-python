@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (one angle model on the Stack 2 / LeRobot path, #291, 2026-12-10)
+
+- `PolicyArm`, `DllPolicyArm`, the LeRobot plugin (observation, action, twin cameras) and its teleoperators now use absolute joint degrees from `source_model` (the vendor DLL conversion in toolbox signs, from absolute counts): at home base 0, shoulder +120.28, elbow -95.02, pitch -88.81, roll 0; elbow relative to the upper arm, pitch to the forearm; base in the vendor's sign. Before, they were degrees from home in the legacy jog scale (shoulder 115 counts per degree, base the other way, elbow and pitch to the floor). The stream's lead limit and `follow_report` use the vendor scale. The guard is unchanged; a coupled motor's lead is now held to the lead margin too. `Scorbot._counts_per_degree`, `policy_arm.wrist_degrees` and `wrist_counts` are gone; `preview_jog` keeps the legacy scale for Stack 1. Teleop: w is "shoulder up" (forward toward vertical from home); the default script now moves the shoulder forward. Unverified on the arm (lab #287).
+
 ## Unreleased (vendor-window guard holds only the joint at its limit, #286, 2026-12-10)
 
 - When the vendor-window guard refuses a frame, `clamp` holds only the joints whose move alone it refuses and moves the others (before, one shoulder at its window froze base and elbow too, #281). If the rest is still refused (joints that fail only together), the whole frame holds as before. Held joints are reported as clamped. Limits, vendor model, `LEAD_MARGIN_DEG`, `STEP_MAX_DEG` and streaming are unchanged. Simulator and offline tests only; unverified on the arm.
