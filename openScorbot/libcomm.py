@@ -656,6 +656,7 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
 	stop_check = getattr(source, "stop_pending", None)
 	# A source that asks for a queue (Home at HomingBuffers, a joint move at ManualBuffers) keeps it fed (PL128, PL130).
 	queue_target = getattr(source, "queue_limit", None)
+	after_clear = False
 	while True:
 		following = libdef.countByte1(b_1)
 		step = source(bytes(buffer), following)
@@ -668,11 +669,15 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source):
 		try:
 			# With a queue, a CLEAR's reply is read at once and the next write follows it (PL129).
 			clear = queue_target is not None and step[1][4] == libdef.CLEAR
+			# The write after a CLEAR busy-waits its delays: a sleep there that woke 30+ ms late replayed stale
+			# setpoints on the arm (#304); SCORBASE sends the next write within 30 ms.
+			busy, after_clear = after_clear, clear
 			libdef.set_msg(step[1].hex(), epout, epin, buffer, 0 if clear else WRITE,
-				READ if pace is None else 0, stop_check=stop_check, queue_target=queue_target)
+				READ if pace is None else 0, stop_check=stop_check, queue_target=queue_target, busy=busy)
 			if pace is not None and not clear:
 				# This read delay counts toward the next write's link gap.
-				time.sleep(max(READ, pace(b_1, bytes(buffer))))
+				delay = max(READ, pace(b_1, bytes(buffer)))
+				libdef._spin(delay) if busy else time.sleep(delay)
 		except Exception as exc:
 			io_failures += 1
 			if io_error is None:

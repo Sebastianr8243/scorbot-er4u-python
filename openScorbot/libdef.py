@@ -484,7 +484,16 @@ CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
 LINK_DRAIN_PERIOD = 0.040	# Home queue drains above both measured periods: 24 ms (PL117), ~31 ms (PL126).
 CLEAR = 0x47	# During Home the write after a CLEAR follows at once, as SCORBASE's do (PL129).
 _link = {"last_write": None, "stop_check": None, "after_clear": False}
-_clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
+# perf_counter, not monotonic: before Python 3.13, Windows' monotonic steps in 15.6 ms ticks, so a 30 or 40 ms gap
+# came out 31 to 47 ms (#304). Its own name: tests that swap `time` for a stub with only `sleep` keep working.
+_clock = time.perf_counter
+_spin_clock = time.perf_counter	# real time even where a test swaps _clock for a fake one
+
+def _spin(seconds):
+	"""Busy-wait: the thread never parks on an OS timer, so it cannot wake 30+ ms late (#304)."""
+	end = _spin_clock() + seconds
+	while _spin_clock() < end:
+		pass
 
 def set_stop_check(stop_check):
 	"""Use the session's stop predicate, or None to clear it."""
@@ -495,11 +504,11 @@ def pace_reset():
 	_link["after_clear"] = False
 	set_stop_check(None)
 
-def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_target=None):
+def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_target=None, busy=False):
 	cadena = fill_msg(cadena, MSG_LEN)
 	#filter(cadena, 'write')
 	x = bytes.fromhex(cadena)
-	check(x, epout, epin, buffer, write,read, stop_check=stop_check, queue_target=queue_target)
+	check(x, epout, epin, buffer, write,read, stop_check=stop_check, queue_target=queue_target, busy=busy)
 	#filter(buffer, 'read') # Communicates with the controller by sending and receiving messages.
 ## NOTE: The sleeps are essential to allow the controller time to generate the
 ## correct response.
@@ -511,8 +520,9 @@ def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_t
 # buffer    -> Vector storing the most recent read data
 # write     -> Delay before making a read request after a write
 # read      -> Delay before starting the next message after a read request
+# busy      -> Busy-wait the write and read delays instead of sleeping (the write after a CLEAR, #304)
 #
-def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None):
+def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None, busy=False):
 	last_write = _link["last_write"]
 	if last_write is not None:
 		period = CONTROLLER_PERIOD
@@ -536,14 +546,14 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
 	try:
 		epout.write(x, TIME_OUT_W)
-		time.sleep(write)
+		_spin(write) if busy else time.sleep(write)
 	except Exception as exc:
 		raise RuntimeError(f"USB write failed: {exc}") from exc
 	try:
 		size = epin.read(buffer, conf.readData('general','TIME_OUT_R'))
 		if size != len(buffer):
 			raise ValueError(f"expected {len(buffer)} bytes, got {size}")
-		time.sleep(read)
+		_spin(read) if busy else time.sleep(read)
 	except Exception as exc:
 		raise RuntimeError(f"USB read failed: {exc}") from exc
 

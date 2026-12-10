@@ -235,7 +235,8 @@ class VendorHomeRunTests(unittest.TestCase):
         reads.put([0] * 6)
         me = threading.get_ident()
         self.comm.libdef.pace_reset()
-        with mock.patch("time.sleep", side_effect=lambda s: wire.sleep(s) if threading.get_ident() == me else None),                 mock.patch.object(self.comm.libdef, "_clock", lambda: wire.now):
+        with mock.patch("time.sleep", side_effect=lambda s: wire.sleep(s) if threading.get_ident() == me else None),                 mock.patch.object(self.comm.libdef, "_clock", lambda: wire.now), \
+                mock.patch.object(self.comm.libdef, "_spin", wire.spin):
             self.comm.vendor_home_run(10, wire, wire, buffer, reads, results, source)
         self.comm.libdef.pace_reset()
         return wire, results
@@ -340,6 +341,20 @@ class VendorHomeRunTests(unittest.TestCase):
         with mock.patch.object(self.libdef, "check", check_with_delay):
             wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10))
         self.assertGreater(len(wire.replays), 0, "40 ms after CLEAR must trigger a stale setpoint replay")
+
+    def test_a_late_timer_wakeup_after_the_write_after_a_clear_does_not_replay(self):
+        # #304, lab 2026-12-10: 5 of the 8 Homes' gaps of 31 ms or more before the second write after a CLEAR replayed
+        # stale setpoints (two error 201). A Windows timer sleep can return late: on the desk sleep(5 ms) took 35-68 ms
+        # in 0.3-0.7 % of calls. Every timer sleep in that window returns 25 ms late here.
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+
+        def late_wakeup(wire, seconds):
+            if seconds > 0 and len(wire.sent) > 1 and wire.sent[-2][4] == vh.CLEAR:
+                wire.now += 0.025
+
+        wire, _ = self.run_draining(source, on_sleep=late_wakeup, wire=ControllerModel(Plant(), 10))
+        self.assertTrue(source.ok, source.error)
+        self.assertEqual(wire.replays, [])
 
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP03 and HP04: the 16 ms fake retains the original non-NOP command sequence.

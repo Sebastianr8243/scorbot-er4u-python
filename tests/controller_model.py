@@ -11,6 +11,9 @@ CONTROLLER_HOLDS = 51  # largest lag seen before the controller dropped its back
 USB_S = 0.0025  # one transfer each way
 # SCORBASE follows CLEAR in 1.2–1.5 ms, versus 31–47 ms before the nine replays. A Windows clock tick is 15.6 ms.
 STALE_REPLAY_AFTER_S = 0.020
+# The write after that one is late too (#304, lab 2026-12-10): 5 of 8 such gaps of 47-172 ms replayed, and SCORBASE
+# keeps it at 14.3 ms median, 29.4 ms at most, over 630 CLEARs with no replay.
+STALE_REPLAY_AFTER_SECOND_S = 0.030
 
 
 class ControllerModel:
@@ -56,6 +59,11 @@ class ControllerModel:
         self.now += max(0.0, seconds)
         self.waiting += seconds
 
+    def spin(self, seconds):
+        """A busy wait: the fake clock moves as with ``sleep``, but ``on_sleep`` (a late OS wakeup) is not called."""
+        self.now += max(0.0, seconds)
+        self.waiting += seconds
+
     def monotonic(self):
         return self.now
 
@@ -88,8 +96,11 @@ class ControllerModel:
         start = self.now
         self.now += self.usb_s
         self._run()
-        if (self.sent and self.sent[-1][4] == vh.CLEAR and self.last_setpoints is not None
-                and start - self.write_starts[-1] > STALE_REPLAY_AFTER_S):
+        late_first = (self.sent and self.sent[-1][4] == vh.CLEAR
+                      and start - self.write_starts[-1] > STALE_REPLAY_AFTER_S)
+        late_second = (len(self.sent) > 1 and self.sent[-2][4] == vh.CLEAR
+                       and start - self.write_starts[-1] > STALE_REPLAY_AFTER_SECOND_S)
+        if (late_first or late_second) and self.last_setpoints is not None:
             self.replays.append(self.last_setpoints)
             if self.plant is not None:
                 nop = vh.encode_out(vh.Out(vh.NOP), self.echo)
