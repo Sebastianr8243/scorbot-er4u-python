@@ -37,6 +37,8 @@ The hook only watches. The arm moves because the vendor tool is told to home.
 
 ## Compare (desk, any time later)
 
+Run these from the root of this repository (Stack 2), not the stack1 checkout:
+
 ```powershell
 python tools\fixtures\hook_log_to_rows.py frida_io.jsonl rows.jsonl
 python tools\fixtures\replay_vendor_home.py rows.jsonl
