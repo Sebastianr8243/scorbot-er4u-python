@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (vendor Home diagnosis, 2026-12-10)
+
+- Document the CLEAR replay analysis from the SDK arm log and two SCORBASE captures in PL129, including the gap after CLEAR and counterexamples to a queue-depth or poll-count rule.
+- During vendor Home the write after a CLEAR now follows at once (HP11), as SCORBASE does after every CLEAR; our replays all followed a 31-47 ms gap.
+
 ## Unreleased (session recorder robustness, 2026-11-06)
 
 - Preserve and retry close metadata after recorder failures, clean up failed session creation, keep recording after periodic fsync failures with a durability note, reject caller-owned `_rec`, contain best-effort close errors with synchronized first-failure reporting, and cache code identity once per process with isolated copies.

@@ -20,6 +20,7 @@ the target is reached (PL128). Verify on desk fakes only. Physical-arm behavior 
 | HP07 | Withdrawn | Home abort for lag above 60 messages. | #246 |
 | HP09 | SHALL | While no stop is pending, connect, idle, jogs, stream and other orders without a Home queue target shall keep at least `pacing.CONTROLLER_PERIOD_S` (30 ms) between write starts, including `47`, at any lag and with an unreadable echo (PL126). | test: `pytest tests/test_link_pacing.py tests/test_connect_queue.py` |
 | HP10 | SHALL | Vendor Home shall target `pacing.HOMING_BUFFERS` (20) in flight. Below the target the link adds no gap. At or above the target, or with an unreadable echo, it shall allow at least `LINK_DRAIN_PERIOD` (40 ms) between write starts, including time already spent reading and waiting. On 24 ms and 31 ms desk fakes, at least 80% of Home replies shall have lag 15–25, with lag at most 30 and no T/H starvation or queue drops. | test: `pytest tests/test_vendor_home_libcomm.py -k "keeps_the_controller_fed or stop_is_not_held_back"` |
+| HP11 | SHALL | During vendor Home, the write after a CLEAR (`47`) shall follow it at once: no write delay before the CLEAR's read, no read delay and no link gap before the next write. SCORBASE does this after all 630 recorded CLEARs (1.2-1.5 ms) with no replay; all nine SDK replays followed a 31-47 ms gap (PL129). Desk; unverified on the arm. | `tests/test_vendor_home_libcomm.py::VendorHomeRunTests::test_the_write_after_a_clear_follows_at_once` |
 | HP08 | SHALL NOT | Verification shall open a real USB device or move the arm. | script: the full pytest command runs under `conftest.py`'s USB guard; the new tests use fake endpoints and a fake clock |
 
 ## Out of scope
@@ -36,6 +37,21 @@ the target is reached (PL128). Verify on desk fakes only. Physical-arm behavior 
 
 ## Open questions
 - Whether keeping the real controller's queue near 20 prevents the reported T/H drive stalls (PL128).
+- Whether the gap from CLEAR to the next write changes replay probability with the same packets, starting queue, and transport. The captures compare two programs and do not establish the trigger.
+
+## Recorded CLEAR comparison (PL129)
+
+Lag before a write uses the last OUT ID and the preceding IN echo. The SDK capture wraps 255 to 1 and measures gaps between endpoint write completions. The SCORBASE captures wrap 255 to 0 and measure gaps between USB OUT transfers. A post-CLEAR rewind is a backward echo within the next six exchanges.
+
+| Capture | CLEARs | Post-CLEAR rewinds | Lag before CLEAR | Gap since prior write | Gap to next write |
+|---|---:|---:|---:|---:|---:|
+| SDK, 01:59Z | 26 | 9 | 2–49 | 15–32 ms | 15–47 ms |
+| SCORBASE, `intelitek-home-controller.pcap` | 323 | 0 | 6–49 | 1.206–45.805 ms | 1.179–1.418 ms |
+| SCORBASE, `intelitek-home-controller-20261209T163812.pcap` | 307 | 0 | 7–45 | 1.211–56.646 ms | 1.180–1.455 ms |
+
+SCORBASE sent 308 and 297 CLEARs at reported lag 20 or higher, respectively. Before 626 of its 630 CLEARs, the three preceding commands were `0D`. The SDK had five unchanged `0D` polls before both CLEAR ID 93 at 0.938 s (rewind) and CLEAR ID 164 at 21.360 s (flush). Both were sent at lag 19 with a 16 ms preceding gap. In both SCORBASE captures, every CLEAR was followed by an echo jump to that CLEAR or a newer message.
+
+The SDK's four excursions above lag 20 during active Home each started with a rewind from lag 20 to 49 on the first reply after CLEAR. During one sustained interval above target, the log shows a mean write-completion gap of 31.26 ms over 43 intervals (12.266–13.610 s), compared with the 40 ms write-start target in HP10. The capture's coarse clock and completion timestamps leave the reason for that discrepancy open.
 
 ## Change log
 - 2026-11-07 Baseline from the task brief.
@@ -48,3 +64,5 @@ the target is reached (PL128). Verify on desk fakes only. Physical-arm behavior 
 - 2026-12-09 Baseline v4 updates HP05 and HP09 to include stop-aware link pacing for every message.
 - 2026-12-10 Baseline v5 clarifies the HP02 read delay, scopes HP09 to non-targeted traffic and adds HP10 for
   the Home queue target and 40 ms drain period, as requested in the task brief. CQ04 still gates Home at lag 3.
+- 2026-12-10 PL129 records the CLEAR comparison and leaves the replay trigger open.
+- 2026-12-10 HP11: during Home the write after a CLEAR follows at once, as in the SCORBASE captures.
