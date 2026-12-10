@@ -41,7 +41,9 @@ lerobot-record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_
   --dataset.video=false --play_sounds=false
 ```
 
-3. During each episode, hold a joint key from the [Teleoperators table](#teleoperators) to step its target; release to hold. Use t/g for wrist pitch, l/j for wrist roll and o/c to open/close. Letters work with shift held; opposite keys cancel, and o+c holds the gripper. **Keys are global:** pynput hears them in any window, so keep this terminal focused and do not type elsewhere. Right arrow (or n) ends the episode early, left arrow (or r) re-records it, and Esc (or q) stops recording. Releasing Esc also stops the teleoperator's listener; its last target holds.
+Note: LeRobot 0.7 adds `--dataset.streaming_encoding=true` for live video encoding; the command above is checked on 0.6.1.
+
+3. During each episode, hold a joint key from the [Teleoperators table](#teleoperators) to step its target; release to hold. Use t/g for wrist pitch, l/j for wrist roll and o/c to open/close. Letters work with shift held; opposite keys cancel, and o+c holds the gripper. **Keys are global:** pynput hears them in any window, so keep this terminal focused and do not type elsewhere. Right arrow (or n) ends the episode early, left arrow (or r) re-records it, and Esc (or q) stops recording. Releasing Esc also stops the teleoperator's listener; its last target holds. A USB foot pedal that acts as a keyboard (sending those keys) needs no code.
 
 4. After recording exits, reload the local dataset and print its frame count and features. Expect roughly 400 frames if both episodes ran their full length, six state/action values and front/wrist image features. Early endings and slow gripper frames can reduce that count.
 
