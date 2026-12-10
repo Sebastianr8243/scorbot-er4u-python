@@ -272,7 +272,10 @@ The common tail of `0x1000826d` (V):
    | Wrist m2 | wrist m1, wrist m2 |
    | Base | base |
 
-   If the version is above 8, each `48` is followed by setting that setpoint to 0, drain, `47`, drain.
+   The SCORBASE capture on version 14 (PL127) shows Mode S after the hold clear in step 2 even with zero
+   offset. With a nonzero offset, Mode S precedes the planner move and its clear. Each shoulder-group
+   `48` already carries zero in that motor's setpoint slot. Polls separate each `48` from its `47`
+   and the next command. The port drains before and after each of these clears on versions above 8.
 6. Hold the setpoints again, wait 2, send **`4F FF 53`** (Mode S, all), check for impact, and log "End of the homing (Axis %d)".
 
 **The offset move** (V, `0x10009f52` into the move set-up `0x1000d164`):

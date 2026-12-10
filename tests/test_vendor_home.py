@@ -458,14 +458,16 @@ class VariantTests(unittest.TestCase):
         self.assertNotIn([vh.MOTORS, 0x20, 1, 0], sent)                   # the gripper was not touched
         self.assertEqual(sum(1 for c in sent if c[0] == vh.SET_POSITION), 4)   # elbow, m1, m2, shoulder
 
-    def test_a_newer_controller_version_skips_the_extra_mode_messages_and_clears_after_each_48(self):
+    def test_a_newer_controller_version_skips_the_extra_mode_messages_and_drains_each_48(self):
         old, _ = run(Plant(), version=0)
         new, _ = run(Plant(), version=9)
         self.assertGreater(sum(1 for o in old if o.cmd == vh.MODE and o.arg16 == vh.MODE_T),
                            sum(1 for o in new if o.cmd == vh.MODE and o.arg16 == vh.MODE_T))
-        sent = commands(new)
-        first_48 = next(i for i, c in enumerate(sent) if c[0] == vh.SET_POSITION)
-        self.assertEqual(sent[first_48 + 1], [vh.CLEAR, 0, 0, 0])
+        first_48 = next(i for i, out in enumerate(new) if out.cmd == vh.SET_POSITION)
+        clear = next(i for i in range(first_48 + 1, len(new)) if new[i].cmd != vh.NOP)
+        # SCORBASE polls before the clear so the controller has consumed the zero.
+        self.assertGreater(clear, first_48 + 1)
+        self.assertEqual(new[clear].cmd, vh.CLEAR)
 
     def test_starting_on_the_shoulder_switch_drives_off_it_first(self):
         # Shoulder switch band covers the start: the type 16 search must go the other way first.

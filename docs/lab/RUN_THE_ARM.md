@@ -50,6 +50,18 @@ Logs go to `logs\<tool>-<time>.jsonl` by itself (`rehearsal\` when simulated). A
 
 After a jog, the log's `position_delta` says which joint moved and by how many counts. Write the axis mapping down in `logs\NOTES.md`.
 
+### Stack 2 (Python, no DLL)
+
+```powershell
+# probe (read-only)
+.\.venv\Scripts\python.exe -m scorbot.transport.probe --transport device_file --online --reads 200 --log logs\probe-NAME.jsonl
+
+# Home
+.\.venv\Scripts\python.exe scripts\arm.py --transport device_file
+```
+
+Start Home with the arm as SCORBASE leaves it (shoulder switch off); a Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
+
 ## Python API (arm server)
 
 The server keeps one DLL session open (it homes once) and takes commands from Python scripts. Two terminals.
