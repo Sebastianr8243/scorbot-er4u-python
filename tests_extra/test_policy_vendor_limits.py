@@ -55,12 +55,12 @@ def test_base_reaches_vendor_plus_170_beyond_two_degrees():
     assert vendor_degrees(arm)["base"] == pytest.approx(170, abs=0.01)
 
 
-def test_base_past_174_holds_the_frame_at_the_last_allowed_step():
+def test_base_past_174_holds_only_the_base_at_the_last_allowed_step():
     arm = arm_frames()
     walk(arm, {"base": -180})
     assert 173 < vendor_degrees(arm)["base"] <= 174
     before = dict(arm.target)
-    assert arm.act({"base": -180, "roll": 0.1}) == before
+    assert arm.act({"base": -180, "roll": 0.1}) == {**before, "roll": 0.1}
 
 
 def test_encoder_box_binds_even_when_joint_angles_allow_more():
@@ -96,15 +96,54 @@ def test_absolute_session_home_counts_are_included():
     assert abs(arm.target["base"]) < 6
 
 
-def test_coupled_pose_and_clamp_reporting_hold_entire_frame():
+def test_elbow_at_its_window_holds_alone_and_is_reported_clamped():
     arm = arm_frames()
     walk(arm, {"elbow": -100})
     assert 159 < vendor_degrees(arm)["elbow"] <= 160
     before = dict(arm.target)
     new, held = clamp({"elbow": -0.5, "base": 0.1}, before, before,
                       count_guard=arm._vendor_target_problem)
+    assert new == {**before, "base": 0.1}
+    assert held == ["elbow"]
+
+
+def test_shoulder_past_its_window_holds_while_the_base_moves():
+    arm = arm_frames()
+    walk(arm, {"shoulder": 3.5})
+    before = dict(arm.target)
+    new, held = clamp({"shoulder": 0.5, "base": 0.5}, before, before,
+                      count_guard=arm._vendor_target_problem)
+    assert new == {**before, "base": 0.5}
+    assert held == ["shoulder"]
+
+
+def test_a_refused_combination_of_allowed_single_moves_holds_the_whole_frame():
+    before = dict.fromkeys(JOINTS, 0.0)
+    both_up = lambda t: t["base"] > 0 and t["elbow"] > 0  # noqa: E731
+    new, held = clamp({"base": 0.5, "elbow": 0.5, "shoulder": 0}, before, before,
+                      count_guard=both_up)
     assert new == before
-    assert set(held) == {"elbow", "base"}
+    assert set(held) == {"base", "elbow"}
+
+
+
+def test_holding_the_refused_joint_falls_back_to_the_whole_frame_if_the_rest_is_still_refused():
+    before = dict.fromkeys(JOINTS, 0.0)
+    guard = lambda t: t["shoulder"] > 0 or (t["base"] > 0 and t["elbow"] > 0)  # noqa: E731
+    new, held = clamp({"base": 0.5, "elbow": 0.5, "shoulder": 0.5}, before, before,
+                      count_guard=guard)
+    assert new == before
+    assert set(held) == {"base", "elbow", "shoulder"}
+
+def test_w2_replay_base_and_elbow_follow_while_shoulder_holds_at_402_counts():
+    # #281: teleop asks shoulder 5 with the shoulder at its vendor window; base and elbow froze.
+    arm = arm_frames()
+    walk(arm, {"base": 10, "shoulder": 3.5})
+    assert arm.target["base"] == 10
+    walk(arm, {"base": 0, "shoulder": 5, "elbow": -5}, frames=60)
+    assert arm.target["base"] == 0 and arm.target["elbow"] == -5
+    assert arm.target["shoulder"] == 3.5
+    assert counts(arm)["shoulder"] == 402
 
 
 def test_act_refuses_before_connect_or_after_home_is_invalidated():

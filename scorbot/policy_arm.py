@@ -73,8 +73,10 @@ def clamp(delta_deg, target_deg, measured_deg, *, cap_deg=None, step_max_deg=STE
     time (the lead and the overshoot only shrink). Unknown motors, non-finite numbers (delta,
     measured or cap) and missing motors are ignored (the motor holds). A non-finite last target
     raises ``ValueError``: holding it would hand it on. ``cap_deg`` is only for legacy
-    callers; PolicyArm has no degree cap. Its ``count_guard`` refuses the whole frame
-    if either vendor window rejects it, reporting every changed joint as clamped.
+    callers; PolicyArm has no degree cap. When its ``count_guard`` (the vendor windows) refuses
+    the frame, each changed joint whose move alone the guard refuses holds at its last target and
+    the others move. If the result is still refused (joints that only fail together, such as the
+    coupled wrist), the whole frame holds. Held joints are reported as clamped.
     Returns (target, clamped_motors).
     """
     def finite(v):
@@ -108,8 +110,12 @@ def clamp(delta_deg, target_deg, measured_deg, *, cap_deg=None, step_max_deg=STE
             clamped.append(motor)
         out[motor] = wanted
     if count_guard is not None and count_guard(out):
-        clamped.extend(m for m in out if out[m] != target_deg[m] and m not in clamped)
-        return dict(target_deg), clamped
+        changed = [m for m in out if out[m] != target_deg[m]]
+        held = [m for m in changed if count_guard({**target_deg, m: out[m]})]
+        out.update({m: target_deg[m] for m in held})
+        if not held or count_guard(out):
+            held, out = changed, dict(target_deg)
+        clamped.extend(m for m in held if m not in clamped)
     return out, clamped
 
 
