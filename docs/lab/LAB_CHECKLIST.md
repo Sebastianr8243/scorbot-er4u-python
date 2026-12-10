@@ -24,7 +24,12 @@ What the driver package says (`Driver/ERUSB.inf` and `ERUSB.sys` from the privat
 
 1. Red stop within reach, base secured, arm path clear, jaws empty.
 2. `probe --transport auto --online --reads 200 --log logs\probe-reads.jsonl`. Connecting briefly energises then releases the motors, so stay clear. Read the timing line: replies should be ~16 to 25 ms apart; a non-zero `None` count means replies echoed no usable ID.
-3. If the probe is sane: `python scripts/arm.py --transport device_file` (LED check, type `HOME` to Home; add `--jog` and `--stream --acknowledge-supervised-motion` after Home). Stop at the first failure; do not retry blindly.
+3. If the probe is sane, run in this order with the operator at the physical stop at every step (stop at the first FAIL; results are unverified until logged):
+   1. Home: `& $vpy scripts\arm.py --transport device_file` (LED check, type `HOME` to Home), then `& $vpy scripts\arm.py --report logs\<run>.jsonl` (prints PASS/FAIL; a lag warning at 45-50 means little margin before the ~51 drop).
+   2. Jog: `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` on its log. Each leg prints its speed and ms; the log has one `jog_step` row per leg with expected and measured counts per motor and `ok` true/false.
+   3. Direction check: calibration stays the vendor model, no measuring. For each joint, note whether +1 degree moved the way the vendor model expects and write it on the [record sheet](LAB_RECORD_SHEET.md).
+   4. Home 3 more times, noting each report's lag max.
+   5. Only then `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion`.
 4. Stream only after the ladder passes and vendor Home establishes the encoder zero. Travel uses the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured on our arm; lab, stream and policy examples default to no extra cap. `--travel-cap-deg` can add a positive bound without an imposed ceiling. The 5 degree jog ceiling, stream lead/step and speed limits still apply.
 
 Any fault latches the session. After a fault, build a new instance; do not force-close.
@@ -45,6 +50,7 @@ Stack 2 start, Home, 1-degree jogs, and streaming (`scripts/arm.py`; confirms MO
 
 ```powershell
 & $vpy scripts\arm.py --transport device_file                  # Home (real arm, Intelitek's driver)
+& $vpy scripts\arm.py --report logs\<run>.jsonl                # PASS/FAIL, lag max (45-50 warning), and jog_step rows
 & $vpy scripts\arm.py --transport device_file --jog            # Home, then base, shoulder, elbow +1 degree and back (one Enter each)
 & $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion   # Home, then streaming check (HOME_OK, STREAM)
 & $vpy scripts\arm.py --simulate --jog --stream                # no arm
@@ -65,7 +71,7 @@ For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `l
 
 ## 3b. Pass and fail, written before the visit
 
-Run `scripts/arm.py --transport device_file` (with `--jog` and `--stream --acknowledge-supervised-motion` after Home passes) and `scorbot.transport.probe`. Afterwards run `python scripts/lab_summary.py logs\*.jsonl --sheet` for the record sheet.
+Run `scorbot.transport.probe`, then run `scripts/arm.py` in the section 3 order: Home (`& $vpy scripts\arm.py --transport device_file`) and `--report`, `--jog` and `--report` (checking +1 degree direction), Home 3 more times noting each report's lag max, and only then `--stream --acknowledge-supervised-motion`. Every step needs the operator at the physical stop; stop at the first FAIL; results are unverified until logged. Afterwards run `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` for the record sheet.
 
 Each step has its pass line fixed now, so the result cannot be argued afterwards. Stop at the first fail and write it down. The rows marked "no motion" command nothing; the rest move the arm and need a go each time.
 
@@ -85,7 +91,7 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 | Number | How |
 |---|---|
 | Streaming period (the LeRobot frame budget) | P gives the idle gap; the streaming period comes from the `host_monotonic_ns` of the step records in the `scripts/arm.py --stream` log |
-| Counts per degree and direction, per joint | After Home: `scripts/arm.py --transport device_file --jog`, a 1 degree jog per joint read with a phone level (moves) |
+| Direction per joint (calibration stays the vendor model) | After Home: `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` on its log (`jog_step` rows show expected and measured counts per motor); note whether +1 degree moved the way the vendor model expects per joint, no measuring (moves) |
 | Stream lag, overshoot, settle | After G: `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion`, then `scripts/follow_report.py` on its controller log (moves) |
 | Repeatability (proxy) | Run `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion` three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
 | Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
@@ -105,4 +111,4 @@ The same fallback as `RUN_THE_ARM.md` (uninstall the device with "remove the dri
 
 ## 5. Afterwards
 
-Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `python scripts/lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; counts per degree are by hand: the counts `arm.py --jog` prints after each +1 degree, against the phone-level angle). Write what actually happened, including the cancel-test result and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
+Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `& $vpy scripts\lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; row 11 direction check is by hand from the `--jog` run and its `jog_step` rows—whether +1 degree moved the way the vendor model expects per joint, with calibration staying the vendor model and no measuring). Write what actually happened, including the cancel-test result, each Home report's lag max, and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
