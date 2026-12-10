@@ -8,6 +8,8 @@
 
 2026-11-05 cut B (issue #190): the velocity jog no longer uses the source-model window; every motion path has the one vendor limit. 2026-11-03 desk change: Stack 2 jogs, joint moves, streams and PolicyArm use the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured. Vendor Home establishes the required zero; extra travel caps default to None. Requirements: [one-limit](requirements/one-limit.md). No arm run.
 
+Stack 2 Home completed on the real arm on 2026-12-10 03:00Z (stack2 c525617), log logs/arm-real-20261210T030026.jsonl on branch lab-2026-12-09.
+
 ## Evidence scale
 
 | Level | Meaning |
@@ -39,7 +41,7 @@
 |---|---|---|---|---|
 | Connect, handshake, raw state read | E4 | no | `evidence/2026-09-29-idle-capture-handoff.md (in git history)` | Only one idle capture |
 | Legacy home | E4 (failed) | no | `evidence/2026-10-06-lab-logs/ANALYSIS.md (in git history)` | Failed at 4.2 s |
-| Vendor-home port (`scorbot/vendor_home.py`) | E3 | no (gripper end changed 2026-10-31; 3 review rounds, the last still open on ledger PL29) | `tests/fixtures/vendor_home_trace05.json` (lab DLL on the fake, command for command), the full Stack 2 bring-up on the pipe fake, [`protocol/LEDGER.md`](protocol/LEDGER.md) | Next lab visit (date not set): steps T, S, P, X and G in `lab/LAB_CHECKLIST.md` (`scripts/lab_day.py` runs them) |
+| Vendor-home port (`scorbot/vendor_home.py`) | E3 | no (gripper end changed 2026-10-31; 3 review rounds, the last still open on ledger PL29) | `tests/fixtures/vendor_home_trace05.json` (lab DLL on the fake, command for command), the full Stack 2 bring-up on the pipe fake, [`protocol/LEDGER.md`](protocol/LEDGER.md) | Start the arm with `python scripts/arm.py --transport device_file` (`scripts/lab_day.py` removed 2026-12) |
 | Packet codec (`scorbot/transport/`) | E3 | no | `tests/test_transport_codec.py` | Not wired into `Scorbot` |
 | Joint jog, streaming, gripper, software stop | E2 | no | `tests/`, `tests_extra/` | Never ran on the arm |
 | Streaming soak on the desk fake | E2 | no | 2026-11-09: `scripts/stream_soak.py`, `tests_extra/test_stream_soak.py`, [requirements](requirements/stream-soak.md); replaces PL12's uncommitted scratch stream trial with repeatable fault injection and packet JSONL | All five fault scenarios pass on the desk: reply-age watchdog, repeat tolerance and exact stream hold through recovery/queued motors-off. Fake Home uses a packet clock. Still unverified on the arm |
