@@ -30,7 +30,6 @@ TARGETS = {
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
     ("sim", "view"): ("script", "examples/mujoco_twin_view.py"),
-    ("jog", "preview"): ("script", "examples/preview_jog.py"),
     ("lab", "watch"): ("script", "scripts/watch_lab_log.py"),
     ("lab", "summary"): ("script", "scripts/lab_summary.py"),
     ("analyze", "review-logs"): ("script", "scripts/review_lab_logs.py"),
@@ -46,7 +45,6 @@ DESCRIPTIONS = {
     "ai rollout": "Print a LeRobot rollout command for the lab PC",
     "sim check": "Check the LeRobot simulation pipeline",
     "sim view": "View the simulated arm",
-    "jog preview": "Preview a jog without moving the arm",
     "lab watch": "Watch a lab log",
     "lab summary": "Summarize lab measurements",
     "analyze review-logs": "Review lab logs",
@@ -277,7 +275,7 @@ def _help(group=None):
     else:
         print("Scorbot (Stack 2)")
         print("  scorbot doctor                         Check setup without opening the controller")
-        for command in ("sim check", "sim view", "jog preview", "setup lerobot"):
+        for command in ("sim check", "sim view", "setup lerobot"):
             print(f"  scorbot {command:<30} {DESCRIPTIONS[command]}")
         print("  scorbot record                         Print the LeRobot simulation record command")
         print("More tools: scorbot ai --help, scorbot lab --help, scorbot analyze --help")

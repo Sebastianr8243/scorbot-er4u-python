@@ -30,7 +30,6 @@ EXPECTED_TARGETS = {
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
     ("sim", "view"): ("script", "examples/mujoco_twin_view.py"),
-    ("jog", "preview"): ("script", "examples/preview_jog.py"),
     ("lab", "watch"): ("script", "scripts/watch_lab_log.py"),
     ("lab", "summary"): ("script", "scripts/lab_summary.py"),
     ("analyze", "review-logs"): ("script", "scripts/review_lab_logs.py"),
@@ -200,11 +199,11 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         lines = result.stdout.splitlines()
         positions = []
-        for command in ("doctor", "sim check", "sim view", "jog preview", "setup lerobot", "record"):
+        for command in ("doctor", "sim check", "sim view", "setup lerobot", "record"):
             matches = [i for i, line in enumerate(lines) if line.startswith(f"  scorbot {command} ")]
             self.assertEqual(len(matches), 1, result.stdout)
             positions.extend(matches)
-        self.assertEqual(len(set(positions)), 6, result.stdout)
+        self.assertEqual(len(set(positions)), 5, result.stdout)
         self.assertIn("scorbot ai --help", result.stdout)
         self.assertIn("scorbot lab --help", result.stdout)
         self.assertIn("scorbot analyze --help", result.stdout)
