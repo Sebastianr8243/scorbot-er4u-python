@@ -67,7 +67,7 @@ class LinkPacingTests(unittest.TestCase):
 
     def test_a_controller_slower_than_measured_still_never_overflows(self):
         # 23.8 to 23.9 ms was measured; pacing at exactly that left no margin (a 26 ms controller reached 57).
-        for period in (0.026, 0.028, 0.030):
+        for period in (0.026, 0.028, 0.030, 0.031):
             with self.subTest(period=period):
                 self.lib.pace_reset()
                 link = ControllerModel(period_s=period)

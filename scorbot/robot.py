@@ -927,7 +927,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 if trace is not None:
                     packets, dropped = trace.stop()
                     trace_ok = self._record_after_motion("motion_trace", joint=joint, packets=packets,
-                                                         dropped_packets=dropped)
+                                                         dropped_packets=dropped, failed_calls=trace.failed_calls)
             if not trace_ok:
                 raise ScorbotError(self._fault)
             if stopped:

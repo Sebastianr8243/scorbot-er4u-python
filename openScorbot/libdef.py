@@ -481,7 +481,7 @@ def filter(msg, setup):
 #
 # The controller takes about 24 ms per message and dropped its backlog at about 51 (PL117). Pace from the first
 # write to avoid building a backlog during connect (PL126). Bypass the added wait during a stop.
-CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
+CONTROLLER_PERIOD = 0.035	# matches scorbot.pacing.CONTROLLER_PERIOD_S (PL134)
 LINK_DRAIN_PERIOD = 0.040	# Home queue drains above both measured periods: 24 ms (PL117), ~31 ms (PL126).
 CLEAR = 0x47	# During Home the write after a CLEAR follows at once, as SCORBASE's do (PL129).
 _link = {"last_write": None, "stop_check": None, "after_clear": False}

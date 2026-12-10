@@ -40,6 +40,9 @@ class PacketTrace:
         self._packets = None
         self._keep = "first"
         self._dropped = 0
+        self._failed = None
+        self.failed_calls: list[dict] = []
+        """USB calls that raised while recording, as of the last ``stop``: direction, perf start/end, error (#304)."""
 
     def start(self, keep: str = "first") -> None:
         if keep not in ("first", "last"):
@@ -48,13 +51,22 @@ class PacketTrace:
             self._keep = keep
             self._packets = deque(maxlen=self.limit) if keep == "last" else []
             self._dropped = 0
+            self._failed = deque(maxlen=self.limit)
 
     def stop(self) -> tuple[list[dict], int]:
         """Stop recording; return the packets and how many were dropped."""
         with self._lock:
             packets, dropped = list(self._packets or []), self._dropped
-            self._packets = None
+            self.failed_calls = list(self._failed or [])
+            self._packets = self._failed = None
             return packets, dropped
+
+    def add_failure(self, direction: str, perf_ns, error: BaseException) -> None:
+        """A USB call that raised: kept apart from the packets, which readers pair as out/in with bytes."""
+        with self._lock:
+            if self._failed is not None:
+                self._failed.append({"direction": direction, "perf_start_ns": perf_ns[0], "perf_end_ns": perf_ns[1],
+                                     "error": f"{type(error).__name__}: {error}"})
 
     def add(self, direction: str, data, host_monotonic_ns: int | None = None, perf_ns=None) -> None:
         """``perf_ns``: optional (start, end) of the USB call on ``time.perf_counter_ns``, which resolves under 1 ms
@@ -96,7 +108,11 @@ class TrackedOutputEndpoint:
     def write(self, data, timeout=None):
         self.last_attempted_id = data[0] if data else None
         start = time.perf_counter_ns()
-        result = self._endpoint.write(data, timeout)
+        try:
+            result = self._endpoint.write(data, timeout)
+        except BaseException as exc:
+            self._trace.add_failure("out", (start, time.perf_counter_ns()), exc)
+            raise
         end = time.perf_counter_ns()
         if isinstance(result, int) and result != len(data):
             self.short_writes += 1
@@ -134,7 +150,12 @@ class TrackedInputEndpoint:
 
     def read(self, buffer, timeout=None):
         start = time.perf_counter_ns()
-        result = self._endpoint.read(buffer, timeout)
+        try:
+            result = self._endpoint.read(buffer, timeout)
+        except BaseException as exc:
+            if self._trace is not None:
+                self._trace.add_failure("in", (start, time.perf_counter_ns()), exc)
+            raise
         end = time.perf_counter_ns()
         size = result if isinstance(result, int) else len(result)
         if size != len(buffer):
