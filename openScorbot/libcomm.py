@@ -517,7 +517,8 @@ def stream_targets(b_1, epout, epin, buffer, cola_read, cola_orden, source, pace
 	stopped = False
 	queue_target = getattr(source, "queue_limit", None)	# a Stream keeps MOTION_BUFFERS queued (PL130, #272)
 	while io_error is None:
-		step = source(bytes(buffer))
+		# A queueing source is also told the ID this reply answers, to match it to its setpoint (PL124).
+		step = source(bytes(buffer)) if queue_target is None else source(bytes(buffer), b_1)
 		if step[0] == "end":
 			break
 		if step[0] != "send":
