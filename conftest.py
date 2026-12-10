@@ -39,8 +39,8 @@ def _cache_config_reads():
     write-to-read gap on the real arm). Under the fake clock it only burns CPU, about half
     of a Home test. The suite never writes data.json after ``setup``, so a cache is exact.
     Each call returns a fresh copy, as the real read does, so a caller can mutate it, and
-    still yields the GIL as the file read did: tests that stub the worker loops' sleeps out
-    rely on that yield, or a worker spins and starves the test thread.
+    still yields the GIL in worker threads as the file read did: tests that stub the worker
+    loops' sleeps out rely on that yield, or a worker spins and starves the test thread.
     Both module copies are patched: ``openScorbot.conf`` and the bare ``conf`` that
     ``Scorbot._legacy`` imports.
     """
@@ -62,7 +62,8 @@ def _cache_config_reads():
         data = json.loads(module.CONFIG_PATH.read_text(encoding="utf-8"))
 
         def read(a, b, data=data):
-            real_sleep(0)
+            if threading.current_thread() is not threading.main_thread():
+                real_sleep(0)   # only worker threads need the yield; it is costly under full load
             return copy.deepcopy(data[a][b])
 
         read.cached_for_tests = True
