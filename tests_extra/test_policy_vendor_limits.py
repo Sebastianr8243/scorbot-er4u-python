@@ -126,6 +126,15 @@ def test_a_refused_combination_of_allowed_single_moves_holds_the_whole_frame():
     assert set(held) == {"base", "elbow"}
 
 
+
+def test_holding_the_refused_joint_falls_back_to_the_whole_frame_if_the_rest_is_still_refused():
+    before = dict.fromkeys(JOINTS, 0.0)
+    guard = lambda t: t["shoulder"] > 0 or (t["base"] > 0 and t["elbow"] > 0)  # noqa: E731
+    new, held = clamp({"base": 0.5, "elbow": 0.5, "shoulder": 0.5}, before, before,
+                      count_guard=guard)
+    assert new == before
+    assert set(held) == {"base", "elbow", "shoulder"}
+
 def test_w2_replay_base_and_elbow_follow_while_shoulder_holds_at_402_counts():
     # #281: teleop asks shoulder 5 with the shoulder at its vendor window; base and elbow froze.
     arm = arm_frames()
