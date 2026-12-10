@@ -128,25 +128,30 @@ class CommandTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 2.0)
 
     @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")
-    def test_disconnect_after_sync_crash_does_not_queue_exit(self):
+    def test_disconnect_after_sync_crash_with_no_byte_to_reseat_closes_and_says_motors_off_unconfirmed(self):
         class DeadThread:
             def is_alive(self):
                 return False
 
         class SpinningWorker:
+            def __init__(self):
+                self.waited = 0.0
+
             def is_alive(self):
                 return True
 
             def join(self, timeout):
-                raise AssertionError("must not wait on a worker with no sequence byte")
+                self.waited += timeout or 0
 
         self.robot._fault = "USB sync worker stopped: test"
         self.robot._sync_thread = DeadThread()
-        self.robot._command_thread = SpinningWorker()
-        with patch("usb.util.dispose_resources") as dispose:
+        self.robot._command_thread = worker = SpinningWorker()
+        self.robot._command_waiting.set()     # the worker waits for the sequence byte the dead sync worker took
+        with patch("usb.util.dispose_resources") as dispose, patch("sys.stderr") as stderr:
             self.robot.disconnect()
             dispose.assert_called_once()
-        self.assertTrue(self.robot._commands.empty())
+        self.assertLess(worker.waited, 1.0)   # no packet ID was ever sent, so there is nothing to re-seat
+        self.assertTrue(any("motors-off NOT confirmed" in str(call) for call in stderr.write.call_args_list))
         self.assertIsNone(self.robot._device)
 
     def test_sync_worker_normal_exit_is_not_a_fault(self):

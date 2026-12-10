@@ -1,13 +1,22 @@
-"""SD01-SD07 (docs/requirements/safe-shutdown.md): motors-off after any failure. Fake endpoints only; never the arm."""
+"""SD01-SD07 (docs/requirements/safe-shutdown.md): motors-off after any failure, Ctrl+C included. Fake endpoints
+only; never the arm."""
 
+import contextlib
+import io
+import json
+from pathlib import Path
 import queue
+import tempfile
+import threading
 import time
+from types import SimpleNamespace
 import unittest
 from importlib.util import find_spec
 from unittest import mock
 
 from scorbot import Scorbot
 from scorbot.lab.dry_link import DryLink, DryScorbot
+from scorbot.transport.device_file import DeviceLinkError
 from tests.test_stream_usb_error import FailWritesWire, Source, answer
 
 
@@ -196,6 +205,138 @@ class ConnectInterruptTests(unittest.TestCase):
         self.assertIsNone(robot._device)
         self.assertIsNotNone(robot._fault)
         self.assertTrue(robot._cancel_event.is_set())
+
+
+
+# Ctrl+C during an order (lab run 2026-12-10 00:19Z, logs/arm-real-20261210T001914.jsonl on lab-2026-12-09): the
+# sync worker's next idle write failed (Win32 error 5) and it died holding the packet sequence byte, so the
+# motors-off queued at the interrupt never ran and disconnect gave up with the link open, silently.
+VENDOR_HOME_ORDER = 22
+MOTORS_OFF = b"\x42\xff\x00"   # motorsoff(4): the "all motors off" message of the 26-message off group
+UNCONFIRMED = "motors-off NOT confirmed: use the red stop / check the MOTORS LED"
+
+
+@unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
+class CtrlCDuringOrderTests(unittest.TestCase):
+    def setUp(self):
+        real_sleep = time.sleep
+        patch = mock.patch("time.sleep", lambda seconds: real_sleep(0))
+        patch.start()
+        self.addCleanup(patch.stop)
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.log = Path(directory.name) / "arm.jsonl"
+        self.robot = DryScorbot(command_timeout=30, log_path=self.log)
+        for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
+                                         SimpleNamespace(sleep=lambda seconds: None)),
+                       mock.patch("scorbot.lab.dry_link.time", SimpleNamespace(
+                           monotonic=time.monotonic, sleep=lambda seconds: None))):
+            target.start()
+            self.addCleanup(target.stop)
+        self.robot.connect()
+        self.addCleanup(self._cleanup)
+        self.robot.enable()
+
+    def _cleanup(self):
+        with contextlib.suppress(Exception):
+            self.robot.disconnect()
+
+    def events(self):
+        return [json.loads(line)["event"] for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def ctrl_c_during_home(self, sync_write_fails):
+        """Ctrl+C after 40 home packets; then ``sync_write_fails(n)`` says whether the sync worker's n-th write fails."""
+        link = self.robot.dry_link
+        out = link.endpoint_out
+        real_write = out.write
+        state = {"interrupted": False, "sync_writes": 0, "failed_at": None}
+
+        def write(data, timeout=None):
+            if state["interrupted"] and threading.current_thread().name == "scorbot-sync":
+                state["sync_writes"] += 1
+                if sync_write_fails(state["sync_writes"]):
+                    if state["failed_at"] is None:
+                        state["failed_at"] = len(link.sent)
+                    raise DeviceLinkError("USB I/O failed: Win32 error 5: WriteFile")
+            return real_write(data, timeout)
+
+        real_next = self.robot._next_result
+
+        def next_result(timeout, **kwargs):
+            if not state["interrupted"] and not kwargs and self.home_started.is_set():
+                deadline = time.monotonic() + 10
+                while len(link.sent) < self.home_start + 40 and time.monotonic() < deadline:
+                    time.sleep(0.001)
+                state["interrupted"] = True
+                raise KeyboardInterrupt
+            return real_next(timeout, **kwargs)
+
+        self.home_started = threading.Event()
+        real_command = self.robot._command
+
+        def command(payload, **kwargs):
+            if payload[0] == VENDOR_HOME_ORDER:
+                self.home_start = len(link.sent)
+                self.home_started.set()
+            return real_command(payload, **kwargs)
+
+        stderr = io.StringIO()
+        with mock.patch.object(out, "write", side_effect=write), \
+                mock.patch.object(self.robot, "_next_result", side_effect=next_result), \
+                mock.patch.object(self.robot, "_command", side_effect=command), \
+                contextlib.redirect_stderr(stderr):
+            with self.assertRaises(KeyboardInterrupt):
+                self.robot.vendor_home()
+            # On the lab PC the sync worker's failed write came 0.8 s after the interrupt, before the exit order.
+            deadline = time.monotonic() + 5
+            while state["failed_at"] is None and time.monotonic() < deadline:
+                time.sleep(0.001)
+            self.assertIsNotNone(state["failed_at"], "the sync worker never wrote after the interrupt")
+            started = time.monotonic()
+            error = None
+            try:
+                self.robot.disconnect()
+            except Exception as exc:     # noqa: BLE001 - the assertion below says what went wrong
+                error = exc
+            took = time.monotonic() - started
+        return state, stderr.getvalue(), error, took
+
+    def test_a_sync_write_failing_once_after_ctrl_c_still_sends_motors_off_and_closes(self):
+        state, stderr, error, took = self.ctrl_c_during_home(lambda n: n == 1)
+        link = self.robot.dry_link
+        self.assertIsNotNone(state["failed_at"], "the sync worker never wrote after the interrupt")
+        self.assertIsNone(error, f"disconnect raised: {error}")
+        after = link.sent[state["failed_at"]:]
+        self.assertTrue(any(p[4:7] == MOTORS_OFF for p in after),
+                        "no motors-off reached the link after the sync worker's failed write")
+        self.assertTrue(link.closed)
+        self.assertIsNone(self.robot._device)
+        self.assertLess(took, 5)
+        self.assertNotIn(UNCONFIRMED, stderr)
+
+    def test_a_dead_link_after_ctrl_c_says_motors_off_is_not_confirmed(self):
+        link = self.robot.dry_link
+
+        def dead_after_interrupt(n):
+            # From the sync worker's first idle write on, every write fails, as on the lab PC.
+            link.endpoint_out.write.side_effect = dead
+            return True
+
+        def dead(data, timeout=None):
+            raise DeviceLinkError("USB I/O failed: Win32 error 5: WriteFile")
+
+        state, stderr, error, took = self.ctrl_c_during_home(dead_after_interrupt)
+        self.assertIn(UNCONFIRMED, stderr)
+        self.assertIn("motors_off_unconfirmed", self.events())
+        self.assertTrue(link.closed, "both workers are gone, so the link must be closed")
+        self.assertLess(took, 15)
+
+    def test_ctrl_c_sets_the_stop_event_jogs_and_the_clamp_end_on(self):
+        with mock.patch.object(self.robot, "_next_result", side_effect=KeyboardInterrupt), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                self.robot._command([4, 1, 1])
+        self.assertTrue(self.robot._stop_event.is_set())
 
 
 if __name__ == "__main__":
