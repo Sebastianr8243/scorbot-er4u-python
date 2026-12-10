@@ -36,7 +36,7 @@ If activation is unavailable, call `python.exe`, `lerobot-record.exe` and `lerob
 2. Record two 20 s episodes at 10 fps with 5 s to reset between them. Use a fresh dataset root under `rehearsal/` each run. Both cameras are 320x240; images are saved without video encoding and nothing is pushed to the hub. 
 
 ```powershell
-lerobot-record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_joint_keys `
+python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_joint_keys `
   --robot.cameras="{front: {type: scorbot_twin, camera: front, width: 320, height: 240}, wrist: {type: scorbot_twin, camera: wrist, width: 320, height: 240}}" `
   --dataset.repo_id=local/my_first_sim_demo --dataset.root=rehearsal/my_first_sim_demo --dataset.single_task="move the arm" `
   --dataset.push_to_hub=false --dataset.num_episodes=2 --dataset.episode_time_s=20 --dataset.reset_time_s=5 --dataset.fps=10 `
@@ -107,7 +107,7 @@ lerobot-teleoperate --robot.type=scorbot --robot.simulate=false --robot.real_arm
 Real arm, record with a webcam:
 
 ```powershell
-lerobot-record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
+python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
   --robot.log_dir=logs/lerobot-real `
   --robot.cameras="{front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}" `
   --teleop.type=scorbot_joint_keys `
@@ -123,7 +123,7 @@ The webcam commands are unverified: no webcam has been run with this robot.
 `type: scorbot_twin` (`sim_cameras.py`, needs `mujoco`; 3.17.0 used) renders the MuJoCo twin (`scorbot/mujoco_twin.py`). On every `get_observation` the robot reads the simulator's five encoder counts and `gripper.pos` together, turns the counts into the twin's joint angles through `scorbot.source_model` (`mujoco_twin.chain_angles`: the elbow motor sets the forearm's angle to the floor and the wrist motors the gripper's, so it is not degrees from home plus the home angle), poses arm and jaw under one lock (`set_pose`, `set_jaw`, no physics step) and renders the cameras. Each frame shows the pose and jaw opening in the same observation. Frames are `uint8` `(height, width, 3)` RGB, at most 640x480.
 
 ```powershell
-lerobot-record --robot.type=scorbot --robot.simulate=true `
+python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=true `
   --robot.cameras="{front: {type: scorbot_twin, camera: front, width: 320, height: 240}, wrist: {type: scorbot_twin, camera: wrist, width: 320, height: 240}}" `
   ...   # the rest as above
 ```
@@ -146,6 +146,12 @@ resize decoded frames locally; fps describes the requested recording rate and do
 not reconfigure the ESP32. `timeout_s` defaults to 2 seconds. The background reader
 keeps only the newest frame; missing fresh frames raise a timeout. Tested against a
 local synthetic MJPEG server; **unverified on real ESP32 hardware**.
+
+## Recorded action and clamp count
+
+`python -m lerobot_robot_scorbot.record` takes the same arguments as `lerobot-record` and is the command these docs use. `lerobot-record` (0.7.0) writes the teleoperator's action to the dataset, not the one `send_action` returned (LeRobot's own TODO). So `send_action` writes what it sent into the action dict it was given, which LeRobot records after the call: the dataset's action is what the arm was sent, clamped or not. The wrapper refuses to start if LeRobot's default pipelines stop passing that dict through, and after each recorded episode it logs `scorbot: N clamped frames this episode`. `ScorbotRobot.last_clamped` names the joints the last call sent short of the ask; `clamped_frames` counts such calls since construction. The keyboard and scripted teleoperators return a fresh dict each frame, so writing into it changes nothing they keep. LeRobot's installed files are not changed.
+
+Known limit: the guard (`PolicyArm`, unchanged) keeps the target within 1.5 degrees of the measured joint, and the stream must be able to stop within that at the vendor's acceleration (MaxAccel / 1.5). That caps tracking at about 12 deg/s on the base and 14 deg/s on the shoulder, whatever `step_limit` or `speed_pct` is. In the simulator a 30 deg/s base sweep at 30 fps is clamped on nearly every frame; the dataset then records the slower sent path. Derived from vendor priors and the simulator; **unverified on the arm**.
 
 ## Shape
 

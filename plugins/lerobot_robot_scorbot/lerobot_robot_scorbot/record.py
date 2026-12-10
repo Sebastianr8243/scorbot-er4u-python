@@ -1,0 +1,39 @@
+"""``lerobot-record`` plus one log line per recorded episode: how many frames the Scorbot step guard clamped.
+
+    python -m lerobot_robot_scorbot.record <the same arguments as lerobot-record>
+
+``ScorbotRobot.send_action`` writes what it sent into the action dict it was given, and lerobot-record
+(0.7.0) records that dict after the call, so the dataset's action is what the arm was sent. That holds
+only while LeRobot's default pipelines pass the dict through unchanged; this refuses to start otherwise.
+LeRobot's installed files are not changed; ``record_loop`` is wrapped in this process only.
+"""
+
+import logging
+
+
+def _check_same_dict():
+    from lerobot.processor import make_default_processors
+    teleop, robot, _ = make_default_processors()
+    action, obs = {"base.pos": 0.0}, {}
+    if robot((teleop((action, obs)), obs)) is not action:
+        raise RuntimeError("This lerobot copies the action between teleoperator and robot, so the dataset "
+                           "would record the asked action, not the sent one. Check lerobot_record.record_loop.")
+
+
+def main():
+    from lerobot.scripts import lerobot_record
+    _check_same_dict()
+    loop = lerobot_record.record_loop
+
+    def record_loop(*, robot, dataset=None, **kw):
+        before = robot.clamped_frames
+        loop(robot=robot, dataset=dataset, **kw)
+        if dataset is not None:     # the reset phase records nothing
+            logging.info("scorbot: %d clamped frames this episode", robot.clamped_frames - before)
+
+    lerobot_record.record_loop = record_loop
+    lerobot_record.main()
+
+
+if __name__ == "__main__":
+    main()

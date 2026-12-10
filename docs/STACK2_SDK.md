@@ -94,7 +94,7 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 | `examples/kinematics_check.py` | | No | Offline kinematics |
 | `examples/lerobot_sim_check.py` | `scorbot sim check` | No | Check the LeRobot simulation pipeline in its separate venv |
 | `examples/mujoco_twin_view.py` | `scorbot sim view` | No | View the simulated arm |
-| `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command |
+| `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command (`python -m lerobot_robot_scorbot.record`, `lerobot-record` plus a clamp count) |
 | `scripts/review_lab_logs.py` | `scorbot analyze review-logs` | No | Review lab logs (`--idle`, `--bench`, `--stream`, `--gripper`) |
 | `scripts/follow_report.py` | `scorbot analyze follow` | No | Measure streamed target lag |
 | `scripts/usb_trace.py` | `scorbot analyze usb-trace` | No | Read USB captures |
