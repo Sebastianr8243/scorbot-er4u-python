@@ -17,7 +17,6 @@ scorbot = "scorbot.cli:main"
 [project.optional-dependencies]
 windows = ["libusb-package"]
 test = ["hypothesis>=6.100,<7"]
-gui = ["PyQt5>=5.15,<6"]
 # Ruckig, the jerk-limited trajectory generator behind Scorbot.start_stream
 # (scorbot/streaming.py). Jogs work without it.
 planning = ["ruckig>=0.12,<1"]

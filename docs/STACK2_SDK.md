@@ -72,7 +72,7 @@ Python script
    -> original ER-4U controller
 ```
 
-The original code remains under `openScorbot/`. The new adapter is under `scorbot/`. See [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) for the system review, known gaps, and the path toward a research SDK. The old PyQt GUI is retained as reference code; it is not the SDK interface.
+The original code remains under `openScorbot/`. The new adapter is under `scorbot/`. See [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) for the system review, known gaps, and the path toward a research SDK. The old PyQt GUI was removed in #290 (it is in git history).
 
 ## Scripts and examples
 

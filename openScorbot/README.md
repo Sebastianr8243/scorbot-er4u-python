@@ -1,6 +1,6 @@
 # openScorbot/ (legacy protocol backend)
 
-Original OpenScorbot code (University of La Laguna, GPL-3.0) that builds and sends every USB packet. Treat it as a frozen legacy backend. The SDK in `scorbot/` wraps it; the PyQt GUI (`gui.py`, `main.py`, `open_SCB.ui`) is reference code only. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
+Original OpenScorbot code (University of La Laguna, GPL-3.0) that builds and sends every USB packet. Treat it as a frozen legacy backend. The SDK in `scorbot/` wraps it. The original PyQt GUI (`gui.py`, `main.py`, `open_SCB.ui`, its images and the GUI functions at the end of `libdef.py`) was removed in #290; it is in git history. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
 
 ## Hard rules
 
@@ -11,9 +11,9 @@ Original OpenScorbot code (University of La Laguna, GPL-3.0) that builds and sen
 
 ## How it is loaded
 
-- Modules use bare imports (`import libdef`, `import conf`). `scorbot.Scorbot._legacy(name)` prepends this directory to `sys.path` and imports them. Never convert them to package-relative imports without moving every caller (`gui.py`, `main.py` run from inside this directory rely on the bare form). `fit_calibration.py` imports `openScorbot.motion_profile` as a package; that file has no bare imports and must keep it that way.
+- Modules use bare imports (`import libdef`, `import conf`). `scorbot.Scorbot._legacy(name)` prepends this directory to `sys.path` and imports them. Never convert them to package-relative imports without moving every caller. `fit_calibration.py` imports `openScorbot.motion_profile` as a package; that file has no bare imports and must keep it that way.
 - `libdef.py` imports `usb.core` at top level, so importing it needs PyUSB. It also does `from math import *` and `from numpy import *`, which shadow builtins (`round`, `abs`, `sum`...). Use `builtins.round` as the file does; do not add new code that calls bare `round`.
-- Indentation differs per file. Tabs: `gui.py`, `libcomm.py`, `libdef.py`, `libhex.py`, `libsync.py`. Spaces: `conf.py`, `motion_profile.py`, `moveXYZ.py`, `setHome.py`. Match the file. Many comments are Spanish.
+- Indentation differs per file. Tabs: `libcomm.py`, `libdef.py`, `libhex.py`, `libsync.py`. Spaces: `conf.py`, `motion_profile.py`, `moveXYZ.py`, `setHome.py`. Match the file. Many comments are Spanish.
 
 ## Config: conf.py and data.json
 
@@ -46,4 +46,3 @@ Pure functions: `python -m unittest tests.test_legacy_properties tests.test_moti
 
 - Do not refactor for style, translate comments, or reformat whole files; diffs must stay reviewable against upstream and against the fingerprint.
 - Do not add a new command code to `execute` for the SDK without evidence (a captured trace, or the vendor disassembly under the rule above) and a gate in `Scorbot`.
-- Do not touch `gui.py` to change SDK behavior; it needs PyQt5 (`gui` extra) and opens USB on start.

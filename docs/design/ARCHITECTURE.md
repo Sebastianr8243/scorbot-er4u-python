@@ -81,7 +81,6 @@ Solid arrows are runtime data flow. Dashed arrows are read-only or offline: watc
 | Session replay reader | Loads a recorded session with integrity findings | `scorbot/session/replay.py` |
 | Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL plus MCAP | `scripts/arm.py`, `examples/record_raw_state.py` |
 | Read-only tools | Live follow of the JSONL, log review, USBPcap parse | `scripts/watch_lab_log.py`, `scripts/review_lab_logs.py`, `scripts/usb_trace.py` |
-| Legacy GUI | Original UI, reference only; the SDK does not import it | `openScorbot/gui.py:main`, `set_conection` |
 
 Controller-neutral `ControllerBackend` and `backends/` from the earlier proposal do not exist; the seam is `Scorbot._input`/`_commands`/`_results`, which `SimulatedScorbot` swaps.
 
