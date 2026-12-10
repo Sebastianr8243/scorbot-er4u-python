@@ -18,4 +18,4 @@ Stop-Process -Id $p.Id
 Start-Sleep -Seconds 1
 Get-Item $out | Format-List FullName, Length, LastWriteTime
 Write-Host "Done. If Length is only a few hundred bytes the controller is on another hub: rerun with -Device \\.\USBPcap2."
-Write-Host "Tell the lab Claude to commit it."
+Write-Host "Commit the filtered capture (see docs/lab/USB_CAPTURE.md)."
