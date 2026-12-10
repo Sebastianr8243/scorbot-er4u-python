@@ -172,7 +172,8 @@ class Wiring(unittest.TestCase):
         with mock.patch.object(VendorHomeSource, "_send", new=staticmethod(record)):
             result = self.robot.move_joint_vendor(target, total_ms=total_ms)
         wire = self.robot.dry_link.sent[begin:]
-        index = wire.index(packets[0])
+        # The 8-bit message ID wraps, so an earlier idle poll can equal packets[0]: find the whole run.
+        index = next((i for i in range(len(wire)) if wire[i:i + len(packets)] == packets), wire.index(packets[0]))
         self.assertEqual(wire[index:index + len(packets)], packets)
         return packets, result
 

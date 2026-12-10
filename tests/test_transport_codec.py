@@ -281,6 +281,11 @@ class _LegacyMixin:
         # conf.readData re-reads data.json on every call; read the length once.
         cls.msg_len_hex = cls.conf.readData("general", "MSG_LEN")
 
+    def setUp(self):
+        # These tests compare bytes. The link gap libdef.check waits out (30 ms per message) is
+        # checked with a fake controller in test_link_pacing, as test_legacy_golden does.
+        self.enterContext(patch.object(self.lib, "CONTROLLER_PERIOD", 0))
+
     def legacy_packet(self, text):
         """What libdef.set_msg turns ``text`` into before writing it."""
         return bytes.fromhex(self.lib.fill_msg(text, self.msg_len_hex))

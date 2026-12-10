@@ -9,6 +9,7 @@ from scorbot.state import decode_state
 from scorbot.transport.codec import IDLE, build_out
 from scorbot.transport.device_file import DeviceLinkError
 from scorbot.vendor_home_model import Plant
+from tests.link_waits import skip_link_waits
 
 
 class DryLinkTests(unittest.TestCase):
@@ -56,6 +57,7 @@ class DryLinkTests(unittest.TestCase):
 
     def test_real_connect_and_legacy_threads_use_only_the_injected_link(self):
         robot = DryScorbot()
+        skip_link_waits(self, robot._legacy("libdef"))   # the subject is which link is used, not pacing
         with mock.patch("scorbot.transport.device_file.Win32Api", side_effect=AssertionError("device")):
             with robot:
                 self.assertTrue(robot._sync_thread.is_alive())
