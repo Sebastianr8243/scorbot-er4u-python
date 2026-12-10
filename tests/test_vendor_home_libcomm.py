@@ -345,13 +345,20 @@ class VendorHomeRunTests(unittest.TestCase):
         # #304: host stalls of 31-172 ms sat between the first and second write after a CLEAR on the arm.
         # Timing may move; what is sent may not: the non-NOP sequence still matches the recorded DLL trace.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
+        stalled = []
 
         def stall(wire, seconds):
-            if seconds > 0 and len(wire.sent) > 1 and wire.sent[-2][4] == vh.CLEAR:
+            if seconds > 0 and len(wire.sent) > 1 and wire.sent[-2][4] == vh.CLEAR and stalled[-1:] != [len(wire.sent)]:
                 wire.now += 0.050
+                stalled.append(len(wire.sent))
 
         wire, results = self.run_draining(source, on_sleep=stall)
         self.assertTrue(source.ok, source.error)
+        clears = [i for i, data in enumerate(wire.sent[:-2]) if data[4] == vh.CLEAR]
+        self.assertTrue(clears)
+        self.assertEqual(stalled, [i + 2 for i in clears])        # one stall after every post-CLEAR write
+        for i in clears:
+            self.assertGreaterEqual(wire.write_starts[i + 2] - wire.write_starts[i + 1], 0.050)
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
 
