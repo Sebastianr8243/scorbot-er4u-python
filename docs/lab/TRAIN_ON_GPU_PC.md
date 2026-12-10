@@ -91,10 +91,10 @@ CPU performance are **unverified**. A no-GPU lab PC may be too slow.
 
 ## Cameras and later options
 
-- Test a USB webcam with `scorbot camera check`. USB compatibility, mounting and
+- Find and test a USB webcam with LeRobot's `lerobot-find-cameras opencv`. USB compatibility, mounting and
   frame rate are **unverified** for the lab camera.
 - The Seeed XIAO ESP32S3 Sense is a WiFi camera candidate. An MJPEG firmware stream
-  could use `scorbot camera check --url http://CAMERA/STREAM`; firmware, URL,
+  could use the plugin's `mjpeg` camera type with `http://CAMERA/STREAM`; firmware, URL,
   LeRobot `mjpeg` type and compatibility are **unverified**. Use the firmware's
   actual stream URL, not this placeholder.
 - Longer term: Intel RealSense D405, LeRobot type `intelrealsense`. Camera support

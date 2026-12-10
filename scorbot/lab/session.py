@@ -194,9 +194,9 @@ class LabSession:
         """Start the optional session camera; a failure only means no video."""
         if self.camera_factory is None:
             return
-        from .camera import LabCamera
-        camera = LabCamera(self.camera_factory)
         try:
+            from .camera import LabCamera    # scorbot.camera is gone: an ImportError means no video
+            camera = LabCamera(self.camera_factory)
             camera.start(self._writer)
         except Exception as error:
             self._write("camera_unavailable", error=f"{type(error).__name__}: {error}")

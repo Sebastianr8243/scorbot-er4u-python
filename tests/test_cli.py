@@ -27,7 +27,6 @@ from scorbot import calibration, cli, preflight
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_TARGETS = {
     ("setup", "lerobot"): ("script", "scripts/setup_lerobot.py"),
-    ("camera", "check"): ("module", "scorbot.camera"),
     ("ai", "train"): ("script", "scripts/ai_commands.py"),
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
@@ -44,7 +43,6 @@ EXPECTED_TARGETS = {
     ("analyze", "vendor-check"): ("script", "scripts/vendor_check.py"),
     ("analyze", "fit-calibration"): ("script", "scripts/fit_calibration.py"),
     ("analyze", "build-calibration-csv"): ("script", "scripts/build_calibration_csv.py"),
-    ("analyze", "export-dataset"): ("script", "scripts/export_policy_dataset.py"),
 }
 CHECK_NAMES = {
     "check_python": "Python",
@@ -121,7 +119,7 @@ class ForwardingTests(unittest.TestCase):
     def expected_argv(self, command, rest):
         kind, path = EXPECTED_TARGETS[command]
         prefix = [sys.executable, str(REPO_ROOT / path)] if kind == "script" else [sys.executable, "-m", path]
-        return [*prefix, *([command[1]] if command[0] in {"camera", "ai"} else []), *rest]
+        return [*prefix, *([command[1]] if command[0] == "ai" else []), *rest]
 
     def test_targets_are_exactly_the_issue_scope(self):
         self.assertEqual(cli.TARGETS, EXPECTED_TARGETS)
@@ -245,11 +243,11 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         lines = result.stdout.splitlines()
         positions = []
-        for command in ("doctor", "sim check", "sim view", "jog preview", "setup lerobot", "camera check", "record"):
+        for command in ("doctor", "sim check", "sim view", "jog preview", "setup lerobot", "record"):
             matches = [i for i, line in enumerate(lines) if line.startswith(f"  scorbot {command} ")]
             self.assertEqual(len(matches), 1, result.stdout)
             positions.extend(matches)
-        self.assertEqual(len(set(positions)), 7, result.stdout)
+        self.assertEqual(len(set(positions)), 6, result.stdout)
         self.assertIn("scorbot ai --help", result.stdout)
         self.assertIn("scorbot lab --help", result.stdout)
         self.assertIn("scorbot analyze --help", result.stdout)
