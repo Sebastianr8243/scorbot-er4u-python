@@ -2,7 +2,8 @@
 
 ``record_session()`` connects, enables and disables a real ``Scorbot`` (the legacy workers and their
 handshake included) against a fake ``usb`` package whose endpoints only log OUT packets and answer each one
-with an idle IN packet. Nothing is opened; the legacy sleeps are shortened so a session takes about two seconds.
+with an idle IN packet. Nothing is opened; the legacy sleeps are shortened and the 30 ms link gap is skipped
+(test_link_pacing checks it), so a session takes well under a second.
 """
 
 import sys
@@ -96,7 +97,8 @@ def record_session():
         for name in ("conf", "libdef", "libcomm", "libsync"):
             robot._legacy(name)             # import numpy and the legacy modules before sys.modules is patched
         with mock.patch.dict(sys.modules, fake_usb_modules(FakeDevice(), wire)), \
-                mock.patch("time.sleep", lambda seconds: real_sleep(seconds / SLEEP_SCALE)):
+                mock.patch("time.sleep", lambda seconds: real_sleep(seconds / SLEEP_SCALE)), \
+                mock.patch.object(robot._legacy("libdef"), "CONTROLLER_PERIOD", 0):     # link gap: test_link_pacing
             try:
                 for name in ("connect", "enable", "disable"):
                     start = len(wire.out_packets)
@@ -125,7 +127,9 @@ def record_gripper(steps, *, homed=True, gripper_homed=True):
         robot = Scorbot(log_path=Path(folder) / "run.controller.jsonl", command_timeout=120)
         for name in ("conf", "libdef", "libcomm", "libsync"):
             robot._legacy(name)
-        with mock.patch.dict(sys.modules, fake_usb_modules(FakeDevice(), wire)),                 mock.patch("time.sleep", lambda seconds: real_sleep(seconds / SLEEP_SCALE)):
+        with mock.patch.dict(sys.modules, fake_usb_modules(FakeDevice(), wire)), \
+                mock.patch("time.sleep", lambda seconds: real_sleep(seconds / SLEEP_SCALE)), \
+                mock.patch.object(robot._legacy("libdef"), "CONTROLLER_PERIOD", 0):     # link gap: test_link_pacing
             try:
                 robot.connect()
                 robot.enable()

@@ -3,8 +3,10 @@
 `unittest` suite. It must never open USB, enumerate a real device, or move the arm. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
 
 ```powershell
-python -m pytest -n 2 tests                                  # the lab-visit gate: about 645 tests, under 2 min
-python -m pytest -n 2 tests tests_extra                      # everything: about 930 tests, 2 to 3 min
+python -m pytest tests tests_extra                           # everything (pyproject adds -n auto): about 1900 tests, about 1 min on a 12-core laptop
+python -m pytest -n 0 tests/test_controller_version.py       # edit loop: one file, no worker start-up, under 1 s
+python -m pytest -n 0 tests/test_vendor_move.py -k refusals  # edit loop: one test by name
+python -m pytest --lf                                        # rerun only what failed last time
 python -m unittest discover -s tests -v                      # the gate with plain unittest
 python -m unittest tests.test_simulated -v                   # one module
 python -m unittest tests.test_python_api.CommandTests -v     # one class

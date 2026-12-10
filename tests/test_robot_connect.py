@@ -11,6 +11,7 @@ from unittest import mock
 from scorbot import Scorbot, ScorbotError
 from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.state import ENCODER_OFFSETS, decode_state
+from tests.link_waits import skip_link_waits
 
 
 class FakeEndpoint:
@@ -179,6 +180,7 @@ class HandshakeFailureTests(unittest.TestCase):
     def failed_connect(self, *, after_motor_on=True, later_read=False, fail_off=False):
         link = DryLink()
         robot = DryScorbot(link=link)
+        skip_link_waits(self, robot._legacy("libdef"))
         read, write, close = link.endpoint_in.read, link.endpoint_out.write, link.close
         motor_on_seen = False
         closed_after = []
