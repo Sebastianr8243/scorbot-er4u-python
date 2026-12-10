@@ -128,25 +128,30 @@ class CommandTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 2.0)
 
     @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")
-    def test_disconnect_after_sync_crash_does_not_queue_exit(self):
+    def test_disconnect_after_sync_crash_with_no_byte_to_reseat_closes_and_says_motors_off_unconfirmed(self):
         class DeadThread:
             def is_alive(self):
                 return False
 
         class SpinningWorker:
+            def __init__(self):
+                self.waited = 0.0
+
             def is_alive(self):
                 return True
 
             def join(self, timeout):
-                raise AssertionError("must not wait on a worker with no sequence byte")
+                self.waited += timeout or 0
 
         self.robot._fault = "USB sync worker stopped: test"
         self.robot._sync_thread = DeadThread()
-        self.robot._command_thread = SpinningWorker()
-        with patch("usb.util.dispose_resources") as dispose:
+        self.robot._command_thread = worker = SpinningWorker()
+        self.robot._command_waiting.set()     # the worker waits for the sequence byte the dead sync worker took
+        with patch("usb.util.dispose_resources") as dispose, patch("sys.stderr") as stderr:
             self.robot.disconnect()
             dispose.assert_called_once()
-        self.assertTrue(self.robot._commands.empty())
+        self.assertLess(worker.waited, 1.0)   # no packet ID was ever sent, so there is nothing to re-seat
+        self.assertTrue(any("motors-off NOT confirmed" in str(call) for call in stderr.write.call_args_list))
         self.assertIsNone(self.robot._device)
 
     def test_sync_worker_normal_exit_is_not_a_fault(self):
@@ -185,18 +190,26 @@ class CommandTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")
     def test_faulted_disconnect_keeps_usb_handle_if_worker_is_active(self):
         class StuckWorker:
+            alive = True
+
             def is_alive(self):
-                return True
+                return self.alive
 
             def join(self, timeout):
                 pass
 
         self.robot._fault = "test fault"
-        self.robot._command_thread = StuckWorker()
-        with patch("usb.util.dispose_resources") as dispose:
+        self.robot._command_thread = worker = StuckWorker()
+        with patch("usb.util.dispose_resources") as dispose, patch.object(self.robot, "_EXIT_JOIN_S", 0.05),                 patch("sys.stderr"):
             with self.assertRaisesRegex(ScorbotError, "still active"):
                 self.robot.disconnect()
+            time.sleep(0.2)                      # the late closer must keep waiting for the stuck worker
             dispose.assert_not_called()
+            worker.alive = False                 # once it ends, the handle is released
+            deadline = time.monotonic() + 3
+            while not dispose.called and time.monotonic() < deadline:
+                time.sleep(0.01)
+            dispose.assert_called_once()
 
 
 @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")

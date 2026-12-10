@@ -71,18 +71,28 @@ class PacketTrace:
 
 
 class TrackedOutputEndpoint:
-    """Endpoint proxy that copies each written packet into a ``PacketTrace``."""
+    """Endpoint proxy that copies each written packet into a ``PacketTrace``.
+
+    ``last_attempted_id`` is set before the write (a write the driver reports as failed may still have reached
+    the controller, so recovery continues after it); ``short_writes`` counts writes that reported fewer bytes
+    than the packet. Neither changes what is sent or when.
+    """
 
     def __init__(self, endpoint, trace: PacketTrace):
         self._endpoint = endpoint
         self._trace = trace
         self.last_sent_id = None
+        self.last_attempted_id = None
+        self.short_writes = 0
 
     def __getattr__(self, name):
         return getattr(self._endpoint, name)
 
     def write(self, data, timeout=None):
+        self.last_attempted_id = data[0] if data else None
         result = self._endpoint.write(data, timeout)
+        if isinstance(result, int) and result != len(data):
+            self.short_writes += 1
         self.last_sent_id = data[0] if data else None
         self._trace.add("out", data)
         return result
