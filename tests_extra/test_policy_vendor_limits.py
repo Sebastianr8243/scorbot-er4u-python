@@ -115,7 +115,7 @@ def test_elbow_at_its_window_holds_alone_and_is_reported_clamped():
 
 def test_shoulder_past_its_window_holds_while_the_base_moves():
     arm = arm_frames()
-    walk(arm, {"shoulder": 3.5})
+    walk(arm, {"shoulder": HOME["shoulder"] + 3.5})        # 3.7 degrees of room back from home
     before = dict(arm.target)
     new, held = clamp({"shoulder": 0.5, "base": 0.5}, before, before,
                       count_guard=arm._vendor_target_problem)
@@ -141,15 +141,17 @@ def test_holding_the_refused_joint_falls_back_to_the_whole_frame_if_the_rest_is_
     assert new == before
     assert set(held) == {"base", "elbow", "shoulder"}
 
-def test_w2_replay_base_and_elbow_follow_while_shoulder_holds_at_402_counts():
-    # #281: teleop asks shoulder 5 with the shoulder at its vendor window; base and elbow froze.
+def test_w2_replay_base_and_elbow_follow_while_shoulder_holds_at_its_window():
+    # #281: teleop asks shoulder 5 back with the shoulder at its vendor window; base and elbow froze.
+    # 3.5 degrees from home (402 counts in the old legacy scale, 397 in the vendor's).
     arm = arm_frames()
-    walk(arm, {"base": 10, "shoulder": 3.5})
+    walk(arm, {"base": 10, "shoulder": HOME["shoulder"] + 3.5})
     assert arm.target["base"] == 10
-    walk(arm, {"base": 0, "shoulder": 5, "elbow": -5}, frames=60)
-    assert arm.target["base"] == 0 and arm.target["elbow"] == -5
-    assert arm.target["shoulder"] == 3.5
-    assert counts(arm)["shoulder"] == 402
+    walk(arm, {"base": 0, "shoulder": HOME["shoulder"] + 5, "elbow": HOME["elbow"] - 5}, frames=60)
+    assert arm.target["base"] == 0
+    assert arm.target["elbow"] == pytest.approx(HOME["elbow"] - 5)
+    assert arm.target["shoulder"] == pytest.approx(HOME["shoulder"] + 3.5)
+    assert counts(arm)["shoulder"] == 397
 
 
 def test_act_refuses_before_connect_or_after_home_is_invalidated():
