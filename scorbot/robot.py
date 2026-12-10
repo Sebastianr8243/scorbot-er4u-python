@@ -998,6 +998,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         ``vendor_move.duration_ms`` gives the duration. Uses the post-Home gripper's worker and reply/stop checks.
         """
         from . import vendor_move
+        from .pacing import MOTION_BUFFERS
         from .vendor_gripper import GRIPPER_ORDER
         from .vendor_home_source import VendorHomeSource
 
@@ -1041,7 +1042,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                                                  for v in (*counts, 0, 0, 0))
                 return stopped
 
-            source = VendorHomeSource(start=start_move,
+            source = VendorHomeSource(start=start_move, queue_limit=MOTION_BUFFERS,
                 stop_event=self._stop_event, cancel_event=self._cancel_event, total_seconds=seconds)
             self._record("vendor_joint_start", start=start, target=target, total_ms=total_ms, state=asdict(before))
             trace = self._trace
