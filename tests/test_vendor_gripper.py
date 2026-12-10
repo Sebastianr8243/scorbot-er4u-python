@@ -1,6 +1,6 @@
 """The gripper after a vendor Home against the lab USBC.dll's own post-Home gripper calls (LEDGER PL46, PL48, PL51).
 
-The golden fixture (``fixtures/dll_lab_gripper.json``, made by ``scripts/make_gripper_fixture.py``) holds what the
+The golden fixture (``fixtures/dll_lab_gripper.json``, made by ``tools/fixtures/make_gripper_fixture.py``) holds what the
 lab DLL wrote to a fake controller for ``OpenGripper`` and ``CloseGripper`` after a finished ``Home('A')``. Stack 2's
 side is the pure generator, the real ``Scorbot`` on the desk fake (``desk_wire.py``) and the simulator. This
 compares messages and setpoints; the fake arm is our model, so it says nothing about whether the jaws arrive.
@@ -17,7 +17,7 @@ from scorbot import ScorbotError, vendor_gripper as vg, vendor_home as vh
 from scorbot.robot import GripperMove, MotionStopped
 from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VendorHomeSource
-from scripts import make_gripper_fixture as reduce
+from tools.fixtures import make_gripper_fixture as reduce
 from tests.vendor_home_plant import Plant, run
 
 try:

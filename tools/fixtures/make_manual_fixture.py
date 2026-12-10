@@ -1,6 +1,6 @@
 """Reduce two fake-controller recordings of the lab DLL's joint jog to a small golden fixture.
 
-    python scripts/make_manual_fixture.py REC/run2/pipe-out.jsonl REC/run3/pipe-out.jsonl \
+    python tools/fixtures/make_manual_fixture.py REC/run2/pipe-out.jsonl REC/run3/pipe-out.jsonl \
         tests/fixtures/dll_lab_manual.json
 
 The recordings are the JSONL ``tools/usbc_fake/pipe_server.py`` wrote while the lab ``USBC.dll`` ran ``Home('A')``

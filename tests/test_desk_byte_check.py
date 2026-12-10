@@ -1,6 +1,6 @@
 """Stack 2's OUT messages against the lab USBC.dll's, byte for byte, with no arm and no USB.
 
-The golden fixture (``fixtures/dll_lab_open_loop.json``, made by ``scripts/make_open_loop_fixture.py``) holds what
+The golden fixture (``fixtures/dll_lab_open_loop.json``, made by ``tools/fixtures/make_open_loop_fixture.py``) holds what
 the lab DLL wrote to a fake controller on a named pipe: the handshake, control on, control off, every encoder
 region and the sequence wrap. The Stack 2 side is the real ``Scorbot`` (legacy handshake and workers) against a
 fake ``usb`` package, and the pure codec. This compares messages; the fake arm is our model, so it says nothing
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from scorbot.state import JOINTS
 from scorbot.transport import codec
-from scripts import make_open_loop_fixture as reduce
+from tools.fixtures import make_open_loop_fixture as reduce
 
 try:
     from tests.desk_wire import record_session

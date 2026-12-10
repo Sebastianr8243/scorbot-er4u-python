@@ -5,7 +5,7 @@ The window starts at the clear after the shoulder switch hits and ends at the el
 group's first drive. Values are command fields, six-slot tables on the zero commands,
 and the number of idle messages before each zero command's clear.
 
-    python scripts/make_scorbase_tail_fixture.py cap.jsonl tests/fixtures/scorbase_home_tail_v14.json
+    python tools/fixtures/make_scorbase_tail_fixture.py cap.jsonl tests/fixtures/scorbase_home_tail_v14.json
 """
 
 import argparse

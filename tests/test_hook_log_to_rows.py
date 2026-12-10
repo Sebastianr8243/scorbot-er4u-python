@@ -1,4 +1,4 @@
-"""scripts/hook_log_to_rows.py: turn the capture hook's log into the rows replay_vendor_home.py reads.
+"""tools/fixtures/hook_log_to_rows.py: turn the capture hook's log into the rows replay_vendor_home.py reads.
 
 Synthetic lines only: no DLL, no USB. The replay refuses anything that is not OUT, IN, OUT, IN, so the
 converter must drop the open line and any read that returned nothing, and keep the order.
@@ -7,7 +7,7 @@ converter must drop the open line and any read that returned nothing, and keep t
 import json
 import unittest
 
-from scripts import hook_log_to_rows as conv
+from tools.fixtures import hook_log_to_rows as conv
 
 OUT_A, IN_A, OUT_B, IN_B = "aa" * 64, "bb" * 64, "cc" * 64, "dd" * 64
 

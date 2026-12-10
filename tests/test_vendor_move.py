@@ -1,6 +1,6 @@
 """``vendor_move.setpoints`` against the lab USBC.dll's own ``MoveJoint`` setpoints on the pipe fake.
 
-The golden fixture (``fixtures/dll_lab_move_joint.json``, made by ``scripts/make_move_joint_fixture.py``) holds
+The golden fixture (``fixtures/dll_lab_move_joint.json``, made by ``tools/fixtures/make_move_joint_fixture.py``) holds
 slots 0-4 of every message of 26 recorded moves: base alone at speeds 1 to 100, shoulder, elbow, pitch and roll,
 all five joints at once, and a ``Time(3000)`` move. Each must come out of the pure function message for message from the first change to the last. The lead
 (messages that still hold the start counts) and the total message count are the model's own and cannot be

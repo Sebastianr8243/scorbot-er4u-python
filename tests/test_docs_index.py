@@ -20,6 +20,7 @@ INDEXES = (
     ("tests_extra", "tests_extra/README.md", "test_*.py"),
     ("scripts", "scripts/README.md", "*.py"),
     ("examples", "examples/README.md", "*.py"),
+    ("tools/fixtures", "tools/fixtures/README.md", "*.py"),
 )
 
 

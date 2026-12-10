@@ -14,7 +14,7 @@ from scorbot.policy_arm import PolicyArm
 from scorbot.robot import GripperMove, MotionStopped
 from scorbot.state import decode_state
 from scorbot.streaming import StreamRefused
-from scripts import make_gripper_fixture as reduce
+from tools.fixtures import make_gripper_fixture as reduce
 from tests.desk_wire import record_gripper
 
 GOLDEN = json.loads((Path(__file__).resolve().parents[1] / "tests/fixtures/dll_lab_gripper.json")

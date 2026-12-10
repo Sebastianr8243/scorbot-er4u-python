@@ -1,4 +1,4 @@
-"""scripts/replay_vendor_home.py: feed a capture's real replies to the port and report where it differs.
+"""tools/fixtures/replay_vendor_home.py: feed a capture's real replies to the port and report where it differs.
 
 A synthetic capture is made by running the port against the arm model and keeping each OUT and the
 packet the model answered with. Replaying it must find no difference; a capture whose vendor-side
@@ -8,7 +8,7 @@ command is changed must be reported at exactly that message. Nothing here opens 
 import unittest
 
 from scorbot import vendor_home as vh
-from scripts import replay_vendor_home as rp
+from tools.fixtures import replay_vendor_home as rp
 from tests.vendor_home_plant import Plant
 
 

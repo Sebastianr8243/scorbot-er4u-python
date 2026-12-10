@@ -1,6 +1,6 @@
 """Reduce a fake-controller recording of the vendor's Home to the golden fixture the tests compare against.
 
-    python scripts/make_vendor_home_fixture.py rehearsal/vendor-trace-04.jsonl tests/fixtures/vendor_home_trace04.json
+    python tools/fixtures/make_vendor_home_fixture.py rehearsal/vendor-trace-04.jsonl tests/fixtures/vendor_home_trace04.json
 
 The recording is the JSONL a named-pipe fake controller wrote while Intelitek's USBC.dll ran its
 ``Home('A')`` (see specs/2026-10-08-vendor-dll-home-plan.md (in git history)). Each row has ``n`` (message
