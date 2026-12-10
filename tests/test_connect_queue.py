@@ -10,7 +10,7 @@ from scorbot import vendor_home as vh
 from scorbot.dry_link import DryScorbot
 from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER
-from tests.controller_model import ControllerModel
+from tests.controller_model import CONTROLLER_PERIOD_S, ControllerModel
 from tests.test_controller_version import VersionArm
 
 
@@ -19,8 +19,8 @@ class ConnectLink(ControllerModel):
 
     wMaxPacketSize = 64
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, period_s=CONTROLLER_PERIOD_S):
+        super().__init__(period_s=period_s)
         self.endpoint_in = self.endpoint_out = self
         self.arm = VersionArm(14)
         self.echo_override = None
@@ -46,8 +46,8 @@ class ConnectLink(ControllerModel):
 class OnePerReceivedLink(ConnectLink):
     """A new arrival can take one queued message, with at least 24 ms between takes, even for a 47."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, period_s=CONTROLLER_PERIOD_S):
+        super().__init__(period_s)
         self.defer_clear = True
 
     def _run(self):
@@ -83,9 +83,11 @@ def connected(monkeypatch):
             lib.pace_reset()
 
 
+# 31 ms: the controller period PL126 measured after connect (#305 review: a 30 ms floor rebuilt the backlog).
+@pytest.mark.parametrize("period_s", [CONTROLLER_PERIOD_S, 0.031], ids=["24ms", "31ms"])
 @pytest.mark.parametrize("link_type", [ConnectLink, OnePerReceivedLink], ids=["periodic", "one_per_received"])
-def test_connect_leaves_no_backlog(connected, link_type):
-    link = link_type()
+def test_connect_leaves_no_backlog(connected, link_type, period_s):
+    link = link_type(period_s)
     robot = connected(link)
     assert robot.controller_version == 14
     start = len(link.lags)
@@ -101,9 +103,10 @@ def one_home_packet(_first, **_kwargs):
     return vh.HomeResult((), 1, 0.0)
 
 
+@pytest.mark.parametrize("period_s", [CONTROLLER_PERIOD_S, 0.031], ids=["24ms", "31ms"])
 @pytest.mark.parametrize("link_type", [ConnectLink, OnePerReceivedLink], ids=["periodic", "one_per_received"])
-def test_enable_disable_keeps_home_lag_low(connected, link_type):
-    link = link_type()
+def test_enable_disable_keeps_home_lag_low(connected, link_type, period_s):
+    link = link_type(period_s)
     robot = connected(link)
     for _ in range(10):
         robot.enable()
@@ -115,6 +118,7 @@ def test_enable_disable_keeps_home_lag_low(connected, link_type):
     with mock.patch.object(vh, "vendor_home", one_home_packet):
         robot.vendor_home()
     assert any(packet[4] == vh.MODE for packet in link.arm.sent[start:])
+    assert link.drops == 0
 
 
 @pytest.mark.parametrize("lag", [4, 43, None])

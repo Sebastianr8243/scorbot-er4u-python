@@ -43,6 +43,7 @@ VEC_POS = conf.readData("general", "VEC_POS")
 MAX_COUNT = conf.readData("general", "MAX_COUNT")
 MSG_LEN = conf.readData("general", "MSG_LEN")
 TIME_OUT_W = conf.readData("general", "TIME_OUT_W")
+TIME_OUT_R = conf.readData("general", "TIME_OUT_R")	# once: a file read per reply sat in the write-to-read gap (#304)
 # Reference angle, the starting point after home.
 angRef = conf.readData("general", "angRef")
 posRef = []
@@ -480,11 +481,13 @@ def filter(msg, setup):
 #
 # The controller takes about 24 ms per message and dropped its backlog at about 51 (PL117). Pace from the first
 # write to avoid building a backlog during connect (PL126). Bypass the added wait during a stop.
-CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
+CONTROLLER_PERIOD = 0.035	# matches scorbot.pacing.CONTROLLER_PERIOD_S (PL134)
 LINK_DRAIN_PERIOD = 0.040	# Home queue drains above both measured periods: 24 ms (PL117), ~31 ms (PL126).
 CLEAR = 0x47	# During Home the write after a CLEAR follows at once, as SCORBASE's do (PL129).
 _link = {"last_write": None, "stop_check": None, "after_clear": False}
-_clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
+# perf_counter, not monotonic: before Python 3.13, Windows' monotonic steps in 15.6 ms ticks, so a 30 or 40 ms gap
+# came out 31 to 47 ms (#304). Its own name: tests that swap `time` for a stub with only `sleep` keep working.
+_clock = time.perf_counter
 
 def set_stop_check(stop_check):
 	"""Use the session's stop predicate, or None to clear it."""
@@ -536,14 +539,16 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
 	try:
 		epout.write(x, TIME_OUT_W)
-		time.sleep(write)
+		if write:
+			time.sleep(write)
 	except Exception as exc:
 		raise RuntimeError(f"USB write failed: {exc}") from exc
 	try:
-		size = epin.read(buffer, conf.readData('general','TIME_OUT_R'))
+		size = epin.read(buffer, TIME_OUT_R)
 		if size != len(buffer):
 			raise ValueError(f"expected {len(buffer)} bytes, got {size}")
-		time.sleep(read)
+		if read:	# no sleep(0) yield after a CLEAR (#304)
+			time.sleep(read)
 	except Exception as exc:
 		raise RuntimeError(f"USB read failed: {exc}") from exc
 

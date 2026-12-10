@@ -89,7 +89,7 @@ class HomingMixin:
         packets, dropped = trace.stop()
         try:
             self._record("motion_trace", joint=joint, kept="last", packets=packets,
-                         dropped_packets=dropped)
+                         dropped_packets=dropped, failed_calls=trace.failed_calls)
         except Exception:
             if not failing:
                 raise

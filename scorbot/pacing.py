@@ -8,7 +8,7 @@ is given ``adaptive_pacing=True``, and the vendor Home (always, at ``HOMING_BUFF
 """
 
 # ours: the arm's controller dropped its backlog at about 51 (PL117), so a larger lag is a bad echo, not a backlog, and a
-# lead check would compare against a guess: fault (PL125). A controller slower than the 30 ms write gap can still
+# lead check would compare against a guess: fault (PL125). A controller slower than the 35 ms write gap can still
 # build a backlog.
 MAX_TRUSTED_LAG = 50
 ID_RING = 255
@@ -26,8 +26,9 @@ FAST_DELAY_S = 0.001
 PLANNER_PERIOD_S = 0.024
 """The vendor planner tick, ``PCPeriod`` x ``USBCPeriod`` = 16 x 1.5 ms: the stream period and the clock step of the
 vendor Home, move, gripper and manual planners. The one place this number lives; the others are aliases."""
-CONTROLLER_PERIOD_S = 0.030
-"""Minimum time between write starts in ``libdef.check`` while no stop is pending (PL126)."""
+CONTROLLER_PERIOD_S = 0.035
+"""Minimum time between write starts in ``libdef.check`` while no stop is pending (PL126). 35 ms since #304: on the
+coarse clock 30 ms ran 31-47 ms; on ``perf_counter`` an exact 30 ms rebuilt the connect backlog on 31 ms fakes (PL134)."""
 HOME_START_MAX_LAG = 3
 """Maximum reply lag accepted before starting a vendor Home (CQ04)."""
 

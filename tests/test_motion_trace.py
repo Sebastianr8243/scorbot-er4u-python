@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from scorbot.packet import PacketTrace, TrackedInputEndpoint, TrackedOutputEndpoint
 from scorbot.simulated import SimulatedController, SimulatedScorbot, encode_packet
@@ -46,6 +47,61 @@ class PacketTraceTests(unittest.TestCase):
         self.assertEqual(dropped, 0)
         out.write(b"\x03")
         self.assertEqual(trace.stop(), ([], 0))
+
+    def test_each_packet_has_the_fine_start_and_end_of_its_usb_call(self):
+        # #304: host_monotonic_ns steps in 15.6 ms ticks on the lab PC; these split write, read wait and host work.
+        # A fake clock that moves only inside the USB call proves the stamps sit around it.
+        ticks = [0]
+
+        def advance():
+            ticks[0] += 1000
+            return ticks[0]
+
+        class Out(_Out):
+            def write(self, data, timeout=None):
+                self.at = advance()
+                return super().write(data, timeout)
+
+        class In(_In):
+            def read(self, buffer, timeout=None):
+                self.at = advance()
+                return super().read(buffer, timeout)
+
+        trace = PacketTrace()
+        trace.start()
+        out, inp = Out(), In(bytes(64))
+        with mock.patch("scorbot.packet.time.perf_counter_ns", lambda: ticks[0]):
+            TrackedOutputEndpoint(out, trace).write(b"\x01")
+            TrackedInputEndpoint(inp, trace).read(bytearray(64))
+        packets, _ = trace.stop()
+        self.assertLess(packets[0]["perf_start_ns"], out.at)
+        self.assertEqual(packets[0]["perf_end_ns"], out.at)
+        self.assertLess(packets[1]["perf_start_ns"], inp.at)
+        self.assertEqual(packets[1]["perf_end_ns"], inp.at)
+
+    def test_a_failed_usb_call_keeps_its_timing(self):
+        # #305 review: a timed-out read is the stall to explain, so it must leave its start, end and error.
+        class Broken:
+            wMaxPacketSize = 64
+
+            def write(self, data, timeout=None):
+                raise TimeoutError("write timed out")
+
+            def read(self, buffer, timeout=None):
+                raise TimeoutError("no answer")
+
+        trace = PacketTrace()
+        trace.start()
+        with self.assertRaises(TimeoutError):
+            TrackedOutputEndpoint(Broken(), trace).write(b"\x01")
+        with self.assertRaises(TimeoutError):
+            TrackedInputEndpoint(Broken(), trace).read(bytearray(64))
+        packets, _ = trace.stop()
+        self.assertEqual(packets, [])
+        self.assertEqual([(f["direction"], f["error"]) for f in trace.failed_calls],
+                         [("out", "TimeoutError: write timed out"), ("in", "TimeoutError: no answer")])
+        for failure in trace.failed_calls:
+            self.assertLessEqual(failure["perf_start_ns"], failure["perf_end_ns"])
 
     def test_output_proxy_passes_writes_through_unchanged(self):
         raw = _Out()
@@ -169,6 +225,7 @@ class JogTraceTests(unittest.TestCase):
             robot.disconnect()
         home = [row for row in self.events("motion_trace") if row["joint"] == "home"]
         self.assertEqual(len(home), 1)
+        self.assertEqual(home[0]["failed_calls"], [])
         self.assertEqual([p["direction"] for p in home[0]["packets"]], ["out", "in"])
         self.assertEqual(home[0]["dropped_packets"], 0)
         self.assertEqual(home[0]["kept"], "last")       # a failure is at the end of the search
