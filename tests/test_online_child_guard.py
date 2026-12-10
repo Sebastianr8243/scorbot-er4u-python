@@ -1,4 +1,4 @@
-"""The pytest backstop in conftest.py: no test may start a hardware tool with --online in a child process.
+"""The pytest backstop in conftest.py blocks hardware tools in real mode.
 
 The scripts named here do not exist, so even without the backstop (plain unittest) nothing could reach the arm.
 """
@@ -23,17 +23,15 @@ class OnlineChildGuardTests(unittest.TestCase):
         self.dir = Path(folder.name)
 
     def test_online_hardware_tools_are_refused_before_they_start(self):
-        for argv in ([sys.executable, str(self.dir / "bring_up.py"), "--online", "--logs", "x"],
-                     [sys.executable, str(self.dir / "lab_day.py"), "--online"],
-                     [sys.executable, "-m", "scorbot.lab", "--online"],
+        for argv in ([sys.executable, str(self.dir / "arm.py"), "--logs", "x"],
+                     [sys.executable, str(self.dir / "read_timeout_check.py"), "--online"],
                      [sys.executable, "-m", "scorbot.transport.probe", "--online"],
-                     ["scorbot", "lab", "day", "--online"],
-                     f'"{sys.executable}" {self.dir / "bring_up.py"} --online'):
+                     f'"{sys.executable}" "{self.dir / "arm.py"}"'):
             with self.subTest(argv=argv), self.assertRaisesRegex(AssertionError, "conftest.py backstop"):
                 subprocess.run(argv, capture_output=True)
 
     def test_simulated_and_unrelated_children_still_run(self):
-        missing = str(self.dir / "bring_up.py")
+        missing = str(self.dir / "arm.py")
         self.assertNotEqual(subprocess.run([sys.executable, missing, "--simulate"], capture_output=True).returncode, 0)
         self.assertEqual(subprocess.run([sys.executable, "-c", "pass", "--online"], capture_output=True).returncode, 0)
 

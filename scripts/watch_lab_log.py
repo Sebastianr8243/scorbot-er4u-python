@@ -1,7 +1,7 @@
 """Read-only live view of a lab run, built from the JSONL files it writes.
 
 Run it in a second terminal with the same --output path given to
-record_raw_state.py or bench_joint.py. It follows that file and its
+record_raw_state.py, bench_gripper.py or policy_loop.py. It follows that file and its
 .controller.jsonl companion. It never opens USB, imports no controller code,
 and cannot send a command: the lab script stays the only controller owner.
 
@@ -213,7 +213,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path,
-                        help="The --output JSONL of record_raw_state.py or bench_joint.py")
+                        help="The --output JSONL of record_raw_state.py, bench_gripper.py or policy_loop.py")
     parser.add_argument("--once", action="store_true",
                         help="Print one snapshot of the files as they are now, then exit")
     parser.add_argument("--interval", type=float, default=0.25)

@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scorbot.lab.dry_link import DryScorbot
+from scorbot.dry_link import DryScorbot
 from scorbot.transport import codec, probe
 from scorbot.transport.device_file import DeviceLinkError
 

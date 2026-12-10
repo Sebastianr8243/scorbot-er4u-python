@@ -1,14 +1,8 @@
 """The software stop: legacy jog loops against fake endpoints, then the SDK
 through the simulator. No USB, no hardware. Not an emergency stop."""
 
-import contextlib
 from importlib.util import find_spec
-import io
-import json
-from pathlib import Path
 import queue
-import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -567,134 +561,6 @@ class SdkStopTests(SimulatedRobotCase):
         with self.assertRaises(ScorbotError):
             robot.jog_joint("base", 1.0)
         self.assertEqual(len(controller.commands), queued, "a latched session queues nothing")
-
-    def bench(self, *extra, step_delay_s=0.0):
-        """Run examples/bench_joint.py in process against the simulator."""
-        from examples import bench_joint
-        from scorbot.simulated import SimulatedController, SimulatedScorbot
-        from scripts.review_lab_logs import review_bench
-
-        class SlowArm(SimulatedScorbot):
-            def __init__(self, **kwargs):
-                super().__init__(controller=SimulatedController(step_delay_s=step_delay_s),
-                                 **kwargs)
-
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        output = Path(folder.name) / "bench.jsonl"
-        argv = ["bench_joint.py", "--output", str(output), "--robot-id", "rehearsal-arm",
-                "--arm-label", "arm-plate", "--controller-label", "controller-plate",
-                "--driver", "none (simulated)", "--operator", "tester",
-                "--start-pose-note", "desk rehearsal", "--joint", "base", "--delta", "1",
-                "--simulate", "--acknowledge-supervised-motion", *extra]
-        answers = ("n\ng\n" "HOME\n" "y\ng\n" "home looked normal\nHOME_OK\nMOVE\n" "y\ng\n"
-                   "toward door\nnone\nno sounds\nnone\n" "n\ng\n").splitlines()
-        printed = io.StringIO()
-        with mock.patch.object(sys, "argv", argv), \
-                mock.patch.object(bench_joint, "SimulatedScorbot", SlowArm), \
-                mock.patch("builtins.input", side_effect=answers), \
-                contextlib.redirect_stdout(printed):
-            code = bench_joint.main()
-        rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
-        return code, rows, printed.getvalue(), review_bench(output)
-
-    def test_bench_stop_trial_records_an_early_stop(self):
-        from examples import bench_joint
-        with mock.patch.object(bench_joint.threading, "Timer",
-                               lambda _delay, function: StopAtStep(function, 0.02)):
-            code, rows, printed, review = self.bench("--stop-after-ms", "100",
-                                                     step_delay_s=0.02)
-        self.assertEqual(code, 0, printed)
-        self.assertIn("NOT an emergency stop", printed)
-        self.assertIn("ended early on the stop request", printed)
-        by_type = {row["type"]: row for row in rows}
-        self.assertEqual(by_type["session"]["stop_after_ms"], 100)
-        self.assertTrue(by_type["after_jog"]["stopped_on_request"])
-        self.assertEqual(by_type["after_jog"]["stop_trial_outcome"], "stopped_early")
-        self.assertTrue(review["stopped_on_request"])
-        self.assertEqual(review["stop_trial_outcome"], "stopped_early")
-        self.assertEqual(review["problems"], [])
-        observed = review["count_deltas"]["base"]["observed"]
-        self.assertGreater(observed, 0)
-        self.assertLess(observed, 142)
-        self.assertIn("disabled", by_type)
-
-    def test_bench_stop_trial_that_comes_too_late_reports_a_completed_jog(self):
-        code, rows, printed, review = self.bench("--stop-after-ms", "5000")
-        self.assertEqual(code, 0, printed)
-        self.assertIn("The jog completed", printed)
-        self.assertFalse(review["stopped_on_request"])
-        self.assertEqual(review["count_deltas"]["base"]["observed"], 142)
-
-    def test_bench_stop_before_the_jog_starts_is_inconclusive_not_a_success(self):
-        from examples import bench_joint
-
-        class EagerTimer:
-            """Fires at once, so the request lands before the jog starts."""
-
-            daemon = False
-
-            def __init__(self, _delay, function):
-                self.function = function
-
-            def start(self):
-                self.function()
-
-            def cancel(self):
-                pass
-
-        with mock.patch.object(bench_joint.threading, "Timer", EagerTimer):
-            code, rows, printed, review = self.bench("--stop-after-ms", "1")
-        self.assertEqual(code, 0, printed)
-        self.assertIn("inconclusive", printed)
-        self.assertNotIn("ended early", printed)
-        after_jog = {row["type"]: row for row in rows}["after_jog"]
-        self.assertEqual(after_jog["stop_trial_outcome"], "not_started")
-        self.assertFalse(after_jog["stopped_on_request"])
-        self.assertFalse(review["stopped_on_request"])
-        self.assertEqual(review["count_deltas"]["base"]["observed"], 0)
-
-    def test_bench_stop_reported_at_full_travel_is_not_called_early(self):
-        from examples import bench_joint
-        from scorbot.simulated import SimulatedController
-
-        apply = SimulatedController._apply
-
-        def stop_on_the_last_step(controller, payload):
-            if payload[0] in range(4, 14):
-                controller._stop_event.set()      # every step sees it, the last included
-                plan = controller._plan_jog(payload[0], float(payload[2]), int(payload[1]))
-                with controller._lock:
-                    for name, delta in plan["motor_count_deltas"].items():
-                        controller.counts[name] += delta
-                return 14
-            return apply(controller, payload)
-
-        with mock.patch.object(SimulatedController, "_apply", stop_on_the_last_step), \
-                mock.patch.object(bench_joint.threading, "Timer",
-                                  lambda *_args, **_kwargs: mock.Mock()):
-            code, rows, printed, review = self.bench("--stop-after-ms", "100")
-        self.assertEqual(code, 0, printed)
-        self.assertIn("does not show an early stop", printed)
-        after_jog = {row["type"]: row for row in rows}["after_jog"]
-        self.assertEqual(after_jog["stop_trial_outcome"], "stopped_at_full_travel")
-        self.assertFalse(after_jog["stopped_on_request"])
-        self.assertEqual(review["count_deltas"]["base"]["observed"], 142)
-
-    def test_bench_without_the_option_is_unchanged(self):
-        code, rows, printed, review = self.bench()
-        self.assertEqual(code, 0, printed)
-        self.assertNotIn("Stop trial", printed)
-        self.assertIsNone(review["stop_after_ms"])
-        self.assertFalse(review["stopped_on_request"])
-        self.assertEqual(review["stop_trial_outcome"], "completed")
-
-    def test_bench_rejects_an_out_of_range_stop_delay(self):
-        for value in ("0", "5001"):
-            with self.subTest(value=value), self.assertRaises(SystemExit) as caught, \
-                    contextlib.redirect_stderr(io.StringIO()):
-                self.bench("--stop-after-ms", value)
-            self.assertEqual(caught.exception.code, 2)
 
     def test_motion_stopped_is_a_scorbot_error_with_a_state(self):
         self.assertTrue(issubclass(MotionStopped, ScorbotError))

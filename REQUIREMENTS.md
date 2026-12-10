@@ -23,7 +23,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 | R10 | SHALL NOT | Intelitek manuals, `USBC.dll`, or its decompiled output are committed. | script: `git ls-files references \| grep -i -E "pdf\|dll"` prints nothing; `git ls-files \| grep -i usbc.dll` prints nothing |
 | R11 | SHALL NOT | `USBC.dll` is loaded by any path other than the tools in `tools/` (`usbc_home`, `usbc_jog`, `usbc_move`, `usbc_server`, `usbc_fake`). | review: `grep -rn "USBC" --include=*.py` shows no other loader |
 | R25 | SHALL NOT | A stream target leads the arm by more than the jog ceiling (5 degrees) before the session faults. | test: `pytest tests_extra -k stream` (not yet checked that a lead-limit test exists) |
-| R26 | SHALL NOT | `examples/bench_joint.py` accepts a `--delta` above 1 degree. | observable: `python examples\bench_joint.py --simulate --delta 2 ...` (arguments as in `CONTRIBUTING.md`) refuses with an error and writes no motion row |
+| R26 | SHALL NOT | `scripts/arm.py` offers a jog larger than 1 degree: `--jog` is a fixed +1 degree and back, with no step-size option. | observable: `python scripts\arm.py --simulate --jog --delta 2 --logs rehearsal` refuses with a usage error (exit 2) before connecting and writes no log |
 
 ### Must work
 | ID | Type | Statement | Check |
@@ -32,7 +32,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 | R13 | SHALL | Encoder count differences are taken with the 65535 wrap, so a move across 0/65535 settles. | test: `pytest tests/test_settle_seam.py` |
 | R14 | SHALL | The motion code path is fingerprinted into every lab log, so a log shows which code produced it. | test: `pytest tests/test_provenance.py` |
 | R15 | SHALL | The shoulder is refused a jog past its joint limit above home. | test: `pytest tests/test_arm_control.py -k test_shoulder_jogs_stop_short_of_the_joint_limit_above_home` |
-| R17 | SHALL | Every simulated rehearsal output says SIMULATED. | script: `python -m scorbot.lab --simulate --profile rehearsal\lab.json --logs rehearsal` output contains `SIMULATED` on every status line |
+| R17 | SHALL | Every simulated rehearsal output says SIMULATED. | script: `python scripts\arm.py --simulate --logs rehearsal` prints `SIMULATED:` on its first line (and `SIMULATED STOPPED` on a stop), and its log is named `arm-simulated-*.jsonl` |
 
 ### Lab procedure (checked at the bench)
 | ID | Type | Statement | Check |
@@ -66,7 +66,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 
 ## Open questions
 - R12: the gate ran 1011 passed in 67 s on the development PC on 2026-10-13 (`CONTRIBUTING.md` says about 645; stale). Confirm the lab PC is as fast.
-- R17, R25, R26: checks not run yet.
+- R25: check not run yet. R17, R26: the rewritten checks ran on the simulator 2026-12-09 and passed (first line `SIMULATED: ...`; `--delta 2` gave `unrecognized arguments`, exit 2).
 
 Decided 2026-10-13: "near home" confirmation stays lab procedure; shoulder bound stays as the vendor has it; stream lead rule is its own row (R25), the 5 degree jog rule stays R05.
 
@@ -77,3 +77,4 @@ Decided 2026-10-13: "near home" confirmation stays lab procedure; shoulder bound
 - 2026-10-20 R11 widened to every `tools/usbc_*` tool, with no agent restriction; the hardware switch, typed words and acknowledge flags were removed. `requirements/hardware-gate.md (in git history)` is retired.
 - 2026-10-20 R11 lists `usbc_server` (the arm API's DLL session, `docs/requirements/arm-api.md`); approved with the arm API plan.
 - 2026-11-05 R16 and R24 removed with the inch home, the pre-home move and the park (issue #189, cut A); R04 no longer names the coupled-move exception.
+- 2026-12-09 R17 and R26 rewritten against `scripts/arm.py`: `python -m scorbot.lab` and `examples/bench_joint.py` were removed (2026-12, tool removed). R17's check no longer requires SIMULATED on every status line, only on the first line, on a stop and in the log name, which is what `arm.py` prints.

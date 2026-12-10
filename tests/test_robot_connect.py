@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from scorbot import Scorbot, ScorbotError
-from scorbot.lab.dry_link import DryLink, DryScorbot
+from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.state import ENCODER_OFFSETS, decode_state
 
 

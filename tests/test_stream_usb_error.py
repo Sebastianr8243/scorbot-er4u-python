@@ -423,7 +423,7 @@ class LegacyStreamTests(unittest.TestCase):
 @unittest.skipUnless(find_spec("usb") and find_spec("ruckig"), "needs PyUSB and the planning extra")
 class SdkStreamTests(unittest.TestCase):
     def setUp(self):
-        from scorbot.lab.dry_link import DryScorbot
+        from scorbot.dry_link import DryScorbot
         real_sleep = time.sleep
         patch = mock.patch("time.sleep", lambda seconds: real_sleep(0))
         patch.start()
@@ -431,7 +431,7 @@ class SdkStreamTests(unittest.TestCase):
         self.robot = DryScorbot(command_timeout=30)
         for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
                                          SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.lab.dry_link.time", SimpleNamespace(
+                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
                            monotonic=time.monotonic, sleep=lambda seconds: None))):
             target.start()
             self.addCleanup(target.stop)

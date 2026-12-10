@@ -26,9 +26,9 @@ from scorbot.session import BestEffortRecorder
 from scorbot.state import switch_summary
 
 try:
-    from examples import bench_joint as bench
+    from examples import bench_common as bench
 except ImportError:  # Run as a script: examples/ itself is on sys.path.
-    import bench_joint as bench
+    import bench_common as bench
 
 EXIT_DECLINED = bench.EXIT_DECLINED
 OperatorDeclined = bench.OperatorDeclined

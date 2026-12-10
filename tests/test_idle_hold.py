@@ -14,7 +14,7 @@ from unittest import mock
 
 from scorbot import Scorbot, ScorbotError
 from scorbot.calibration import Calibration, JointCalibration
-from scorbot.lab.dry_link import DryLink, DryScorbot
+from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.state import JOINTS, decode_state
 
 try:

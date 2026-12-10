@@ -4,7 +4,7 @@ from array import array
 import unittest
 from unittest import mock
 
-from scorbot.lab.dry_link import DryLink, DryScorbot
+from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.state import decode_state
 from scorbot.transport.codec import IDLE, build_out
 from scorbot.transport.device_file import DeviceLinkError

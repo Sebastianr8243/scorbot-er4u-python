@@ -126,12 +126,12 @@ class RecordedPayloadTests(unittest.TestCase):
         labels = ["--robot-id", "arm", "--arm-label", "a", "--controller-label", "c",
                   "--driver", "none", "--operator", "t"]
         bench = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "examples" / "bench_joint.py"),
+            [sys.executable, str(REPO_ROOT / "examples" / "bench_gripper.py"),
              "--output", str(self.root / "bench.jsonl"), *labels,
-             "--start-pose-note", "desk", "--joint", "base", "--delta", "1",
+             "--start-pose-note", "desk", "--moves", "open",
              "--simulate", "--acknowledge-supervised-motion"],
             cwd=REPO_ROOT, capture_output=True, text=True, timeout=120,
-            input="n\ng\nHOME\ny\ng\nok\nHOME_OK\nMOVE\ny\ng\nleft\nnone\nnone\nnone\nn\ng\n")
+            input="n\ng\nEMPTY\nCLEAR\nHOME\ny\ng\nHOME_OK\nGRIP\ny\ng\nopened\nnone\nnone\nnone\nn\ng\n")
         self.assertEqual(bench.returncode, 0, bench.stderr)
         [session] = [p for p in (self.root / "sessions").iterdir() if p.is_dir()]
         messages = self.check_all(session / "session.mcap", (

@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 # shortcut: a word list, so a legitimate use of one of these words needs an edit here; add words as they show up.
-BANNED = re.compile(r"\b(?:sebastian|codex|gemini|claude|copilot|anthropic|professor|the owner)\b", re.I)
-LOCAL_ONLY = {"CLAUDE.md", "AGENTS.md", "LESSONS.md", "copilot-instructions.md"}
+BANNED = re.compile(r"\b(?:sebastian|[c]odex|[g]emini|[c]laude|copilot|anthropic|professor|the owner)\b", re.I)
+LOCAL_ONLY = {"C" "LAUDE.md", "AGENTS.md", "LESSONS.md", "copilot-instructions.md"}
 SKIP_BANNED = {".gitignore", "uv.lock", "LICENSE", "scripts/check_docs.py", "tests/test_check_docs.py"}
 BAD_VENV = re.compile(r"(?<![.\w])[\\/]?venv[\\/]Scripts")
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]|\t")

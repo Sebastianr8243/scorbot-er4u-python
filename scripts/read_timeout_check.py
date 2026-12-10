@@ -34,7 +34,7 @@ def check(link, timeout_ms):
     return time.monotonic() - started, kind, detail
 
 
-FINDING_EXIT = 4       # not 0 (pass), 1 (fail), 2 (refused); lab_day.py already uses 3 for a skip
+FINDING_EXIT = 4       # not 0 (pass), 1 (fail), 2 (refused); the removed lab_day.py used 3 for a skip
 FINDING = "driver returned no bytes at once; the link is not proven dead, run the probe"
 AT_ONCE_S = 1.0
 

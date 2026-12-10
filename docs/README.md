@@ -8,14 +8,13 @@
 |---|---|
 | [`API.md`](API.md) | Writing a script against `scorbot.bridge.Arm`: calls, units, errors |
 | [`STATUS.md`](STATUS.md) | What works and how sure we are |
-| [`STACK2_SDK.md`](STACK2_SDK.md) | The experimental own-USB-protocol SDK (`scorbot.Scorbot`); never moved the arm |
+| [`STACK2_SDK.md`](STACK2_SDK.md) | The experimental own-USB-protocol SDK (`scorbot.Scorbot`); vendor Home ran on the arm once (2026-12-10), nothing else yet |
 | [`requirements/home-pacing.md`](requirements/home-pacing.md) | Vendor Home paced at `HomingBuffers` (20); desk fakes only, physical-arm behaviour unverified |
 | [`requirements/lerobot-real-arm.md`](requirements/lerobot-real-arm.md) | LeRobot real-arm opt-in, Home gates and fake-only cleanup checks; physical-arm behaviour unverified |
 | [`requirements/policy-gripper.md`](requirements/policy-gripper.md) | PolicyArm binary gripper requirements and desk-only checks; physical-arm behaviour unverified |
-| [`requirements/lab-online-gate.md`](requirements/lab-online-gate.md) | Explicit lab session mode selection and mocked controller safety checks |
 | [`requirements/lab-sheet.md`](requirements/lab-sheet.md) | `lab_summary.py --sheet`: which record-sheet rows the logs fill and how each is checked; simulator logs only |
-| [`requirements/lab-day.md`](requirements/lab-day.md) | One-command lab day: velocity jog confirmations, skip/fail rules, dated log index and sheet output; physical-arm behavior unverified |
-| [`requirements/g-vendor-jog.md`](requirements/g-vendor-jog.md) | Lab G's DLL-matched 1 degree out/back targets, count checks and stop handling; unverified on the arm |
+| [`requirements/lab-day.md`](requirements/lab-day.md) | One-command lab day (retired 2026-12 with `scripts/lab_day.py`); the sheet and `read_timeout_check.py` rows still hold |
+| [`requirements/g-vendor-jog.md`](requirements/g-vendor-jog.md) | Lab G's DLL-matched 1 degree out/back targets; since 2026-12 `scripts/arm.py --jog`, without the count checks; unverified on the arm |
 | [`requirements/streaming.md`](requirements/streaming.md) | Stack 2 streaming: near-home start, vendor-limit travel, deadline hold, step and lead limits, stops, idle hold; built rows and to-build rows, unverified on the arm |
 | [`requirements/stream-soak.md`](requirements/stream-soak.md) | Repeatable desk streaming soak, injected feedback/I/O faults and strict no-motion checks; E2, unverified on the arm |
 | [`requirements/vendor-limits.md`](requirements/vendor-limits.md) | PolicyArm / LeRobot vendor travel guards and simulator checks; physical zero and signs unverified until lab G/X |
@@ -27,7 +26,7 @@
 | [`TRAIN_ON_GPU_PC.md`](lab/TRAIN_ON_GPU_PC.md) | Record on the lab PC, train on the GPU PC, copy back and rehearse rollout; hardware unverified |
 | [`LAB_PC_SETUP.md`](lab/LAB_PC_SETUP.md) | Four steps to get the lab PC ready before lab day (code, install, vendor folder, doctor); no arm motion |
 | [`RUN_THE_ARM.md`](lab/RUN_THE_ARM.md) | Setting up the lab PC and moving the arm through the vendor DLL: probe, connect, jog, Home, point move, errors |
-| [`BRING_UP_RUNBOOK.md`](lab/BRING_UP_RUNBOOK.md) | Stack 2 desk rehearsal and supervised probe, enable, Home, 1 degree jog/back and optional stream ladder |
+| [`BRING_UP_RUNBOOK.md`](lab/BRING_UP_RUNBOOK.md) | Stack 2 start and check with `scripts/arm.py`: `--simulate`, `--transport device_file`, Home, `--jog`, and `--stream` |
 | [`LAB_CHECKLIST.md`](lab/LAB_CHECKLIST.md) | Stack 2 first-visit page: driver path, Windows prep, probe order, restoring Intelitek's driver after a WinUSB swap |
 | [`MONDAY.md`](lab/MONDAY.md) | One-page lab-day order: emergency stop, setup, steps H through G, bench trials |
 | [`LAB_RECORD_SHEET.md`](lab/LAB_RECORD_SHEET.md) | Numbers the desk cannot settle (parameter folder, zero pose, wrist and base scale, idle creep, gripper stroke): where each is read and a column to write it in |

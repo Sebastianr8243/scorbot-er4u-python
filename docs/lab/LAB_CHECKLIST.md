@@ -24,17 +24,14 @@ What the driver package says (`Driver/ERUSB.inf` and `ERUSB.sys` from the privat
 
 1. Red stop within reach, base secured, arm path clear, jaws empty.
 2. `probe --transport auto --online --reads 200 --log logs\probe-reads.jsonl`. Connecting briefly energises then releases the motors, so stay clear. Read the timing line: replies should be ~16 to 25 ms apart; a non-zero `None` count means replies echoed no usable ID.
-3. If the probe is sane: `scripts/bring_up.py --transport auto --online --logs logs\bring-up`. Stop at the first failure; do not retry blindly.
+3. If the probe is sane: `python scripts/arm.py --transport device_file` (LED check, type `HOME` to Home; add `--jog` and `--stream --acknowledge-supervised-motion` after Home). Stop at the first failure; do not retry blindly.
 4. Stream only after the ladder passes and vendor Home establishes the encoder zero. Travel uses the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured on our arm; lab, stream and policy examples default to no extra cap. `--travel-cap-deg` can add a positive bound without an imposed ceiling. The 5 degree jog ceiling, stream lead/step and speed limits still apply.
 
 Any fault latches the session. After a fault, build a new instance; do not force-close.
 
 ## 3a. Stack 2 command menu (run any, in any order)
 
-The ladder below is advice, not a gate: every command here runs on its own. From the repo root on the lab PC,
-in PowerShell, with `$vpy` the venv's python (`.\.venv\Scripts\python.exe`). Use `--transport pyusb`
-instead of `auto` after a Zadig swap. Every command that moves the arm asks for typed words first; the red
-physical stop is the only emergency stop (Ctrl+C is not). Add `--simulate` (and drop `--online`) to rehearse any of them.
+The commands below run on their own from the repo root in PowerShell, with `$vpy` the venv's python (`.\.venv\Scripts\python.exe`). Keep the red physical stop in reach (Ctrl+C is not an emergency stop). Use `--simulate` (without `--transport device_file`) to rehearse without hardware.
 
 No motion:
 
@@ -44,29 +41,19 @@ No motion:
 & $vpy scripts\follow_report.py logs\<run>.controller.jsonl                            # read a run's controller log
 ```
 
-The whole ladder, or part of it:
+Stack 2 start, Home, 1-degree jogs, and streaming (`scripts/arm.py`; confirms MOTORS and POWER LEDs are green before Home, and prints error guidance on failure):
 
 ```powershell
-& $vpy scripts\lab_day.py --online --transport auto            # T, S, P, then G; stops at the first FAIL
-& $vpy scripts\lab_day.py --online --transport auto --from G   # straight to G (skips T, S, P); after the T finding use --from S
-& $vpy scripts\lab_day.py --online --transport auto --x        # P also judges X (after Stack 1 left the arm off home)
+& $vpy scripts\arm.py --transport device_file                  # Home (real arm, Intelitek's driver)
+& $vpy scripts\arm.py --transport device_file --jog            # Home, then base, shoulder, elbow +1 degree and back (one Enter each)
+& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion   # Home, then streaming check (HOME_OK, STREAM)
+& $vpy scripts\arm.py --simulate --jog --stream                # no arm
 ```
 
-Stack 2 vendor Home and first motion (`bring_up.py`, vendor Home by default):
-
-```powershell
-& $vpy scripts\bring_up.py --transport auto --online --logs logs\bring-up                      # vendor Home, 1 degree jog, stop
-& $vpy scripts\bring_up.py --transport auto --online --logs logs\bring-up --joint shoulder     # jog another joint
-& $vpy scripts\bring_up.py --transport auto --online --logs logs\bring-up --stream --speed-pct 25 --stream-seconds 5
-```
-
-Bench trials (each records a session; `bench_joint`/`bench_stream`/`policy_loop` home with the vendor Home;
-the same eight labels every time):
+Other bench trials (`bench_gripper.py` and `policy_loop.py` still use the eight session labels):
 
 ```powershell
 $L = "--robot-id er4u-lab --arm-label <arm sticker> --controller-label <box sticker> --driver intelitek --operator <initials> --start-pose-note <where it is>".Split(" ")
-& $vpy examples\bench_joint.py   --output logs\joint.jsonl   @L --joint base --delta 1 --acknowledge-supervised-motion
-& $vpy examples\bench_stream.py  --output logs\stream.jsonl  @L --motor base --delta 1 --hold-s 1 --acknowledge-supervised-motion
 & $vpy examples\bench_gripper.py --output logs\gripper.jsonl @L --moves open close --acknowledge-supervised-motion
 & $vpy examples\policy_loop.py   --output logs\policy.jsonl  @L --policy reach:base=2 --steps 20 --acknowledge-supervised-motion
 & $vpy examples\policy_loop.py   --output logs\grip.jsonl    @L --policy reach:base=2 --steps 20 --grip-at 10 --acknowledge-supervised-motion   # stop, jaw open, resume (#209)
@@ -74,11 +61,11 @@ $L = "--robot-id er4u-lab --arm-label <arm sticker> --controller-label <box stic
 
 Labels with spaces need quotes, so for those type the flags out instead of using `$L`.
 
+For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `lerobot-teleoperate`) with our plugin: [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md).
+
 ## 3b. Pass and fail, written before the visit
 
-`python scripts/lab_day.py --online --transport <auto|pyusb>` (or `scorbot lab day --online`) runs T, S, P (add `--x` for X) and G in this order (T first, as its row says) and checks each against the line below; rehearse it first with `--simulate`. H stays by hand. On the WinUSB plan run T on Intelitek's driver before Zadig (`--transport auto`; decline GO for S, P and G to skip them), because the runner skips T on `pyusb`.
-
-Declining any GO skips that step and continues; `lab-day.jsonl` records it as skipped. A FAIL still stops immediately. All logs go in one dated folder, `logs/lab-<UTC time>/`, with `lab-day.jsonl` indexing the probe and bring-up logs. Inapplicable T/S checks record `n/a` without changing the exit code; exit is 1 on failure, otherwise 4 for a T finding, otherwise 3 for a declined GO or a jog skipped inside G, otherwise 0. Ctrl+C or EOF records an interrupted end with exit 130 before propagating the interruption. Afterwards run `python scripts/lab_summary.py <folder>/lab-day.jsonl --sheet` for the record sheet, step results and velocity-jog counts.
+Run `scripts/arm.py --transport device_file` (with `--jog` and `--stream --acknowledge-supervised-motion` after Home passes) and `scorbot.transport.probe`. Afterwards run `python scripts/lab_summary.py logs\*.jsonl --sheet` for the record sheet.
 
 Each step has its pass line fixed now, so the result cannot be argued afterwards. Stop at the first fail and write it down. The rows marked "no motion" command nothing; the rest move the arm and need a go each time.
 
@@ -86,10 +73,10 @@ Each step has its pass line fixed now, so the result cannot be argued afterwards
 |---|---|---|---|
 | H | Stack 1 health: start the arm server in terminal 1 (`tools/usbc_server`, it homes once), then in terminal 2 run the bridge commands `where`, `speed 20`, `by 2 0 0`, `open`, `close` (moves; see [RUN_THE_ARM.md](RUN_THE_ARM.md#python-api-arm-server) section "Python API (arm server)"). After the Home, put a tape mark across each joint | Home OK; the 2 mm move reads back within 0.2 mm; both gripper moves end | The arm or controller is not healthy today; no Stack 2 at all |
 | S | Microswitches: press each with a screwdriver, arm off (no motion) | IN byte 5 shows base 1, shoulder 2, elbow 4, pitch 8, roll 16, one at a time | The bit map in `vendor_home.py` is wrong for this arm; stop |
-| T | Timeout, before any Stack 2 connect: `python scripts/read_timeout_check.py --online`, one read with no write (no motion) | Since 2026-11-12: a `FINDING` line and exit 4 (reads return at once; the ~5 s wait of ledger PL30/PL31 did not hold). Then run the probe and resume with `--from S` (order T, S, P, G) | A hang, or a read that blocks for seconds: no Stack 2 motion this visit, record the time. "answered": run T once more; a second answer means the controller sends unasked, record it and stop |
+| T | Timeout, before any Stack 2 connect: `python scripts/read_timeout_check.py --online`, one read with no write (no motion) | Since 2026-11-12: a `FINDING` line and exit 4 (reads return at once; the ~5 s wait of ledger PL30/PL31 did not hold). Then run the probe | A hang, or a read that blocks for seconds: no Stack 2 motion this visit, record the time. "answered": run T once more; a second answer means the controller sends unasked, record it and stop |
 | P | Stack 2 probe, 200 reads (step 2 above; connect pulses the motors) | 200 of 200 reads; gap median 14 to 25 ms; no `None` echo; worst echo lag at most 60; `repeats` longest at most 4 (write it down: the old 10-in-a-row gripper stop was withdrawn in #72, ledger PL27, so nothing stops on it now). Expect `repeats` count near a quarter of the replies and the lag to climb to about 46 and drop back: the 2026-10-06 log at this same pace shows both (ledger PL06, PL07), so neither is a fail. Write both numbers down | Pacing or echo is not what the desk assumes; record and stop |
 | X | Hand-over: after H, move with Stack 1 to a pose off home (`by 20 0 0`, a go), close Stack 1, run P with `--log` (the probe itself sends no motion) | After Stack 2's handshake some joint still reads hundreds of counts from 0: its reset (`5A`) kept the vendor's zero | Every count near 0 after the handshake: the reset re-zeroes the counts, so every Stack 2 connect loses the vendor's Home. Record the counts |
-| G | Only if H, S, T and P pass and the operator says go, jaws empty: `bring_up.py --velocity-jog` (vendor Home, DLL-matched `move_joint_vendor` 1 degree out/back at `speed_percent=1`, then one velocity jog each for base, shoulder and elbow at manual speed 5, 0.3 s out and 0.3 s back). Degree moves start from the current vendor target and return to that exact target; each `step_motion` records speed and `total_ms`. Type JOG before each velocity axis; declining skips it. All G motion remains unverified on the arm | Home completes; each of the three gripper drives ends on a stall within 120 replies; every joint lines up with H's tape mark within about 2 degrees (eye or phone level). Write down the three gripper travels from the log: they set the per-arm minimum stroke (ledger PL29) | Note the error number. 574 "did not stall within the vendor's gripper budget" means the real gripper is slower than the vendor's 120 replies: stop, do not raise the limit at the bench. A joint off its mark: Stack 2's zero is not the vendor's; no streaming |
+| G | Only if H, S, T and P pass and the operator says go, jaws empty: `python scripts/arm.py --transport device_file --jog` (vendor Home, then base, shoulder, elbow +1 degree and back, one Enter each) | Home completes; each of the three gripper drives ends on a stall within 120 replies; every joint lines up with H's tape mark within about 2 degrees (eye or phone level). Write down the three gripper travels from the log: they set the per-arm minimum stroke (ledger PL29) | Note the error number. 574 "did not stall within the vendor's gripper budget" means the real gripper is slower than the vendor's 120 replies: stop, do not raise the limit at the bench. A joint off its mark: Stack 2's zero is not the vendor's; no streaming |
 
 ## 3c. Numbers to write down for LeRobot
 
@@ -97,11 +84,11 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 
 | Number | How |
 |---|---|
-| Streaming period (the LeRobot frame budget) | P gives the idle gap; the streaming period comes from the `host_monotonic_ns` of the step records in the `bench_stream.py` log below |
-| Counts per degree and direction, per joint | After G: `examples/bench_joint.py`, a 1 degree jog per joint read with a phone level, then `scripts/lab_summary.py --phone base=<deg>` (moves) |
-| Stream lag, overshoot, settle | After G: one `bench_stream.py` trial per motor, 1 degree out and back at speed 25, then `scripts/follow_report.py` on its log (moves) |
-| Repeatability (proxy) | The same `bench_stream.py` trial three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
-| Gripper move time and travel | From G's log (`bring_up.py --logs`): time from first setpoint to stall, and counts travelled |
+| Streaming period (the LeRobot frame budget) | P gives the idle gap; the streaming period comes from the `host_monotonic_ns` of the step records in the `scripts/arm.py --stream` log |
+| Counts per degree and direction, per joint | After Home: `scripts/arm.py --transport device_file --jog`, a 1 degree jog per joint read with a phone level (moves) |
+| Stream lag, overshoot, settle | After G: `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion`, then `scripts/follow_report.py` on its controller log (moves) |
+| Repeatability (proxy) | Run `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion` three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
+| Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
 | Stack 1 action rate | After H: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
@@ -118,4 +105,4 @@ The same fallback as `RUN_THE_ARM.md` (uninstall the device with "remove the dri
 
 ## 5. Afterwards
 
-Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `python scripts/lab_summary.py logs\*.jsonl --sheet --phone base=<deg>`. Write what actually happened, including the cancel-test result and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).
+Copy `logs\` off the lab PC. Fill the [record sheet](LAB_RECORD_SHEET.md) from `python scripts/lab_summary.py logs\*.jsonl --sheet` (it fills rows 2 and 10 from the `arm.py` logs; counts per degree are by hand: the counts `arm.py --jog` prints after each +1 degree, against the phone-level angle). Write what actually happened, including the cancel-test result and the first real gap/lag numbers, as dated values with their log file in the record sheet, and update the rows it changes in [`STATUS.md`](../STATUS.md).

@@ -16,7 +16,6 @@ SKIP = {"__init__.py", "__main__.py"}
 INDEXES = (
     ("scorbot", "scorbot/README.md", "*.py"),
     ("scorbot/session", "scorbot/README.md", "*.py"),
-    ("scorbot/lab", "scorbot/README.md", "*.py"),
     ("scorbot/transport", "scorbot/README.md", "*.py"),
     ("tests", "tests/README.md", "test_*.py"),
     ("tests_extra", "tests_extra/README.md", "test_*.py"),

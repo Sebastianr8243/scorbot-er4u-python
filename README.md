@@ -35,7 +35,7 @@ Full table with evidence levels: [docs/STATUS.md](docs/STATUS.md).
 | Arm server and Python API (`move_by`, `move_to`, gripper, speed) | Tested, and run against the DLL on a fake controller. Not yet run on the arm |
 | Physical mm scale of moves | Unmeasured. `examples/arm_characterise.py` measures it |
 | Pick and place (`examples/pick_place.py`) | Written, not yet run on the arm |
-| Our own USB protocol (`scorbot.Scorbot`, "Stack 2") | Experimental. Never moved the arm; its one home attempt failed. See [docs/STACK2_SDK.md](docs/STACK2_SDK.md) |
+| Our own USB protocol (`scorbot.Scorbot`, "Stack 2") | Experimental. Its vendor Home ran on the real arm once, 2026-12-10 (`logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`); jogs and streaming not yet run on the arm. See [docs/STACK2_SDK.md](docs/STACK2_SDK.md) |
 
 Hardware claims are "unverified" until a bench log backs them.
 
@@ -50,9 +50,8 @@ Hardware claims are "unverified" until a bench log backs them.
 | `tools/usbc_fake/` | The DLL against a fake controller (no arm) |
 | `examples/` | `arm_characterise.py`, `pick_place.py`, and offline previews |
 | `scorbot/` (rest), `openScorbot/` | Stack 2 and the original GPL OpenScorbot code (experimental, reference) |
-| `scripts/bring_up.py` | Stack 2 desk rehearsal (`--simulate`) and supervised lab ladder; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
+| `scripts/arm.py` | Start the arm: `--transport device_file` (real arm, Intelitek's driver) or `--simulate` (no arm); `--jog` and `--stream` after Home; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
 | `scripts/stream_soak.py` | Repeatable desk-only streaming fault soak with packet JSONL and strict PASS/FAIL, E2, unverified on the arm; [requirements](docs/requirements/stream-soak.md) |
-| `scripts/lab_day.py` | Stack 2 lab day: steps T, S, P (X) and G in order, each against its written pass line, a typed GO before every step that connects, stop at the first fail; `--simulate` rehearses it ([checklist](docs/lab/LAB_CHECKLIST.md)) |
 | `scripts/read_timeout_check.py` | Lab step T: one read on Intelitek's driver with nothing written, timed; never moves the arm ([checklist](docs/lab/LAB_CHECKLIST.md)) |
 | `scripts/follow_report.py` | After a stream on the arm: how far it lagged its target at each speed, from the controller log; reads files only |
 | `scripts/setup_lerobot.py` | Set up a separate LeRobot 0.6.1 environment: `python scripts/setup_lerobot.py --dry-run` previews the commands; run with Python 3.12 |

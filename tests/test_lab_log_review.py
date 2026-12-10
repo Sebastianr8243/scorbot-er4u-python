@@ -200,7 +200,7 @@ class LabSessionReviewTests(unittest.TestCase):
         ]
 
     def test_clean_session_has_no_problems_and_a_table(self):
-        from scorbot.lab.review import format_session_review, review_session_rows
+        from scorbot.review import format_session_review, review_session_rows
         report = review_session_rows(self.rows())
         self.assertEqual(report["problems"], [])
         self.assertEqual(report["jogs"][0]["move"], "BASE -1")
@@ -210,7 +210,7 @@ class LabSessionReviewTests(unittest.TestCase):
         self.assertTrue(text.rstrip().endswith("LOG CHECK: 0 problems (not a safety verdict)"))
 
     def test_problems_are_counted(self):
-        from scorbot.lab.review import review_session_rows
+        from scorbot.review import review_session_rows
         report = review_session_rows(self.rows(measured_base=140, shoulder=35, extra=[
             {"type": "jog_preview", "n": 2, "joint": "base", "plan": {}},
             {"type": "jog_confirmed", "n": 2, "how": "repeat", "move": "BASE -1"},
@@ -225,7 +225,7 @@ class LabSessionReviewTests(unittest.TestCase):
         self.assertIn("session failed: boom", text)
 
     def test_missing_required_led_and_session_row(self):
-        from scorbot.lab.review import review_session_rows
+        from scorbot.review import review_session_rows
         report = review_session_rows([r for r in self.rows()
                                       if r.get("step") != "after_enable"
                                       and r["type"] != "session"])
@@ -233,7 +233,7 @@ class LabSessionReviewTests(unittest.TestCase):
         self.assertIn("LED observation missing after_enable", report["problems"])
 
     def test_plan_steps_appear_in_the_table_without_problems(self):
-        from scorbot.lab.review import format_session_review, review_session_rows
+        from scorbot.review import format_session_review, review_session_rows
         report = review_session_rows(self.rows(extra=[
             {"type": "plan_shown", "name": "start", "moves": ["BASE +1"]},
             {"type": "jog_preview", "n": 2, "joint": "base",
@@ -250,13 +250,13 @@ class LabSessionReviewTests(unittest.TestCase):
         self.assertIn("back", format_session_review(report))
 
     def test_counts_drift_is_a_problem(self):
-        from scorbot.lab.review import review_session_rows
+        from scorbot.review import review_session_rows
         report = review_session_rows(self.rows(extra=[
             {"type": "counts_drift", "differences": {"base": 25}, "limit": 20}]))
         self.assertTrue(any(p.startswith("counts drift") for p in report["problems"]))
 
     def test_plan_complete_is_reviewed(self):
-        from scorbot.lab.review import review_session_rows
+        from scorbot.review import review_session_rows
         zeros = {"base": 0, "shoulder": 0, "elbow": 0}
         for answer, diff, bad in (("no", zeros, True), ("yes", {**zeros, "base": 60}, True),
                                   ("yes", zeros, False)):
@@ -267,7 +267,7 @@ class LabSessionReviewTests(unittest.TestCase):
                              bad, (answer, diff))
 
     def test_failed_state_read_before_motion_is_a_problem(self):
-        from scorbot.lab.review import review_session_rows
+        from scorbot.review import review_session_rows
         report = review_session_rows(self.rows(extra=[
             {"type": "jog_failed", "n": 2, "error": "state read failed"}]))
         self.assertIn("jog 2: failed before motion: state read failed", report["problems"])

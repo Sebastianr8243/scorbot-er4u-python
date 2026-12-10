@@ -1,4 +1,4 @@
-"""Turn an SDK or session error into what it probably means and what to do. Pure.
+"""Turn an SDK or session error into what it probably means and what to do.
 
 Rules are checked in order; the first match wins, so a latched "Controller is
 faulted: <cause>" still reports its root cause when that cause is known.
