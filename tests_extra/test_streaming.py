@@ -485,16 +485,22 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertEqual(self.events().count("stream_fault"), 1)
 
     def test_steps_are_never_closer_together_than_the_planned_period(self):
-        robot = self.robot()               # the simulated loop alone runs at about 1 ms
-        with robot.start_stream(period_s=0.02) as stream:
-            self.assertTrue(self.follow(stream, robot, {"base": 40}))
-        stamps = [step["host_monotonic_ns"] for step in stream.steps]
-        gaps = [(b - a) / 1e9 for a, b in zip(stamps, stamps[1:])]
-        self.assertGreater(len(gaps), 5)
-        # a clock that ticks every 15.6 ms (Windows before Python 3.13) reads a true gap as little as one tick
-        # short; the simulated loop alone runs at about 1 ms, which reads as 0 and still fails this floor
-        tick = time.get_clock_info("monotonic").resolution
-        self.assertGreaterEqual(min(gaps), 0.019 - tick)
+        # ST07 as amended for PL131: at a period up to the controller's 24 ms the first MOTION_BUFFERS - 1 steps may
+        # go out early so the controller keeps a queue; after them, and at any longer period, one step per period.
+        from scorbot.pacing import MOTION_BUFFERS
+        for period_s, head_start in ((0.02, MOTION_BUFFERS - 1), (0.03, 0)):
+            with self.subTest(period_s=period_s):
+                robot = self.robot()               # the simulated loop alone runs at about 1 ms
+                with robot.start_stream(period_s=period_s) as stream:
+                    self.assertTrue(self.follow(stream, robot, {"base": 40}))
+                stamps = [(step["host_monotonic_ns"] - stream.steps[0]["host_monotonic_ns"]) / 1e9 for step in stream.steps]
+                self.assertGreater(len(stamps), 5 + head_start)
+                # Step k never before step 0 + (k - head_start) periods. A clock that ticks every 15.6 ms (Windows
+                # before Python 3.13) reads a true time as little as one tick short; the simulated loop alone runs at
+                # about 1 ms, so without this rule the steps would come about 1 ms apart and fail it.
+                tick = time.get_clock_info("monotonic").resolution
+                early = [(k, round(t, 4)) for k, t in enumerate(stamps) if t < (k - head_start) * period_s - 0.001 - tick]
+                self.assertEqual(early, [])
 
     def assert_latched(self, robot):
         self.assertIsNotNone(robot._fault)
