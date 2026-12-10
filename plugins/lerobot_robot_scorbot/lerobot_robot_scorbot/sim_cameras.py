@@ -1,7 +1,7 @@
 """The MuJoCo twin's ``front`` and ``wrist`` cameras as LeRobot cameras (``type: scorbot_twin``). Needs lerobot.
 
-``ScorbotRobot`` poses the twin from the simulator's encoder counts on every ``get_observation``
-(``scorbot.mujoco_twin.chain_angles``), then reads these cameras, so each frame shows the pose in the same
+``ScorbotRobot`` poses the twin from the observed joint angles on every ``get_observation`` (the same absolute
+``source_model`` degrees the observation holds, which are already the twin's convention), then reads these cameras, so each frame shows the pose in the same
 observation. The jaw follows the observed gripper percent. The scene is nominal solids, not CAD; the block
 is never pushed (the arm is posed, not simulated). ``mujoco`` is imported on connect only. Off-screen rendering that fails
 (no OpenGL) raises with the reason; nothing falls back to a blank frame.
@@ -43,10 +43,10 @@ class TwinScene:
         self.model, self.data = mujoco_twin.load()
         self.lock = threading.Lock()
 
-    def set_counts(self, counts_from_home: dict[str, int], gripper_pct: float) -> None:
-        """Pose arm and jaw from one observation under the render lock. No physics step."""
+    def set_angles(self, angles: list[float], gripper_pct: float) -> None:
+        """Pose arm (base..roll, absolute degrees) and jaw from one observation under the render lock. No physics step."""
         with self.lock:
-            mujoco_twin.set_pose(self.model, self.data, mujoco_twin.chain_angles(counts_from_home))
+            mujoco_twin.set_pose(self.model, self.data, angles)
             mujoco_twin.set_jaw(self.model, self.data, gripper_pct)
 
 

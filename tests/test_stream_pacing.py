@@ -13,7 +13,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from scorbot import pacing
+from scorbot import pacing, source_model
 from scorbot.robot import Scorbot
 from scorbot.simulated import encode_packet
 from scorbot.state import decode_state
@@ -57,7 +57,7 @@ class StreamPacingTests(unittest.TestCase):
         robot = Scorbot()
         robot._record = mock.Mock()
         robot._link_alive = lambda: True
-        self.lead_limit = {m: LEAD_LIMIT_DEG * abs(robot._counts_per_degree(m)) for m in MOTORS}
+        self.lead_limit = {m: LEAD_LIMIT_DEG * source_model.COUNTS_PER_DEGREE[m] for m in MOTORS}
         core = StreamCore(counts, travel_cap=dict.fromkeys(MOTORS, 10**6), lead_limit=self.lead_limit,
                           limits=prior_limits(speed), period_s=period_s, now=0.0)
         home = decode_state(wire.reply, connected=True, enabled=True, homed=True, fault=None).encoder_counts
