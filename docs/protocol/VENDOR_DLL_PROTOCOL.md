@@ -474,6 +474,6 @@ All V, read from the decompile; nothing run.
 
 Consequences:
 
-- `tools/usbc_home` already makes the same `Initialization(1, 41)` and `Home('A')` calls as SCORBASE's robot-home action. The system type 41 matches the ER-4u config in the SDK header; SCORBASE reads it from config.
+- `tools/usbc_home` (now in the stack1 repo, https://github.com/Sebastianr8243/scorbot-er4u-stack1) already makes the same `Initialization(1, 41)` and `Home('A')` calls as SCORBASE's robot-home action. The system type 41 matches the ER-4u config in the SDK header; SCORBASE reads it from config.
 - **`tools/usbc_home` calls `Control('A', ...)` and `Stop('A')`; SCORBASE and the vendor SDK demo call `Control('&', ...)` and `Stop('&')`.** In the DLL the two take different branches (`Control`: `'&'` runs `FUN_10021aff` over `DAT_10064473` axes and both controller groups, `'A'` runs `FUN_10021e71` over `DAT_10064472` robot axes, then the gripper group `DAT_10064471`). For a robot-only system they probably do the same on the wire, but that is unread, so the lab sequence differs from SCORBASE's in an unmeasured way. **Changed 2026-10-11 (owner approved):** `tools/usbc_home` now passes `'&'` to `Control` and `Stop` like SCORBASE and the SDK demo, and keeps `'A'` for `Home`; its 34 tests were updated. Whether `'A'` and `'&'` differ on the wire is still unread; the lab capture will show the `Control` messages either way.
 - The DLL's `Home('&')` is not what SCORBASE uses for a plain robot home; `'A'` is.
