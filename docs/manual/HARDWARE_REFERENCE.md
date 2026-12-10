@@ -27,9 +27,12 @@ The two Intelitek PDFs are copyrighted and this repository is public, so they ar
 | POWER | green | Powered and communicating with the PC |
 | POWER | orange | Powered, **not** communicating with the PC (the ER-4u datasheet says red; note the colour you see) |
 | POWER | flashing | PC-USB communication timeout |
+| POWER + MOTORS | POWER orange and flashing, MOTORS green | Observed 2026-12-10 during a Stack 2 Home: controller powered, motors on, PC-USB communication timeout (the PC stopped talking); the operator pressed the red stop |
 | MOTORS | green | Power is supplied to the motors |
 | MOTORS | off | COFF, EMERGENCY pressed, **communication time-out**, over-current, or SCORBASE closes (stated for SCORBASE only; what happens when a Python program exits is unverified) |
 | EMERGENCY | red | Emergency stop active |
+
+Only one program may hold the controller: SCORBASE and Python both logged Win32 error 5 ("Access is denied") on USB writes on 2026-12-09.
 
 The SDK reports `enabled` from its own command history, not from the controller. No decoded state byte is known to show motor power, so if the controller turns the motors off by itself (e-stop, over-current, timeout) the SDK does not notice until a later command fails. **The MOTORS LED is the only independent evidence of motor power**, so the G1 observation sheet records it at each step.
 

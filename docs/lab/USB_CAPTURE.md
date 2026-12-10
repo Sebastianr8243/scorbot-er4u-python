@@ -40,6 +40,23 @@ For each capture: in Wireshark pick the `USBPcapN` interface for the hub the con
 
 Keep the JSONL logs from the Python scripts next to the capture; they give the host-side view of the same session.
 
+### Lab PC (2026-12-09): USBPcapCMD route
+
+On the lab PC, Wireshark's `dumpcap` does not list USBPcap interfaces because the USBPcap extcap is not installed, so capture with `C:\Program Files\USBPcap\USBPcapCMD.exe` from an Administrator terminal:
+
+1. Close SCORBASE first.
+2. Run `powershell -ExecutionPolicy Bypass -File scripts\capture_intelitek_home.ps1`.
+3. Open SCORBASE, connect, run Home, wait 5 s, close SCORBASE, then press Enter in the terminal to stop the capture.
+
+The controller was USB device address 9 on `\\.\USBPcap1`. Filter to the controller before committing, because the raw capture also contains keyboard traffic:
+
+```powershell
+tshark -r IN.pcap -Y "usb.device_address == 9" -w OUT.pcap
+python scripts/usb_trace.py export OUT.pcap --device 9 --out OUT.jsonl
+```
+
+First captures: `logs/intelitek-home-controller.pcap` and `logs/intelitek-home-controller-20261209T163812.pcap` on branch `lab-2026-12-09`. SCORBASE's Home ends with the shoulder home switch OFF (switch byte `0x09`), so both captures start from that state.
+
 ## 4. Find the device, export, compare
 
 Copy the `.pcapng` files to any machine with this repository (the analysis does not need the robot).
