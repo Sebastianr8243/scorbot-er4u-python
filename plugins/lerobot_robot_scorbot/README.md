@@ -77,6 +77,43 @@ Use a single real connection. The plugin registers an `atexit` cleanup before co
 
 These are desk-tested cleanup attempts, **unverified on the arm**; Python cleanup cannot run after forced process termination or power loss, and cannot guarantee motor-off delivery over a failed USB link. The physical stop remains authoritative. There is still no LeRobot stop key.
 
+## Commands (lerobot 0.6)
+
+LeRobot does the recording, the dataset and the cameras; this plugin adds only the robot, its teleoperators and two camera types LeRobot lacks (twin and MJPEG). From the repository root, in the LeRobot venv, after step 1 of the sim demo. Flags are from `lerobot-record` and `lerobot-teleoperate` in lerobot 0.6.1.
+
+A USB webcam is LeRobot's own `type: opencv` camera in the robot's `cameras` dict (`OpenCVCameraConfig`: `index_or_path`, `width`, `height`, `fps`, optional `fourcc`, `color_mode`, `rotation`). `lerobot-find-cameras opencv` lists the indexes and saves a test frame from each. LeRobot sets width, height and fps on the device and stops if the webcam refuses them; pick a mode the webcam reports.
+
+Sim, teleoperate (no dataset):
+
+```powershell
+lerobot-teleoperate --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_joint_keys --fps=10
+```
+
+Sim, record with the twin cameras: step 2 of the sim demo above.
+
+Real arm, teleoperate with a webcam (read the real-arm switch below first):
+
+```powershell
+lerobot-teleoperate --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
+  --robot.log_dir=logs/lerobot-real `
+  --robot.cameras="{front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}" `
+  --teleop.type=scorbot_joint_keys --fps=10
+```
+
+Real arm, record with a webcam:
+
+```powershell
+lerobot-record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true `
+  --robot.log_dir=logs/lerobot-real `
+  --robot.cameras="{front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}" `
+  --teleop.type=scorbot_joint_keys `
+  --dataset.repo_id=local/my_first_real_demo --dataset.root=logs/my_first_real_demo --dataset.single_task="move the arm" `
+  --dataset.push_to_hub=false --dataset.num_episodes=2 --dataset.episode_time_s=20 --dataset.reset_time_s=5 --dataset.fps=10 `
+  --play_sounds=false
+```
+
+The webcam commands are unverified: no webcam has been run with this robot.
+
 ## Twin cameras (simulator images)
 
 `type: scorbot_twin` (`sim_cameras.py`, needs `mujoco`; 3.17.0 used) renders the MuJoCo twin (`scorbot/mujoco_twin.py`). On every `get_observation` the robot reads the simulator's five encoder counts and `gripper.pos` together, turns the counts into the twin's joint angles through `scorbot.source_model` (`mujoco_twin.chain_angles`: the elbow motor sets the forearm's angle to the floor and the wrist motors the gripper's, so it is not degrees from home plus the home angle), poses arm and jaw under one lock (`set_pose`, `set_jaw`, no physics step) and renders the cameras. Each frame shows the pose and jaw opening in the same observation. Frames are `uint8` `(height, width, 3)` RGB, at most 640x480.
@@ -92,7 +129,9 @@ Checked 2026-11-03 with `examples/lerobot_sim_check.py --cameras` (lerobot 0.6.1
 ## WiFi camera (ESP32)
 
 The plugin registers `type: mjpeg` for HTTP multipart JPEG streams, including the
-ESP32 CameraWebServer. Add this flag to the simulator record command above:
+ESP32 CameraWebServer. LeRobot's `opencv` camera cannot read one: its `index_or_path` is an int or a
+`Path` (on Windows `http://host/stream` becomes `http:\host\stream`), and it sets and checks width, height
+and fps on the device. Add this flag to the simulator record command above:
 
 ```powershell
 --robot.cameras='{front: {type: mjpeg, url: "http://192.168.4.1:81/stream", width: 320, height: 240, fps: 30}}'

@@ -91,10 +91,12 @@ CPU performance are **unverified**. A no-GPU lab PC may be too slow.
 
 ## Cameras and later options
 
-- Configure cameras with `lerobot-record` and `lerobot-teleoperate` using our plugin; see
-  [the LeRobot plugin README](../../plugins/lerobot_robot_scorbot/README.md) for the supported camera options
-  (including `type: mjpeg` for WiFi/ESP32 streams). USB webcam compatibility, mounting,
-  ESP32 firmware, and frame rate are **unverified** for the lab hardware.
+- Find and test a USB webcam with LeRobot's `lerobot-find-cameras opencv`. USB compatibility, mounting and
+  frame rate are **unverified** for the lab camera.
+- The Seeed XIAO ESP32S3 Sense is a WiFi camera candidate. An MJPEG firmware stream
+  could use the plugin's `mjpeg` camera type with `http://CAMERA/STREAM`; firmware, URL,
+  LeRobot `mjpeg` type and compatibility are **unverified**. Use the firmware's
+  actual stream URL, not this placeholder.
 - Longer term: Intel RealSense D405, LeRobot type `intelrealsense`. Camera support
   is **unverified** here. Plan color-only observations for ACT/SmolVLA; depth use
   and model compatibility are **unverified**.

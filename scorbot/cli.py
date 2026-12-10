@@ -26,7 +26,6 @@ except ImportError:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {
     ("setup", "lerobot"): ("script", "scripts/setup_lerobot.py"),
-    ("camera", "check"): ("module", "scorbot.camera"),
     ("ai", "train"): ("script", "scripts/ai_commands.py"),
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
@@ -40,11 +39,9 @@ TARGETS = {
     ("analyze", "vendor-check"): ("script", "scripts/vendor_check.py"),
     ("analyze", "fit-calibration"): ("script", "scripts/fit_calibration.py"),
     ("analyze", "build-calibration-csv"): ("script", "scripts/build_calibration_csv.py"),
-    ("analyze", "export-dataset"): ("script", "scripts/export_policy_dataset.py"),
 }
 DESCRIPTIONS = {
     "setup lerobot": "Build the LeRobot venv on this PC and run the sim check",
-    "camera check": "Open a camera and show fps; --url for a WiFi stream",
     "ai train": "Print a LeRobot training command for the GPU PC",
     "ai rollout": "Print a LeRobot rollout command for the lab PC",
     "sim check": "Check the LeRobot simulation pipeline",
@@ -58,7 +55,6 @@ DESCRIPTIONS = {
     "analyze vendor-check": "Compare a trace with the vendor protocol",
     "analyze fit-calibration": "Fit calibration from physical measurements",
     "analyze build-calibration-csv": "Build a calibration measurement table",
-    "analyze export-dataset": "Export policy logs as a dataset",
 }
 SYNC_FIX = "uv sync --locked --extra windows --extra test --extra planning"
 CALIBRATION_FIX = (
@@ -281,7 +277,7 @@ def _help(group=None):
     else:
         print("Scorbot (Stack 2)")
         print("  scorbot doctor                         Check setup without opening the controller")
-        for command in ("sim check", "sim view", "jog preview", "setup lerobot", "camera check"):
+        for command in ("sim check", "sim view", "jog preview", "setup lerobot"):
             print(f"  scorbot {command:<30} {DESCRIPTIONS[command]}")
         print("  scorbot record                         Print the LeRobot simulation record command")
         print("More tools: scorbot ai --help, scorbot lab --help, scorbot analyze --help")
@@ -325,7 +321,7 @@ def main(argv=None) -> int:
         child_argv = [sys.executable, str(path)]
     else:
         child_argv = [sys.executable, "-m", name]
-    if command in {"camera", "ai"}:
+    if command == "ai":
         child_argv.append(argv[1])
     # Absolute-path scripts must use this checkout even with a shared editable venv.
     previous_path = os.environ.get("PYTHONPATH")

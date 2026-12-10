@@ -17,6 +17,7 @@ CASES = {
     "LED check before_arm not confirmed: motors=off (expected lit)": "led_gate",
     "counts drift": "counts_drift",
     "Controller is faulted: Legacy controller returned error code 3": "faulted",
+    "Vendor home failed on the wrist_m1 (error 201): 201: impact flag 0x08 (wrist_m1)": "impact",
     "something new": "unknown",
     "": "unknown",
 }
@@ -45,7 +46,7 @@ class GuidanceTests(unittest.TestCase):
         for text in ("Legacy controller returned error code 1",
                      "Legacy controller returned error code 2",
                      "USB command worker stopped: x", "LED check after_enable not confirmed",
-                     "counts drift"):
+                     "counts drift", "error 201: impact flag 0x08"):
             with self.subTest(text=text):
                 self.assertIn("probably", guidance_for(text).meaning.lower())
 

@@ -4,6 +4,7 @@
     python scripts/arm.py --simulate   # no arm, no USB
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
     python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
+    python scripts/arm.py --report LOG.jsonl   # health check of a saved Home run log, no USB
 
 Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
 
@@ -11,15 +12,17 @@ The red physical stop is the emergency stop. Ctrl+C stops the arm (software only
 """
 
 import argparse
+import json
 import math
 import time
 from datetime import datetime, timezone
 from importlib.util import find_spec
 from pathlib import Path
 
-from scorbot import Scorbot, ScorbotError, SimulatedScorbot, vendor_model, vendor_move
+from scorbot import Scorbot, ScorbotError, SimulatedScorbot, limits, vendor_model, vendor_move
 from scorbot.calibration import signed_count_delta
 from scorbot.faults import format_guidance, guidance_for
+from scorbot.review import format_home_run_report, home_run_report
 from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS
 
 JOG_JOINTS = ("base", "shoulder", "elbow")
@@ -38,16 +41,40 @@ def counts(robot):
     return state.signed_encoder_counts or state.encoder_counts
 
 
+def jog_leg(robot, joint, leg, start, target):
+    """One vendor move, recorded with its speed and time (GV03) and checked motor by motor (GV04)."""
+    total_ms = max(1, vendor_move.duration_ms(start, target, speed_percent=JOG_SPEED))
+    label = "+1 degree" if leg == "out" else "back"
+    print(f"{joint} {label}: speed {JOG_SPEED}, {total_ms} ms")
+    before = counts(robot)
+    try:
+        robot.move_joint_vendor(target, speed_percent=JOG_SPEED)
+    except (Exception, KeyboardInterrupt) as exc:   # GV05: the step fails on its own row; the caller stops the run
+        robot._record("jog_step", joint=joint, leg=leg, speed_percent=JOG_SPEED, total_ms=total_ms, ok=False,
+                      error=f"{type(exc).__name__}: {exc}")
+        raise
+    after = counts(robot)
+    vendor = [vendor_model.joints_to_counts(dict(zip(vendor_model.JOINTS, joints))) for joints in (start, target)]
+    expected = {motor: vendor[1].get(motor, 0) - vendor[0].get(motor, 0) for motor in after}
+    measured = {motor: after[motor] - before[motor] for motor in after}   # signed counts
+    off = {motor: measured[motor] - expected[motor] for motor in after
+           if abs(measured[motor] - expected[motor]) > limits.DRIFT_COUNTS}
+    robot._record("jog_step", joint=joint, leg=leg, speed_percent=JOG_SPEED, total_ms=total_ms,
+                  expected=expected, measured=measured, ok=not off)
+    print(f"{joint} {label}. Counts:", after)
+    if off:
+        raise ScorbotError(f"{joint} {leg}: counts missed the vendor target by more than "
+                           f"{limits.DRIFT_COUNTS} on {off} (measured {measured}, expected {expected})")
+
+
 def jog(robot, joint, ask):
     """Move one joint +1 degree and back to where it started (the vendor planner, speed 1)."""
     ask(f"Press Enter to move {joint} +1 degree and back (Ctrl+C to stop): ")
     start = tuple(robot._vendor_joint_target or vendor_move.home_joints())
     out = list(start)
     out[vendor_model.JOINTS.index(joint)] += math.radians(1)
-    robot.move_joint_vendor(tuple(out), speed_percent=JOG_SPEED)
-    print(f"{joint} +1 degree. Counts:", counts(robot))
-    robot.move_joint_vendor(start, speed_percent=JOG_SPEED)
-    print(f"{joint} back. Counts:", counts(robot))
+    jog_leg(robot, joint, "out", start, tuple(out))
+    jog_leg(robot, joint, "back", tuple(out), start)
 
 
 def answer_for(ask, prompt):
@@ -119,7 +146,15 @@ def main(argv=None, ask=input):
     parser.add_argument("--acknowledge-supervised-motion", action="store_true",
                         help="required for real streaming with an operator and physical stop present")
     parser.add_argument("--logs", default="logs", help="folder for the run log")
+    parser.add_argument("--report", metavar="LOG", help="print a health check of a saved run log and exit")
     args = parser.parse_args(argv)
+
+    if args.report:
+        rows = [json.loads(line) for line in Path(args.report).read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+        report = home_run_report(rows)
+        print(format_home_run_report(report))
+        return 0 if report["verdict"] == "PASS" else 1
 
     if args.stream:
         if not args.simulate and not args.acknowledge_supervised_motion:

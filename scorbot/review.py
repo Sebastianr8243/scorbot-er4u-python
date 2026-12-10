@@ -6,10 +6,18 @@ the motion was safe or accurate; that is the operator's physical review.
 
 from __future__ import annotations
 
+from .faults import format_guidance, guidance_for
+from .pacing import echo_lag
+from .vendor_home import CLEAR
 from .state import JOINTS
 
 LAB_LED_STEPS = ("after_connect", "after_enable")
 UNJOGGED_TOLERANCE = 20   # counts a non-jogged motor may drift before it is flagged
+
+QUEUE_DROP_LAG = 51       # controller drops its queue at about this lag
+LAG_WARNING_MIN = 45      # lag in [45, 51) warns without failing
+CLEAR_GAP_LIMIT_MS = 20   # write after CLEAR should follow at once (rule from PR #266); host clock ticks every 15.6 ms
+
 
 
 def _row_problems(rows: list[dict]):
@@ -119,4 +127,147 @@ def format_session_review(report: dict) -> str:
         lines.append(f"Declined: {report['declined']}")
     lines += [f"  - {problem}" for problem in report["problems"]]
     lines.append(f"LOG CHECK: {len(report['problems'])} problems (not a safety verdict)")
+    return "\n".join(lines)
+
+
+def _analyze_vendor_home_trace(rows: list[dict]) -> tuple[int | None, int, float | None]:
+    """Return (trace_lag_max, clears, clear_gap_ms_max) across vendor_home motion_trace rows."""
+    traces = [r for r in rows
+              if r.get("event") == "motion_trace" and r.get("joint") in ("vendor_home", None)]
+    if not traces:
+        return None, 0, None
+    trace_lag_max: int | None = None
+    clears = 0
+    clear_gap_ms_max: float | None = None
+    for trace in traces:
+        last_reply = b""
+        pending_clear_ns: int | None = None
+        for packet in trace.get("packets") or []:
+            direction = packet.get("direction")
+            raw = bytes.fromhex(packet["hex"])
+            if direction == "in":
+                last_reply = raw
+            elif direction == "out":
+                ts_ns = packet.get("host_monotonic_ns")
+                if pending_clear_ns is not None and ts_ns is not None:
+                    gap_ms = (ts_ns - pending_clear_ns) / 1_000_000
+                    clear_gap_ms_max = (gap_ms if clear_gap_ms_max is None
+                                        else max(clear_gap_ms_max, gap_ms))
+                    pending_clear_ns = None
+                lag = echo_lag(raw[0], last_reply) if raw else None
+                if lag is not None:
+                    trace_lag_max = lag if trace_lag_max is None else max(trace_lag_max, lag)
+                if len(raw) > 4 and raw[4] == CLEAR:
+                    clears += 1
+                    pending_clear_ns = ts_ns
+    return trace_lag_max, clears, clear_gap_ms_max
+
+
+def home_run_report(rows: list[dict]) -> dict:
+    """Summarize a saved arm.py Home run JSONL log into a health-check dict."""
+    start = next((r for r in reversed(rows) if r.get("event") == "home_start"), None)
+    outcome = next((r for r in reversed(rows)
+                    if r.get("event") in ("home_complete", "home_failed")), None)
+    if outcome is None:
+        result = "no home"
+        error = None
+        seconds = None
+        cycles = None
+        complete_lag = None
+    elif outcome.get("event") == "home_complete":
+        result = "complete"
+        error = None
+        seconds = outcome.get("seconds")
+        cycles = outcome.get("cycles")
+        complete_lag = outcome.get("lag_max")
+    else:
+        result = "failed"
+        error = outcome.get("error")
+        seconds = outcome.get("seconds")
+        cycles = outcome.get("cycles")
+        complete_lag = None
+
+    controller_version = start.get("controller_version") if start else None
+    trace_lag_max, clears, clear_gap_ms_max = _analyze_vendor_home_trace(rows)
+    lag_max = complete_lag if complete_lag is not None else trace_lag_max
+
+    problems: list[str] = []
+    if result == "failed":
+        problems.append(f"home failed: {error}" if error else "home failed")
+    elif result != "complete":
+        problems.append("no home run found in log")
+
+    if lag_max is not None:
+        if lag_max >= QUEUE_DROP_LAG:
+            problems.append(f"lag {lag_max} >= {QUEUE_DROP_LAG} "
+                            f"(controller drops its queue at about {QUEUE_DROP_LAG})")
+        elif lag_max >= LAG_WARNING_MIN:
+            problems.append(f"warning: lag {lag_max} reached {LAG_WARNING_MIN}.."
+                            f"{QUEUE_DROP_LAG - 1} (limit {QUEUE_DROP_LAG})")
+
+    if clear_gap_ms_max is not None and clear_gap_ms_max > CLEAR_GAP_LIMIT_MS:
+        problems.append(f"CLEAR gap {clear_gap_ms_max:.1f} ms > {CLEAR_GAP_LIMIT_MS} ms "
+                        "(write after CLEAR should follow at once (rule from PR #266); "
+                        "log clock has 15.6 ms resolution)")
+
+    for row in rows:
+        if row.get("event") == "sync_worker_crashed":
+            problems.append(f"sync worker crashed: {row.get('error')}")
+
+    verdict = "PASS" if all(p.startswith("warning:") for p in problems) else "FAIL"
+    return {
+        "result": result,
+        "error": error,
+        "seconds": seconds,
+        "cycles": cycles,
+        "controller_version": controller_version,
+        "lag_max": lag_max,
+        "trace_lag_max": trace_lag_max,
+        "clears": clears,
+        "clear_gap_ms_max": clear_gap_ms_max,
+        "problems": problems,
+        "verdict": verdict,
+    }
+
+
+def format_home_run_report(report: dict) -> str:
+    """Format a home_run_report dict as a short one-page text summary."""
+    result = report.get("result") or "unknown"
+    seconds = report.get("seconds")
+    cycles = report.get("cycles")
+    version = report.get("controller_version")
+
+    summary = f"Home: {result}"
+    if seconds is not None:
+        sec_text = f"{seconds:.1f} s" if isinstance(seconds, (int, float)) else f"{seconds} s"
+        summary += f" in {sec_text}"
+    extras = []
+    if cycles is not None:
+        extras.append(f"{cycles} cycles")
+    if version is not None:
+        extras.append(f"controller v{version}")
+    if extras:
+        summary += (", " if seconds is not None else ": ") + ", ".join(extras)
+    lines = [summary]
+
+    lag_max = report.get("lag_max")
+    if lag_max is not None:
+        margin = QUEUE_DROP_LAG - lag_max
+        lines.append(f"Lag max {lag_max} of {QUEUE_DROP_LAG} (margin {margin})")
+    else:
+        lines.append("Lag max: unknown")
+
+    clears = report.get("clears", 0)
+    clear_gap = report.get("clear_gap_ms_max")
+    if clear_gap is not None:
+        lines.append(f"CLEARs {clears}, longest gap to next write {clear_gap:.1f} ms")
+    else:
+        lines.append(f"CLEARs {clears}, longest gap to next write n/a")
+
+    lines.extend(report.get("problems") or [])
+    lines.append(f"Verdict: {report.get('verdict', 'FAIL')}")
+
+    error = report.get("error")
+    if report.get("verdict") != "PASS" and error:
+        lines.append(format_guidance(guidance_for(error)))
     return "\n".join(lines)

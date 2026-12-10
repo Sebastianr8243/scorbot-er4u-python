@@ -92,6 +92,11 @@ class VendorCheckTest(unittest.TestCase):
                 reply(3, positions={0: ZERO + 1}), reply(4, positions={0: ZERO + 2})]
         self.assertEqual(status(rows, vendor_check.check_position), MATCHES)
 
+    def test_a_fast_joint_crossing_zero_between_replies_matches(self):
+        # 2026-12-10 Home log: the gripper crossed zero in one 320-count step (+229 to -91).
+        rows = [reply(1, positions={5: ZERO + 229}), reply(2, positions={5: ZERO - 91})]
+        self.assertEqual(status(rows, vendor_check.check_position), MATCHES)
+
     def test_position_jump_at_the_zero_is_contradicted(self):
         rows = [reply(1, positions={0: ZERO - 1}), reply(2, positions={0: ZERO + 60000})]
         self.assertEqual(status(rows, vendor_check.check_position), CONTRADICTED)
