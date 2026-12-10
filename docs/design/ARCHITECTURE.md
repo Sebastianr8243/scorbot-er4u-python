@@ -4,7 +4,7 @@ Status: describes the code as of 2026-09-29. Nothing here is verified on hardwar
 
 > **2026-11-01:** this page describes Stack 2 (our own USB protocol), the main path since 2026-10-31. It has not moved the arm yet. Stack 1, Intelitek's `USBC.dll` driven by `tools/usbc_*` and `scorbot/bridge.py`, is the backup and the only path that has (vendor Home, 2026-10-20). The newer parts (`scorbot/vendor_home.py`, `scorbot/transport/`) are described in `docs/protocol/LEDGER.md`, not here. Map of both: root `CONTRIBUTING.md`, "Layers".
 
-Related: [PROTOCOL.md](../protocol/PROTOCOL.md) (packet layout), SAFETY_CASE.md (hazards and controls), [HARDWARE_REFERENCE.md](../manual/HARDWARE_REFERENCE.md) (manual facts), EXPERIMENT_RECORDING.md (MCAP sessions), [USB_CAPTURE.md](../lab/USB_CAPTURE.md) (USBPcap traces).
+Related: [PROTOCOL.md](../protocol/PROTOCOL.md) (packet layout), SAFETY_CASE.md (hazards and controls), [HARDWARE_REFERENCE.md](../manual/HARDWARE_REFERENCE.md) (manual facts), EXPERIMENT_RECORDING.md (MCAP sessions; the recorder was removed in #290), [USB_CAPTURE.md](../lab/USB_CAPTURE.md) (USBPcap traces).
 
 ## 1. Purpose and scope
 
@@ -13,7 +13,7 @@ Decision (unchanged): keep the inherited USB packet path as a legacy backend and
 | In scope | Out of scope |
 |---|---|
 | Connect, read raw encoders, enable, home, bounded single-joint jog, disconnect | Coordinated or Cartesian motion (`scorbot/kinematics.py` is offline only) |
-| Software safety gates, fault latch, event logging, MCAP recording, offline analysis | Any claim that software stops the arm; the physical e-stop is authoritative |
+| Software safety gates, fault latch, event logging, offline analysis | Any claim that software stops the arm; the physical e-stop is authoritative |
 | Simulated controller behind the same facade | ROS 2, cameras in the driver, VLA policies |
 
 ## 2. Context
@@ -29,7 +29,6 @@ flowchart LR
     CTRL["ER-4U USB controller 09F1:0007"]
     ARM["ER-4U arm and motors"]
     JSONL["Bench JSONL and controller JSONL"]
-    MCAP["MCAP session: scorbot/session/record.py"]
     WATCH["scripts/watch_lab_log.py"]
     REVIEW["scripts/review_lab_logs.py"]
     TRACE["scripts/usb_trace.py on USBPcap files"]
@@ -48,10 +47,8 @@ flowchart LR
     TIE -->|"latest packet snapshot"| FAC
     FAC -->|"_record events"| JSONL
     LAB -->|"samples and prompts"| JSONL
-    LAB -->|"BestEffortRecorder"| MCAP
     JSONL -.-> WATCH
     JSONL -.-> REVIEW
-    MCAP -.-> REPLAY
     TRACE -.-> CTRL
     LAB -. "--simulate" .-> SIM
     SIM -.-> FAC
@@ -77,9 +74,7 @@ Solid arrows are runtime data flow. Dashed arrows are read-only or offline: watc
 | Kinematics | Offline DH forward/inverse, trapezoid profile. Not connected to the facade | `scorbot/kinematics.py:forward`, `inverse`, `trapezoid` |
 | Simulator | Fake controller behind the real facade; replaces only `connect`, `disconnect`, `_record`, `get_state` | `scorbot/simulated.py:SimulatedScorbot`, `SimulatedController` |
 | Preflight, provenance | Environment checks; hash of motion-relevant source for records | `scorbot/preflight.py:run_checks`, `scorbot/provenance.py:motion_source_sha256` |
-| Session recorder | Crash-safe append-only MCAP writer; `BestEffortRecorder` drops recording errors after one warning | `scorbot/session/record.py:SessionWriter`, `BestEffortRecorder` |
-| Session replay reader | Loads a recorded session with integrity findings | `scorbot/session/replay.py` |
-| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL plus MCAP | `scripts/arm.py`, `examples/record_raw_state.py` |
+| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL | `scripts/arm.py`, `examples/record_raw_state.py` |
 | Read-only tools | Live follow of the JSONL, log review, USBPcap parse | `scripts/watch_lab_log.py`, `scripts/review_lab_logs.py`, `scripts/usb_trace.py` |
 
 Controller-neutral `ControllerBackend` and `backends/` from the earlier proposal do not exist; the seam is `Scorbot._input`/`_commands`/`_results`, which `SimulatedScorbot` swaps.
@@ -271,7 +266,7 @@ Public API (`scorbot/__init__.py`: `Scorbot`, `ScorbotError`, `RobotState`, `Sim
 | `move_joint(joint, target, speed)` | One bounded absolute step | Needs calibration; at most one jog of travel |
 | `SimulatedScorbot(controller=...)`, `SimulatedController.inject(kind)` | Same facade, no USB; kinds: `timeout`, `late_answer`, `controller_error`, `worker_crash`, `stale_feedback`, `corrupt_packet` | States and log rows marked simulated |
 
-Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `command_start`, `command_error`, `feedback_fault`, `sync_worker_crashed` and others) plus one MCAP session. Formats: EXPERIMENT_RECORDING.md.
+Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `command_start`, `command_error`, `feedback_fault`, `sync_worker_crashed` and others) (the MCAP session was removed in #290). Formats: EXPERIMENT_RECORDING.md.
 
 ## 10. Verification status
 
@@ -285,7 +280,7 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Jog gates, wrist block, soft limits, preview matches plan | `tests/test_arm_control.py`, `test_python_api.py` | none yet | Jog direction, degrees per count, speed units |
 | Calibration load, count wrap | `tests/test_arm_control.py` | no measured arm file | Fit method is adequate |
 | Kinematics, nominal spans | `tests_extra/test_kinematics.py`, `test_nominal.py` | none | DH geometry vs arm |
-| MCAP write, replay, review, watch, USBPcap parse | `tests/test_session.py`, `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
+| Review, watch, USBPcap parse | `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
 | Full G1 sequence, offline | `tests/test_arm_script.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
 | Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
@@ -316,11 +311,11 @@ Roadmap (previous list, updated):
 | Version | Content | State |
 |---|---|---|
 | 0.1 | Bench-verify connect, raw encoder read, homing, one bounded jog, disconnect | Code and simulator done; hardware pending. First task: supervised golden trace (USB backend, connect and disable, idle packets, switch bits at known poses, one-degree base jog each way, disconnect) with `scripts/arm.py --transport device_file --jog`, then compare against the code |
-| 0.2 | Verified disable and stop behaviour, fault state, calibrated limits, telemetry | Fault latch, telemetry (JSONL, MCAP) and base/shoulder/elbow calibration exist; disable/stop verification pending |
+| 0.2 | Verified disable and stop behaviour, fault state, calibrated limits, telemetry | Fault latch, telemetry (JSONL) and base/shoulder/elbow calibration exist; disable/stop verification pending |
 | 0.3 | Simulator, coordinated joint motion | Simulator exists; coordinated motion not started |
 | 0.4 | FK/IK, Cartesian planning | Offline `scorbot/kinematics.py` only |
 | 0.5 | Trajectory validation, repeatability experiments | `kinematics.trapezoid` offline; manual repeatability figure is a target to test |
-| 0.6 | Camera time sync, perception | MCAP schema carries frames and detections; no capture in the driver |
+| 0.6 | Camera time sync, perception | LeRobot datasets carry frames (`plugins/lerobot_robot_scorbot`); no capture in the driver |
 | 0.7 | Optional ROS 2 | Not started; publish only calibrated angles |
 
 Decisions kept: extract a controller-neutral backend only after packets are captured and compared against a replacement driver; TOML per-robot config was proposed but calibration is JSON today; unit, protocol and simulator tests never move the robot; hardware tests need an explicit opt-in and a present operator.

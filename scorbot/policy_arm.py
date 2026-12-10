@@ -1,7 +1,6 @@
 """The arm as a policy sees it: joint degrees from home in, clamped joint targets out.
 
-``clamp`` is the one safety clamp between any policy and the arm (``examples/policy_loop.py`` and
-the LeRobot plugin both use it). ``PolicyArm`` is the small connect / observe / act / close loop
+``clamp`` is the one safety clamp between any policy and the arm (the LeRobot plugin uses it). ``PolicyArm`` is the small connect / observe / act / close loop
 around ``Scorbot.start_stream``, so a LeRobot ``Robot`` needs no motion code of its own.
 Degrees come from the vendor prior (``preview_jog``), uncalibrated. Never run on the arm.
 
@@ -132,9 +131,8 @@ def wrist_counts(pitch_deg: float, roll_deg: float) -> dict[str, int]:
 def stop_stream_and_move_gripper(robot, stream, direction: str):
     """End ``stream`` (slowed to rest), then move the vendor gripper. Returns (stopped state, GripperMove).
 
-    The first half of the grasp path: ``PolicyArm`` (so the LeRobot plugin) and
-    ``examples/policy_loop.py --grip-at`` both run it, then start a new stream with ``resume=True``
-    from wherever the arm stopped (issue #209; unverified on the arm). Needs this connection's
+    The first half of the grasp path: ``PolicyArm`` (so the LeRobot plugin) runs it, then starts a new stream
+    with ``resume=True`` from wherever the arm stopped (issue #209; unverified on the arm). Needs this connection's
     vendor Home. A stop asked for before or during the close ends it before the jaw moves.
     """
     if not (robot._homed and robot._gripper_homed):

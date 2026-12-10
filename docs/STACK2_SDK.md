@@ -82,8 +82,6 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 |---|---|---|---|
 | `python -m scorbot.preflight` | `scorbot doctor` | No | Setup checks, fixes and USB enumeration; never opens the controller |
 | `scripts/arm.py` | | Yes, unless `--simulate` | Start the arm (`--transport device_file` or `--simulate`): LED check, vendor Home, optional `--jog` (+1 degree out/back on base, shoulder, elbow) and `--stream`; prints error guidance |
-| `examples/bench_gripper.py` | | Yes, unless `--simulate` | A vendor Home, then one gripper trial of at most four opens and closes (never run on the arm; the gripper is refused before a vendor Home) |
-| `examples/policy_loop.py` | | Yes, unless `--simulate` | A bounded, clamped multi-joint policy run (never run on the arm) |
 | `scripts/watch_lab_log.py` | `scorbot lab watch` | No | Watch a running lab log |
 | `scripts/lab_summary.py` | `scorbot lab summary` | No | Summarize lab measurements |
 | `examples/record_raw_state.py` | | Connects, no motion, unless `--simulate` | Idle state recording |
@@ -112,7 +110,7 @@ None of these open USB or command the arm.
 - `scripts/watch_lab_log.py`: read-only live view of a lab run in a second terminal.
 - `scripts/usb_trace.py` with [docs/lab/USB_CAPTURE.md](lab/USB_CAPTURE.md): read Wireshark/USBPcap captures and compare the Intelitek software's packets with this code's.
 - `scorbot.kinematics`: nominal DH model (forward and inverse kinematics, trapezoidal trajectories) for validating the legacy `libdef.cIn`. The geometry is unmeasured, and the model is not wired into any motion command.
-- `tools/foxglove/scorbot_lab_layout.json`: Foxglove layout for recorded sessions (open the `.mcap` in Foxglove).
+- `tools/foxglove/scorbot_lab_layout.json`: Foxglove layout for sessions recorded before the MCAP recorder was removed in #290 (open the `.mcap` in Foxglove).
 - design/OPERATOR_UX.md (in git history): the evidence behind the prompts and warnings, and the UX backlog.
 - `tests/test_legacy_properties.py`: Hypothesis property tests for the encoder and packet arithmetic. Install with `pip install -e ".[dev]"`; add `kinematics` to also run the Robotics Toolbox cross-check.
 
