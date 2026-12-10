@@ -97,6 +97,14 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 | Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
 | Stack 1 action rate | After H: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 
+## 3d. Next visit
+
+Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 14).
+
+1. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
+2. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
+3. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
+
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 
 Do this before leaving the lab PC, or Stack 1 (the vendor tools) cannot find the controller.
