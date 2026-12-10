@@ -71,6 +71,7 @@ Legacy modules are loaded through `Scorbot()._legacy("libdef")` for pure functio
 | `test_collision_flag.py`, `test_home_trace_report.py` | The collision flag decode (IN byte 59) and `scripts/home_trace_report.py` on synthetic home traces |
 | `test_home_run_report.py` | `arm.py --report`: the Home health check of a saved run log, on synthetic rows; never creates a robot |
 | `test_follow_report.py` | `scripts/follow_report.py` on hand-made stream logs with known lag, speed, overshoot, settling and faults |
+| `test_dataset_audit.py` | `scripts/dataset_audit.py` on synthetic episodes: a clean one passes, squeezed time, a lagging or frozen follower, a long loop step and too many clamps warn; Cadence lines parsed per episode |
 | `test_transport_codec.py` | The pure packet codec against the legacy code's bytes (golden tests) |
 | `test_vendor_home_source.py`, `test_vendor_home_libcomm.py` | The worker-side adapter and the legacy `vendor_home_run` with a fake wire. Covers abort messages once Home starts, exact packets, sequence wrap, rebuilt `media`, `execute` dispatch, and stop latency when a stop lands during the write pacing gap |
 | `test_vendor_home_robot.py`, `test_lab_vendor_home.py` | `Scorbot.vendor_home` through the simulator (every gate, the failure paths: emergency, impact, wrong drive sign, jammed wrist motor, stop request, never-found switch; the stop messages; the evidence rows; ±1 degree jogs right after the home) and the guided session with `--vendor-home` (the HOME confirmation, declines send nothing, a failed home ends the session) |
