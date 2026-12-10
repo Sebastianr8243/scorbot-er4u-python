@@ -393,10 +393,10 @@ class RecordWrapperTests(unittest.TestCase):
         record.main()
         self.assertEqual(calls, ["main"])
         with self.assertLogs(level="INFO") as logs:
-            record_mod.record_loop(robot=robot, dataset=object())
+            record_mod.record_loop(robot=robot, dataset=SimpleNamespace(meta=SimpleNamespace(total_episodes=2)))
             record_mod.record_loop(robot=robot)                 # the reset phase records nothing: no line
         self.assertEqual(len(logs.output), 1)
-        self.assertIn("3 clamped frames", logs.output[0])
+        self.assertIn("scorbot: episode 2: 3 clamped frames", logs.output[0])   # the audit reads this line
 
     def test_a_lerobot_that_copies_the_action_is_refused(self):
         record, _, calls = self.stub(same_dict=False)

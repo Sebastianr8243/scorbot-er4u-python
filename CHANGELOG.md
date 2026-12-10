@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (audit reads the record wrapper's clamp count, #298, 2026-12-10)
+
+- `python -m lerobot_robot_scorbot.record` now logs `scorbot: episode N: K clamped frames` (the episode index LeRobot records under), and `scripts/dataset_audit.py --record-log` judges the clamp share from that line when the dataset has no clamp column (a re-recorded episode's last line counts). Before, the audit always printed clamp `n/a` for our own recordings: a 10 s scripted sim episode had 30 of 100 frames clamped and the audit did not say so. Guard, thresholds and recorded data are unchanged. Simulator only.
+
 ## Unreleased (one angle model on the Stack 2 / LeRobot path, #291, 2026-12-10)
 
 - `PolicyArm`, `DllPolicyArm`, the LeRobot plugin (observation, action, twin cameras) and its teleoperators now use absolute joint degrees from `source_model` (the vendor DLL conversion in toolbox signs, from absolute counts): at home base 0, shoulder +120.28, elbow -95.02, pitch -88.81, roll 0; elbow relative to the upper arm, pitch to the forearm; base in the vendor's sign. Before, they were degrees from home in the legacy jog scale (shoulder 115 counts per degree, base the other way, elbow and pitch to the floor). The stream's lead limit and `follow_report` use the vendor scale. The guard is unchanged; a coupled motor's lead is now held to the lead margin too. `Scorbot._counts_per_degree`, `policy_arm.wrist_degrees` and `wrist_counts` are gone; `preview_jog` keeps the legacy scale for Stack 1. Teleop: w is "shoulder up" (forward toward vertical from home); the default script now moves the shoulder forward. Unverified on the arm (lab #287).
