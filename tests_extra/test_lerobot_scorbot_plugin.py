@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugins" / "lerobot_robot_scorbot"))
 sys.path.insert(0, str(ROOT))
 
+from scorbot import source_model  # noqa: E402
 from examples import lerobot_sim_check  # noqa: E402
 from lerobot_robot_scorbot import robot as plugin  # noqa: E402
 from lerobot_robot_scorbot import REAL_ARM_REFUSED, ScorbotRobot, ScorbotRobotConfig  # noqa: E402
@@ -28,6 +29,7 @@ from lerobot_robot_scorbot.teleop_map import (  # noqa: E402
     DEFAULT_SCRIPT, check_limits, home, keys_to_target, parse_script, script_walk, step_toward, to_action)
 
 KEYS = ("base.pos", "shoulder.pos", "elbow.pos", "pitch.pos", "roll.pos", "gripper.pos")
+HOME_OBS = {**{j + ".pos": source_model.HOME_ANGLES[j] for j in source_model.JOINTS}, "gripper.pos": 0.0}
 HAVE_LEROBOT = find_spec("lerobot") is not None
 
 
@@ -242,7 +244,8 @@ class SimDriveTests(unittest.TestCase):
                             obs = robot.get_observation()
                         observed.assert_called_once_with(gripper=True)
                         self.assertAlmostEqual(obs["gripper.pos"], gripper_pct, delta=1.0)
-                        robot._scene.set_counts.assert_called_once_with(robot._arm.counts_seen, obs["gripper.pos"])
+                        robot._scene.set_angles.assert_called_once_with(
+                            [obs[k] for k in KEYS[:5]], obs["gripper.pos"])
             finally:
                 robot.disconnect()
 
@@ -251,11 +254,15 @@ class SimDriveTests(unittest.TestCase):
             robot = ScorbotRobot(sim_config(tmp))
             robot.connect()
             try:
-                self.assertEqual(robot.get_observation(), dict.fromkeys(KEYS, 0.0))
-                sent = robot.send_action({"base.pos": 90.0, "shoulder.pos": 0.25,   # elbow left out: hold
-                                          "pitch.pos": -3.0, "roll.pos": 0.1})
-                self.assertEqual(sent, {"base.pos": 0.5, "shoulder.pos": 0.25, "elbow.pos": 0.0,
-                                        "pitch.pos": -0.5, "roll.pos": 0.1, "gripper.pos": 0.0})
+                h = HOME_OBS
+                self.assertEqual(robot.get_observation(), h)
+                sent = robot.send_action({"base.pos": 90.0, "shoulder.pos": h["shoulder.pos"] - 0.25,   # elbow left out
+                                          "pitch.pos": h["pitch.pos"] - 3.0, "roll.pos": 0.1})
+                want = {**h, "base.pos": 0.5, "shoulder.pos": h["shoulder.pos"] - 0.25,
+                        "pitch.pos": h["pitch.pos"] - 0.5, "roll.pos": 0.1}
+                self.assertEqual(sent.keys(), want.keys())
+                for key in want:
+                    self.assertAlmostEqual(sent[key], want[key], places=9, msg=key)
                 self.assertEqual(robot._arm._stream.core.motors[3:], ("wrist_motor_1", "wrist_motor_2"))
                 with self.assertRaises(RuntimeError):
                     robot.connect()
@@ -346,12 +353,12 @@ class RecordedActionTests(unittest.TestCase):
             robot = ScorbotRobot(sim_config(tmp))
             robot.connect()
             try:
-                small = {**dict.fromkeys(KEYS, 0.0), "base.pos": 0.1}
+                small = {**HOME_OBS, "base.pos": 0.1}
                 robot.send_action(small)
                 self.assertEqual((robot.last_clamped, robot.clamped_frames), ((), 0))
                 t0, frames = time.perf_counter(), 30
                 for i in range(1, frames + 1):
-                    asked = {**dict.fromkeys(KEYS, 0.0), "base.pos": 0.1 + 30.0 * i / 30}
+                    asked = {**HOME_OBS, "base.pos": 0.1 + 30.0 * i / 30}
                     goal = asked["base.pos"]
                     sent = robot.send_action(asked)
                     self.assertEqual(asked, sent)        # what the dataset records is what the arm was sent
@@ -411,7 +418,7 @@ class TeleopMapTests(unittest.TestCase):
             for raw in (key, key.upper()):
                 with self.subTest(key=raw):
                     start = home()
-                    self.assertEqual(keys_to_target([raw], start, 0.5), {**home(), motor: sign * 0.5})
+                    self.assertEqual(keys_to_target([raw], start, 0.5), {**home(), motor: home()[motor] + sign * 0.5})
                     self.assertEqual(start, home())
 
     def test_pitch_and_roll_keys_step_and_repeated_presses_accumulate(self):
@@ -419,7 +426,10 @@ class TeleopMapTests(unittest.TestCase):
         target = home()
         for _ in range(3):
             target = keys_to_target(iter(["t", "j"]), target, 0.5)
-        self.assertEqual(target, {**home(), "pitch": 1.5, "roll": -1.5})
+        want = {**home(), "pitch": home()["pitch"] + 1.5, "roll": -1.5}
+        self.assertEqual(target.keys(), want.keys())
+        for key in want:
+            self.assertAlmostEqual(target[key], want[key], places=9)
 
     def test_duplicate_joint_keys_still_move_at_most_one_step(self):
         from lerobot_robot_scorbot.teleop_map import keys_to_target
@@ -485,7 +495,7 @@ class TeleopMapTests(unittest.TestCase):
         self.assertEqual(parse_script(DEFAULT_SCRIPT)[-1], home())
         self.assertEqual(parse_script("-170,0,0,0,400")[0]["roll"], 400)
         self.assertEqual(parse_script(" 1, -0.5 ,2 "),
-                         [{"base": 1.0, "shoulder": -0.5, "elbow": 2.0, "pitch": 0.0, "roll": 0.0,
+                         [{"base": 1.0, "shoulder": -0.5, "elbow": 2.0, "pitch": home()["pitch"], "roll": 0.0,
                            "gripper": 0.0}])
         self.assertEqual(parse_script("1,-0.5,2,0.5,-1"),
                          [{"base": 1.0, "shoulder": -0.5, "elbow": 2.0, "pitch": 0.5, "roll": -1.0,
@@ -706,16 +716,16 @@ class TwinCameraTests(unittest.TestCase):
             robot = ScorbotRobot(sim_config(tmp, cameras=twin_cameras()))
             robot.connect()
             try:
-                goal = {"base.pos": 1.0, "shoulder.pos": -1.0, "elbow.pos": 1.5, "pitch.pos": 1.0, "roll.pos": -1.0}
+                offsets = {"base.pos": 1.0, "shoulder.pos": -1.0, "elbow.pos": 1.5, "pitch.pos": 1.0, "roll.pos": -1.0}
+                goal = {k: HOME_OBS[k] + d for k, d in offsets.items()}
                 for _ in range(8):
-                    robot.send_action(goal)
+                    robot.send_action(dict(goal))
                     time.sleep(0.05)
                 time.sleep(0.8)
                 obs = robot.get_observation()
                 arm = robot._arm
-                commanded = {m: round(goal[m + ".pos"] * arm._per_degree[m]) for m in policy_arm.MOTORS}
-                commanded.update(policy_arm.wrist_counts(goal["pitch.pos"], goal["roll.pos"]))
-                want = mujoco_twin.chain_angles(commanded)
+                want = mujoco_twin.chain_angles(policy_arm.motor_counts({k.removesuffix(".pos"): v
+                                                                         for k, v in goal.items()}))
                 data = robot._scene.data
                 for name, deg in zip(mujoco_twin.JOINTS, want):
                     got = math.degrees(data.joint(name).qpos[0])
@@ -761,11 +771,11 @@ class TwinCameraTests(unittest.TestCase):
                 moved = replace(state, encoder_counts={**state.encoder_counts,
                                                        "base": state.encoder_counts["base"] + 100})
                 reads = iter([moved, state])        # a second read would see the arm back where it was
-                with mock.patch.object(arm.robot, "_motion_state", side_effect=lambda **kw: next(reads)),                         mock.patch.object(robot._scene, "set_counts", wraps=robot._scene.set_counts) as posed:
+                with mock.patch.object(arm.robot, "_motion_state", side_effect=lambda **kw: next(reads)),                         mock.patch.object(robot._scene, "set_angles", wraps=robot._scene.set_angles) as posed:
                     obs = robot.get_observation()
-                self.assertAlmostEqual(obs["base.pos"], arm.counts_seen["base"] / arm._per_degree["base"])
-                self.assertEqual(posed.call_args.args[0], arm.counts_seen)
-                self.assertEqual(posed.call_args.args[0]["base"], 100)      # the arm sat at home before
+                self.assertAlmostEqual(obs["base.pos"], -100 / source_model.COUNTS_PER_DEGREE["base"])
+                self.assertEqual(arm.counts_seen["base"], 100)              # the arm sat at home before
+                self.assertEqual(posed.call_args.args[0], [obs[k] for k in KEYS[:5]])
             finally:
                 robot.disconnect()
 
@@ -858,8 +868,7 @@ class WithLerobotTests(unittest.TestCase):
         teleop = ScorbotJointScripted(ScorbotJointScriptedConfig())
         self.assertIsInstance(teleop, Teleoperator)
         teleop.connect()
-        self.assertEqual(teleop.get_action(), {"base.pos": 0.5, "shoulder.pos": 0.0, "elbow.pos": 0.0,
-                                               "pitch.pos": 0.0, "roll.pos": 0.0, "gripper.pos": 0.0})
+        self.assertEqual(teleop.get_action(), {**HOME_OBS, "base.pos": 0.5})
         self.assertEqual(teleop.action_features, dict.fromkeys(KEYS, float))
         teleop.disconnect()
 

@@ -1,6 +1,7 @@
 """Letter-key and scripted targets that need no lerobot, so the normal test run covers them.
 
-Both teleoperators hold their own absolute target (degrees from home) and move it with
+Both teleoperators hold their own absolute target (joint degrees, ``scorbot.policy_arm``: base 0, shoulder
+about +120.28, elbow about -95.02, pitch about -88.81, roll 0 at vendor Home) and move it with
 ``scorbot.policy_arm.clamp``: at most ``step_deg`` per call. Vendor travel guards live on the robot,
 which knows this session's vendor Home counts; the teleoperator has no separate travel cap.
 The measured position is not known to a teleoperator, so the lead band is left to ``PolicyArm``
@@ -13,10 +14,15 @@ from __future__ import annotations
 import math
 
 from scorbot.policy_arm import JOINTS, MOTORS, STEP_MAX_DEG, clamp
+from scorbot.source_model import HOME_ANGLES
 
 from .robot import ACTION_KEYS
 
 GRIPPER = "gripper"         # 0 closed .. 100 open; ScorbotRobot thresholds it at 50
+# Positive shoulder, elbow and pitch lift (toolbox signs). At home the upper arm is 30 degrees back past
+# vertical (shoulder +120.28) and can go only about 3.7 degrees further back, so w (shoulder down the
+# angle, toward 90) is "shoulder up": the upper arm swings forward toward vertical and the elbow rises
+# (221 mm x sin(shoulder)); past 90 it keeps swinging forward and the elbow comes down in front.
 JOINT_KEYS = {"a": ("base", 1), "d": ("base", -1),
               "s": ("shoulder", 1), "w": ("shoulder", -1),
               "k": ("elbow", 1), "i": ("elbow", -1),
@@ -24,12 +30,20 @@ JOINT_KEYS = {"a": ("base", 1), "d": ("base", -1),
               "l": ("roll", 1), "j": ("roll", -1)}
 GRIPPER_KEYS = {"o": 100.0, "c": 0.0}
 RECORD_KEYS = frozenset({"right", "left", "esc", "n", "r", "q"})
-# base,shoulder,elbow[,pitch,roll[,gripper]] waypoints (degrees, gripper 0..100); ends at home.
-DEFAULT_SCRIPT = "1,0,0,0,0;1,1,0,1,0;0,1,-1,1,-1;0,0,0,0,0"
+
+
+def script_from_offsets(offsets) -> str:
+    """A script of absolute waypoints from (base, shoulder, elbow, pitch, roll) offsets to the home pose."""
+    return ";".join(",".join(repr(HOME_ANGLES[j] + d) for j, d in zip(JOINTS, step)) for step in offsets)
+
+
+# base,shoulder,elbow[,pitch,roll[,gripper]] absolute waypoints (degrees, gripper 0..100): a degree or two
+# around home, shoulder forward; ends at home.
+DEFAULT_SCRIPT = script_from_offsets(((1, 0, 0, 0, 0), (1, -1, 0, 1, 0), (0, -1, -1, 1, -1), (0, 0, 0, 0, 0)))
 
 
 def home() -> dict[str, float]:
-    return dict.fromkeys((*JOINTS, GRIPPER), 0.0)      # the vendor Home closes the jaw
+    return {**{j: HOME_ANGLES[j] for j in JOINTS}, GRIPPER: 0.0}      # the vendor Home closes the jaw
 
 
 def check_limits(step_deg: float) -> None:
@@ -79,7 +93,7 @@ def keys_to_target(pressed, target: dict, step_deg: float, commanded: dict | Non
 
 def parse_script(text: str) -> list[dict]:
     """'base,shoulder,elbow[,pitch,roll[,gripper]];...' absolute degrees (gripper 0..100) to a list of waypoints
-    (pitch, roll and gripper 0 when left out). ValueError on anything malformed."""
+    (pitch and roll at their home angles and gripper 0 when left out). ValueError on anything malformed."""
     waypoints = []
     for piece in text.split(";"):
         parts = piece.split(",")
@@ -110,4 +124,5 @@ def script_walk(waypoints: list[dict], step_deg: float):
 
 
 __all__ = ["ACTION_KEYS", "DEFAULT_SCRIPT", "GRIPPER", "GRIPPER_KEYS", "JOINT_KEYS", "RECORD_KEYS", "check_limits",
-           "home", "key_name", "keys_to_target", "parse_script", "script_walk", "step_toward", "to_action"]
+           "home", "key_name", "keys_to_target", "parse_script", "script_from_offsets", "script_walk", "step_toward",
+           "to_action"]

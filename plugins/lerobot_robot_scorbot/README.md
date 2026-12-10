@@ -120,7 +120,7 @@ The webcam commands are unverified: no webcam has been run with this robot.
 
 ## Twin cameras (simulator images)
 
-`type: scorbot_twin` (`sim_cameras.py`, needs `mujoco`; 3.17.0 used) renders the MuJoCo twin (`scorbot/mujoco_twin.py`). On every `get_observation` the robot reads the simulator's five encoder counts and `gripper.pos` together, turns the counts into the twin's joint angles through `scorbot.source_model` (`mujoco_twin.chain_angles`: the elbow motor sets the forearm's angle to the floor and the wrist motors the gripper's, so it is not degrees from home plus the home angle), poses arm and jaw under one lock (`set_pose`, `set_jaw`, no physics step) and renders the cameras. Each frame shows the pose and jaw opening in the same observation. Frames are `uint8` `(height, width, 3)` RGB, at most 640x480.
+`type: scorbot_twin` (`sim_cameras.py`, needs `mujoco`; 3.17.0 used) renders the MuJoCo twin (`scorbot/mujoco_twin.py`). On every `get_observation` the robot reads the five joint angles and `gripper.pos` together and poses the twin with exactly those angles (they are already the twin's convention, see "Angle convention"), arm and jaw under one lock (`set_pose`, `set_jaw`, no physics step) and renders the cameras. Each frame shows the pose and jaw opening in the same observation. Frames are `uint8` `(height, width, 3)` RGB, at most 640x480.
 
 ```powershell
 python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=true `
@@ -153,11 +153,27 @@ local synthetic MJPEG server; **unverified on real ESP32 hardware**.
 
 Known limit: the guard (`PolicyArm`, unchanged) keeps the target within 1.5 degrees of the measured joint, and the stream must be able to stop within that at the vendor's acceleration (MaxAccel / 1.5). That caps tracking at about 12 deg/s on the base and 14 deg/s on the shoulder, whatever `step_limit` or `speed_pct` is. In the simulator a 30 deg/s base sweep at 30 fps is clamped on nearly every frame; the dataset then records the slower sent path. Derived from vendor priors and the simulator; **unverified on the arm**.
 
+## Angle convention
+
+One model for observation, action, teleop and twin (#291): the vendor's count/angle conversion read from USBC.dll (`scorbot/vendor_model.py`), in the USNA toolbox's signs (`scorbot/source_model.py`), from absolute encoder counts (vendor Home zeroes them).
+
+| | |
+|---|---|
+| Units | degrees, absolute (not from home) |
+| Joints | `base`; `shoulder`: the upper arm's angle to the horizontal; `elbow`: relative to the upper arm; `pitch`: relative to the forearm; `roll` |
+| Home (vendor Home) | base 0, shoulder +120.28 (upper arm 30 degrees back past vertical), elbow -95.02, pitch -88.81, roll 0 |
+| Signs | positive shoulder, elbow and pitch lift (toolbox). Base is the vendor's: +1000 base counts read -7.05 degrees |
+| Coupling | the elbow motor sets the forearm's angle to the floor and the two wrist motors the gripper's pitch (half their difference) and roll (half their sum). Holding `elbow` while `shoulder` moves turns the elbow motor too; holding `pitch` while the forearm turns moves the wrist motors |
+| Limits (vendor ROB_4u window, the guard) | base -132..174, shoulder -31..124, elbow -160..115, pitch -115..113, roll -570..570, plus EncLimit counts. From home only about 3.7 degrees of shoulder are left backward (toward 124) and about 150 forward |
+| Scale | counts per degree 141.89 base, 113.51 shoulder and elbow, 27.9 per wrist motor (NoEnc90 / 90) |
+
+The lead (1.5 degrees ahead of the measured joint) and step (0.5 degree per call, or the speed step) limits are in these degrees; a coupled motor's lead is held to 1.5 degrees of its own axis as well, so shoulder and elbow both leading the same way hold the frame. The legacy scale (`Scorbot.preview_jog` / `plan_jog`: shoulder 115 counts per degree, base positive the other way, elbow as the forearm's angle to the floor) and the GUI's 90/-90 home are not used on this path; `preview_jog` and the legacy jog keep their own scale for the Stack 1 callers. Before #291 the dataset values were degrees from home in that legacy scale; no real dataset was recorded in it. All of this is vendor priors: **unverified on the arm** until the lab Scorbase reading (#287).
+
 ## Shape
 
 | | |
 |---|---|
-| Observation | `base.pos`, `shoulder.pos`, `elbow.pos`, `pitch.pos`, `roll.pos`: measured degrees from home (vendor prior, uncalibrated), plus one `(height, width, 3)` frame per camera. Pitch is the gripper's angle to the floor and roll its roll, both from the two coupled wrist motors through `scorbot.source_model` (`PolicyArm(wrist=True)`); holding pitch while the shoulder or elbow moves leaves the wrist motors still. Signs from the source model (positive pitch lifts), unverified; the legacy wrist-pitch jog moves about 1.22 times further per degree than the model says. `gripper.pos`: the measured jaw in percent open, `100 x count / RangeEnc` (0 closed, 100 open) |
+| Observation | `base.pos`, `shoulder.pos`, `elbow.pos`, `pitch.pos`, `roll.pos`: measured absolute joint degrees ("Angle convention"; vendor prior, uncalibrated, unverified on the arm), plus one `(height, width, 3)` frame per camera. `gripper.pos`: the measured jaw in percent open, `100 x count / RangeEnc` (0 closed, 100 open) |
 | Action | the same six keys. `gripper.pos` is binary: below 50 closes, 50 or more opens, missing or not a number holds; a change pauses the stream for the blocking vendor gripper move and restarts it (that frame is slow), and `send_action` returns the value applied, 0 or 100. A fault during the move disconnects. The five joints are an absolute target. `PolicyArm` clamps it: 0.5 degree per call (or, with `step_limit=speed`, what `speed_pct` of the vendor's MaxSpeed covers since the last call, at most 1.5 degrees), both Intelitek travel windows (ROB_4u joint angles and EncLimit absolute counts) after vendor Home, 1.5 degrees ahead of the measured joint; for pitch and roll each, one wrist motor carrying both. Call at least every 0.5 s or the stream holds |
 | Config | `simulate` (true for rehearsal; false requires `real_arm_confirmed=true`, default false) (connect runs the vendor Home, which moves the wrist and closes the gripper), `log_dir` (the controller event log, default `rehearsal/lerobot`), `robot_id`, `cameras`, plus LeRobot's `id` and `calibration_dir` |
 | Name | `scorbot_sim` for simulation, `scorbot` for real sessions; `lerobot-record` writes this as the dataset's `robot_type` (a v3 dataset has no `data_source` field) |
@@ -167,12 +183,12 @@ Known limit: the guard (`PolicyArm`, unchanged) keeps the target within 1.5 degr
 | Type | What it does |
 |---|---|
 | `scorbot_joint_keys` | Letter keys below drive all five joints, including wrist pitch and roll, and o/c drive the gripper. Each loop with a joint key held moves the target by `step_deg` (default and most 0.5), through `scorbot.policy_arm.clamp`, from the target the robot last commanded (`send_action`'s return, read through `robot.commanded_action()`), so releasing the key stops the arm even when the lead limit or a vendor window made the robot command less than was asked; the robot applies both vendor travel windows using its session Home counts, with no teleoperator travel cap. Needs `pynput`. **No person has tried it under `lerobot-record`** |
-| `scorbot_joint_scripted` | Walks `--teleop.script="base,shoulder,elbow[,pitch,roll];..."` (absolute degrees; pitch and roll 0 when left out) at `step_deg` per loop, around again. For unattended runs and the check |
+| `scorbot_joint_scripted` | Walks `--teleop.script="base,shoulder,elbow[,pitch,roll];..."` (absolute degrees; pitch and roll at their home angles when left out; the default walks a degree or two around home, shoulder forward) at `step_deg` per loop, around again. For unattended runs and the check |
 
 | Joint / gripper | Positive / open | Negative / close |
 |---|---|---|
 | Base | a | d |
-| Shoulder | s | w |
+| Shoulder | s (back and down: toward the 124 degree limit, about 3.7 degrees away at home) | w (up: forward toward vertical from home) |
 | Elbow | k | i |
 | Wrist pitch | t | g |
 | Wrist roll | l | j |
@@ -184,7 +200,7 @@ Named apart from the Stack 1 teleoperators (`scorbot_keys`, `scorbot_scripted` o
 
 When a vendor window rejects a frame, PolicyArm holds only the joints whose own move it rejects, at their last allowed target, and moves the rest; if joints are rejected only together (the coupled wrist), the whole frame holds. **Action values.** `send_action` converts each action value with `float()` (plain numbers, numpy scalars, 0-d torch tensors), so `lerobot-replay` and policies that hand it tensors move the arm. A NaN or infinite value, or one that is not a single number (a multi-element array), raises `ValueError` naming the key and does not disconnect; before this a NaN or tensor was silently held. A missing key, a bool or a string still holds, as `PolicyArm` decides.
 
-Policy degrees keep their existing signs and scales (`preview_jog` for the three arm motors); vendor degrees are computed from absolute counts, so positive vendor base is negative PolicyArm base. Roll can exceed 360 degrees when both windows allow it. Zero and signs on our arm remain unverified until lab G/X.
+"Shoulder up" is w. How it was decided: at home the upper arm stands at +120.28, 30 degrees back past vertical, and the elbow axis sits 221 mm x sin(shoulder) above the shoulder axis. Lowering the angle toward 90 raises that height (0.86 to 1.0 of 221 mm) and swings the arm forward into the workspace; raising it goes back toward the 124 limit, the direction that froze the #281 sim run. Past 90, w keeps swinging forward and the elbow comes down in front. Every other key is the sign of its joint angle. Roll can exceed 360 degrees when both windows allow it. Zero and signs on our arm remain unverified until the lab check (#287).
 
 ## Not done yet
 

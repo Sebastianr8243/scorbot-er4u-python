@@ -1,10 +1,9 @@
 """ScorBot ER-4U as a LeRobot ``Robot``. Real-arm opt-in is unverified; all motion logic is ``scorbot.policy_arm``.
 
 Observation and action: ``base.pos``, ``shoulder.pos``, ``elbow.pos``, ``pitch.pos``, ``roll.pos`` in
-degrees from home (uncalibrated vendor prior; pitch is the gripper's angle to the floor and, with roll,
-comes from the two coupled wrist motors through ``scorbot.source_model``), plus ``gripper.pos`` (0 closed
-.. 100 open), plus any cameras LeRobot configures
-(``type: scorbot_twin`` renders the MuJoCo twin, posed from the simulator; ``sim_cameras.py``). A joint action is an absolute target; ``PolicyArm``
+absolute joint degrees, the vendor's conversion in the USNA toolbox's signs (``scorbot.policy_arm``, README
+"Angle convention"; at home shoulder is about +120.28), plus ``gripper.pos`` (0 closed .. 100 open), plus any
+cameras LeRobot configures (``type: scorbot_twin`` renders the MuJoCo twin, posed from the same angles; ``sim_cameras.py``). A joint action is an absolute target; ``PolicyArm``
 clamps it to 0.5 degree per call and the lead limit, holding frames outside Intelitek's
 joint and encoder windows after vendor Home. ``send_action`` writes what it sent back into the action dict it
 was given (lerobot-record records that dict) and counts clamped calls (``last_clamped``, ``clamped_frames``;
@@ -184,7 +183,7 @@ class ScorbotRobot(Robot):
                 from .sim_cameras import TwinScene
                 self._scene = TwinScene()
                 observed = arm.observe(gripper=True)
-                self._scene.set_counts(arm.counts_seen, observed["gripper"])
+                self._scene.set_angles([observed[j] for j in JOINTS], observed["gripper"])
                 for cam in twins:
                     cam.attach(self._scene)
             for cam in self.cameras.values():
@@ -199,7 +198,7 @@ class ScorbotRobot(Robot):
         try:
             obs = {m + SUFFIX: value for m, value in self._arm.observe(gripper=True).items()}
             if self._scene is not None:      # images show the pose in the same reading
-                self._scene.set_counts(self._arm.counts_seen, obs[GRIPPER_KEY])
+                self._scene.set_angles([obs[j + SUFFIX] for j in JOINTS], obs[GRIPPER_KEY])
             for name, cam in self.cameras.items():
                 obs[name] = cam.async_read()
             return obs

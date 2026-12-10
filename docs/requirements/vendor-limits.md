@@ -18,7 +18,7 @@ Bound PolicyArm and the LeRobot plugin by Intelitek's joint-angle window and enc
 - Changing policy degree conventions or the vendor count conversion.
 
 ## Assumptions
-- Existing policy degrees retain their preview_jog signs; vendor angles are computed from absolute counts with vendor_model.
+- Policy degrees are vendor_model angles in toolbox signs (source_model), from absolute counts (#291; was the preview_jog scale).
 - Vendor Home establishes nominal encoder zero; physical correspondence is unverified.
 
 ## Open questions

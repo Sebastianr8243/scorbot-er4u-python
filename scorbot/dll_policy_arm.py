@@ -1,7 +1,7 @@
 """Fallback B for LeRobot: the arm through tools/usbc_server, where the vendor USBC.dll does its own Home and joint
 moves (``docs/requirements/arm-api.md`` A14). The same observe / act / gripper / close surface and the same degrees
-as ``PolicyArm`` (degrees from home, from encoder counts; the DLL zeroes its encoders at Home), so data and policies
-carry over. Each action is one blocking ``move_joints`` point move, clamped to ``step_deg`` per joint from the last
+as ``PolicyArm`` (absolute joint degrees through ``source_model``, from encoder counts; the DLL zeroes its encoders
+at Home), so data and policies carry over. Each action is one blocking ``move_joints`` point move, clamped to ``step_deg`` per joint from the last
 reading, so it is slower and coarser than Stack 2's stream. The gripper is fully open or closed. Unverified on the arm.
 """
 
@@ -9,20 +9,12 @@ from __future__ import annotations
 
 import math
 
-from . import limits, nominal, vendor_gripper, vendor_model
+from . import nominal, vendor_gripper, vendor_model
 from .bridge import Arm, ArmError
-from .policy_arm import JOINTS, MOTORS, clamp, wrist_counts, wrist_degrees
+from .policy_arm import JOINTS, clamp, joint_angles, motor_counts
 from .source_model import MOTORS as ENCODER_MOTORS
 
 DEFAULT_STEP_DEG = 5.0      # ours: per joint per action; the server refuses more than 10 degrees (MAX_JOINT_STEP_MDEG)
-
-
-def _counts_per_degree():
-    """The arm motors' counts per degree exactly as ``PolicyArm`` takes them (``Scorbot._counts_per_degree``)."""
-    from .robot import Scorbot
-
-    robot = Scorbot()
-    return {m: robot._counts_per_degree(m) for m in MOTORS}
 
 
 class DllPolicyArm:
@@ -34,7 +26,6 @@ class DllPolicyArm:
         self._factory, self.step_deg = arm_factory, float(step_deg)
         self._arm: Arm | None = None
         self.gripper: float | None = None
-        self._per_degree = _counts_per_degree()
         self.counts_seen = {}
 
     def connect(self) -> None:
@@ -59,25 +50,22 @@ class DllPolicyArm:
             raise ArmError("not connected")
 
     def observe(self, *, gripper: bool = False) -> dict[str, float]:
-        """Degrees from home from the DLL's encoder array; ``gripper=True`` adds percent open (GetJaw's formula)."""
+        """Absolute joint degrees from the DLL's encoder array; ``gripper=True`` adds percent open (GetJaw's formula)."""
         self._require_connected()
         encoder = list(self._arm.where().encoder)
         if len(encoder) < 6:
             raise ArmError(f"the server sent no encoder array: {encoder!r}")
         self.counts_seen = {m: int(encoder[i]) for i, m in enumerate(ENCODER_MOTORS)}
-        seen = {m: self.counts_seen[m] / self._per_degree[m] for m in MOTORS}
-        seen.update(wrist_degrees({m: self.counts_seen[m] for m in limits.WRIST_MOTORS}))
+        seen = joint_angles(self.counts_seen)
         if gripper:
             seen["gripper"] = 100 * encoder[5] / vendor_gripper.RANGE_ENC
         return seen
 
     def _target_counts(self, target):
-        counts = {m: round(target[m] * self._per_degree[m]) for m in MOTORS}
-        counts.update(wrist_counts(target["pitch"], target["roll"]))
-        return counts
+        return motor_counts(target)
 
     def act(self, goal_deg: dict) -> dict[str, float]:
-        """Move toward ``goal_deg`` (absolute degrees from home) by one point move; return the target commanded.
+        """Move toward ``goal_deg`` (absolute joint degrees) by one point move; return the target commanded.
         Bad values hold their joint; a frame outside the vendor windows is refused whole (``clamp``)."""
         self._require_connected()
         delta = {j: g - self.target[j] if isinstance(g, (int, float)) and not isinstance(g, bool)

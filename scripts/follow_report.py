@@ -19,7 +19,6 @@ import argparse
 import json
 from pathlib import Path
 import sys
-import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:      # run as a script
@@ -39,11 +38,9 @@ STREAM_ENDS = ("stream_complete", "stream_stopped")
 
 
 def prior_per_degree() -> dict[str, float]:
-    """Counts per degree per motor, from the same offline plan the stream uses. Opens nothing."""
-    from scorbot import SimulatedScorbot
-    with tempfile.TemporaryDirectory() as tmp:
-        robot = SimulatedScorbot(log_path=Path(tmp) / "unused.jsonl", robot_id="follow-report")
-        return {m: abs(robot.preview_jog(m, 1.0)["motor_count_deltas"][m]) for m in MOTORS}
+    """Counts per degree per motor: the vendor scale the stream's lead limit uses (``source_model``). Opens nothing."""
+    from scorbot import source_model
+    return {m: source_model.COUNTS_PER_DEGREE[m] for m in MOTORS}
 
 
 def _streams(rows):

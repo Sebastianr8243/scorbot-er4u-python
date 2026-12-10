@@ -7,13 +7,13 @@
 
     Joint / gripper    Positive / open    Negative / close
     base               a                  d
-    shoulder           s                  w
+    shoulder           s (back, down)     w (up: forward toward vertical from home)
     elbow              k                  i
     wrist pitch        t                  g
     wrist roll         l                  j
     gripper            o (100 percent)    c (0 percent)
 
-Both output exactly ScorbotRobot's action keys (absolute degrees from home). Named apart from the Stack 1
+Both output exactly ScorbotRobot's action keys (absolute joint degrees; home is shoulder about +120.28). Named apart from the Stack 1
 teleoperators (scorbot_keys, scorbot_scripted) so both plugins can share one environment. Which key moves
 the real arm which way is unverified; these keys are checked only on the simulator. Right/left arrows,
 Esc, n, r and q are left to lerobot-record (end episode, re-record, stop). A stopped listener holds.

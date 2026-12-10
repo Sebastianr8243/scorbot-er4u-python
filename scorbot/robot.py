@@ -795,14 +795,6 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 self._stream_resume_from = None
         return asked
 
-    def _counts_per_degree(self, joint: str) -> int:
-        """Signed motor counts of a +1 degree legacy jog of ``joint`` (what ``preview_jog(joint, 1.0)``
-        reports), without the jog ceiling, so a robot built with ``max_jog_degrees`` below 1 can stream."""
-        if joint not in self._JOG_CODES:
-            raise ValueError(f"Unknown joint: {joint}")
-        plan = self._legacy("motion_profile").plan_jog(self._JOG_CODES[joint][0], 1.0, 10)
-        return plan["motor_count_deltas"][joint]
-
     def preview_jog(self, joint: str, delta_degrees: float, *, speed: int = 10,
                     starting_signed_counts: dict[str, int] | None = None) -> dict:
         """Plan motor setpoints offline; this never opens USB or queues a command."""

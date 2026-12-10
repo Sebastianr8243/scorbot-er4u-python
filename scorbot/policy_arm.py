@@ -1,17 +1,19 @@
-"""The arm as a policy sees it: joint degrees from home in, clamped joint targets out.
+"""The arm as a policy sees it: absolute joint degrees in, clamped joint targets out.
 
 ``clamp`` is the one safety clamp between any policy and the arm (``examples/policy_loop.py`` and
 the LeRobot plugin both use it). ``PolicyArm`` is the small connect / observe / act / close loop
-around ``Scorbot.start_stream``, so a LeRobot ``Robot`` needs no motion code of its own.
-Degrees come from the vendor prior (``preview_jog``), uncalibrated. Never run on the arm.
+around ``Scorbot.start_stream``, so a LeRobot ``Robot`` needs no motion code of its own. Never run on the arm.
 
-With ``wrist=True`` it also drives ``pitch`` and ``roll``: the gripper's pitch to the floor and its
-roll, in degrees from home, which the two coupled wrist motors set alone (``source_model``: pitch is
-half their difference, roll half their sum; the vendor's formula, not measured). Holding pitch while
-the shoulder or elbow moves therefore leaves the wrist motors still, as the elbow motor alone sets the
-forearm's angle. Each wrist motor carries both, so its speed step and lead are shared.
+One angle model (issue #291): the vendor's count/angle conversion (``vendor_model``, read from USBC.dll)
+in the USNA toolbox's signs (``source_model``), from absolute counts (vendor Home zeroes them). Joints
+are base, shoulder, elbow (relative to the upper arm), and with ``wrist=True`` pitch (relative to the
+forearm) and roll. At vendor Home: base 0, shoulder about +120.28 (the upper arm 30 degrees back
+past vertical), elbow about -95.02, pitch about -88.81, roll 0. Positive base is the vendor's
+(+counts read as -degrees); positive shoulder, elbow and pitch lift (toolbox). The elbow motor sets the
+forearm's angle to the floor and the wrist motors the gripper's, so holding the elbow while the
+shoulder moves turns the elbow motor too, and a motor's lead is checked as well as each joint's.
 Travel is guarded by Intelitek's encoder and coupled joint windows after this connection's
-vendor Home; zero and signs on our arm are unverified until lab G/X.
+vendor Home; zero and signs on our arm are unverified on the arm (lab #287).
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ def _check_speed(speed_pct):
 
 def clamp(delta_deg, target_deg, measured_deg, *, cap_deg=None, step_max_deg=STEP_MAX_DEG,
           lead_margin_deg=LEAD_MARGIN_DEG, count_guard=None):
-    """The new commanded target (degrees from home) per motor. Pure.
+    """The new commanded target (degrees) per motor. Pure.
 
     Motors are base, shoulder, elbow, pitch and roll. ``step_max_deg`` is one number for every motor
     or a mapping with a finite value of at least 0 for each arm motor and each motor of ``target_deg``
@@ -119,20 +121,30 @@ def clamp(delta_deg, target_deg, measured_deg, *, cap_deg=None, step_max_deg=STE
     return out, clamped
 
 
-def wrist_degrees(counts_from_home) -> dict[str, float]:
-    """Pitch (the gripper's angle to the floor) and roll, degrees from home, from the two wrist motors'
-    counts from home. ``source_model`` with the arm motors at home, so only the wrist motors count. Pure."""
-    angles = source_model.angles_from_counts({**dict.fromkeys(MOTORS, 0), **counts_from_home})
-    return {j: angles[j] - source_model.HOME_ANGLES[j] for j in WRIST_JOINTS}
+def joint_angles(counts) -> dict[str, float]:
+    """The five joints' absolute degrees (``source_model``) for the five motors' absolute counts. Pure."""
+    return source_model.angles_from_counts(counts)
 
 
-def wrist_counts(pitch_deg: float, roll_deg: float) -> dict[str, int]:
-    """The two wrist motors' counts from home for a pitch and roll in degrees from home: the inverse of
-    ``wrist_degrees`` to within a count per joint (``source_model`` truncates, as the vendor does). Pure."""
-    home = source_model.HOME_ANGLES
-    counts = source_model.counts_from_angles({**home, "pitch": home["pitch"] + pitch_deg,
-                                              "roll": home["roll"] + roll_deg})
-    return {m: counts[m] for m in limits.WRIST_MOTORS}
+def motor_counts(angles) -> dict[str, int]:
+    """The five motors' absolute counts for joint degrees, to the nearest count; joints left out are at
+    their home angle. The inverse of ``joint_angles`` (the wrist motors to a count when their difference
+    is odd). Pure."""
+    return source_model.counts_from_angles({**source_model.HOME_ANGLES, **angles}, nearest=True)
+
+
+def motor_lead_problem(counts, measured, margin_deg=LEAD_MARGIN_DEG) -> str | None:
+    """Whether target ``counts`` lead the ``measured`` counts by more than ``margin_deg`` of any motor's own
+    axis (a count of rounding allowed). The wrist motors are judged together, as the stream does: pitch is
+    half their difference and roll half their sum, so both stay within the margin exactly when |m1| + |m2|
+    stays within the margin in counts of the pair (two wrist motor counts per degree). Pure."""
+    per = source_model.COUNTS_PER_DEGREE
+    lead = {m: counts[m] - measured[m] for m in counts}
+    far = [m for m in lead if m in MOTORS and abs(lead[m]) > margin_deg * per[m] + 1]
+    if all(m in lead for m in limits.WRIST_MOTORS) and \
+            abs(lead["wrist_motor_1"]) + abs(lead["wrist_motor_2"]) > margin_deg * 2 * per["wrist_motor_1"] + 2:
+        far.append("wrist")
+    return f"target leads the measured {', '.join(far)} past {margin_deg:g} degrees" if far else None
 
 
 def stop_stream_and_move_gripper(robot, stream, direction: str):
@@ -165,7 +177,7 @@ class PolicyArm:
     """``connect()``, then ``observe()`` and ``act()`` at your own rate, then ``close()``.
 
     ``robot`` is an unconnected ``Scorbot`` or ``SimulatedScorbot``. ``act`` takes absolute targets
-    in degrees from home for any of base, shoulder, elbow (and pitch, roll with ``wrist=True``,
+    in joint degrees (module docstring) for any of base, shoulder, elbow (and pitch, roll with ``wrist=True``,
     opt-in: the wrist is coupled and unmeasured), and moves the stream toward them by at
     most ``STEP_MAX_DEG`` per call (``step_limit="fixed"``, the default) or, opt-in with
     ``step_limit="speed"``, by what MaxSpeed at ``speed_pct`` covers since the previous call
@@ -219,14 +231,16 @@ class PolicyArm:
             # The stream measures from the session home vendor Home recorded; a second read here
             # could differ by the counts the arm settled in between.
             self._home = dict(self.robot._home_counts)
-            self._per_degree = {m: self.robot._counts_per_degree(m) for m in MOTORS}
+            self._home_abs = {m: signed_count_delta(self._home[m], 0) for m in limits.RECORDED_MOTORS}
+            self._streamed = MOTORS + (limits.WRIST_MOTORS if self.wrist else ())
             # The speed step's counts per degree. A wrist motor moves this much for a degree of
             # pitch and as much again for a degree of roll, so each gets half its speed.
-            self._step_per_degree = {**self._per_degree, **{
+            self._step_per_degree = {**{m: source_model.COUNTS_PER_DEGREE[m] for m in MOTORS}, **{
                 j: 2 * source_model.COUNTS_PER_DEGREE["wrist_motor_1"] for j in self.joints[3:]}}
             self._start_stream()
             stack.push(self._exit_stream)
-            self.target = dict.fromkeys(self.joints, 0.0)
+            home = joint_angles(self._home_abs)
+            self.target = {j: home[j] for j in self.joints}
             self.gripper = 0.0               # vendor Home closes the jaw
             self._stack = stack.pop_all()
 
@@ -288,7 +302,7 @@ class PolicyArm:
             pass                    # the session is already faulted or gone
 
     def observe(self, *, gripper: bool = False) -> dict[str, float]:
-        """Degrees from home, measured. ``gripper=True`` adds ``"gripper"``: the jaw in percent open,
+        """Absolute joint degrees, measured. ``gripper=True`` adds ``"gripper"``: the jaw in percent open,
         ``100 x count / RangeEnc`` (``GetJaw``: 2857 counts is 57 %), from the same reading.
 
         Each call waits for a controller reply newer than the last read. The next ``act()`` clamps
@@ -300,9 +314,8 @@ class PolicyArm:
         state = self.robot._motion_state()      # latches the session if feedback is unavailable
         counts = state.encoder_counts
         self.counts_seen = {m: signed_count_delta(counts[m], self._home[m]) for m in source_model.MOTORS}
-        seen = {m: self.counts_seen[m] / self._per_degree[m] for m in MOTORS}
-        if self.wrist:
-            seen.update(wrist_degrees({m: self.counts_seen[m] for m in limits.WRIST_MOTORS}))
+        angles = joint_angles({m: self._home_abs[m] + self.counts_seen[m] for m in source_model.MOTORS})
+        seen = {j: angles[j] for j in self.joints}
         arrived = state.host_monotonic_ns     # when the reply arrived; none and act() never reuses it
         self._seen, self._seen_at = dict(seen), -math.inf if arrived is None else arrived / 1e9
         if gripper:
@@ -318,7 +331,7 @@ class PolicyArm:
         return vendor_gripper.jaw_reading(state.signed_encoder_counts["gripper"])
 
     def act(self, goal_deg: dict) -> dict[str, float]:
-        """Move toward ``goal_deg`` (absolute degrees from home); return the target now commanded.
+        """Move toward ``goal_deg`` (absolute joint degrees); return the target now commanded.
 
         Raises ``StreamRefused`` if the stream has faulted or ended. Bad values hold their motor.
         Clamps against the reading of the ``observe()`` just before it, used once and only within
@@ -340,26 +353,30 @@ class PolicyArm:
             now = monotonic()
             step = speed_step_deg(self.speed_pct, now - self._last_act, self._step_per_degree)
             self._last_act = now
-            target, _ = clamp(delta, self.target, measured, count_guard=self._vendor_target_problem,
+            target, _ = clamp(delta, self.target, measured, count_guard=self._target_problem,
                               step_max_deg=step)
         else:
-            target, _ = clamp(delta, self.target, measured, count_guard=self._vendor_target_problem)
+            target, _ = clamp(delta, self.target, measured, count_guard=self._target_problem)
         counts = self._target_counts(target)
         self._stream.set_target(counts)
         self.target = target
         return dict(self.target)
 
     def _target_counts(self, target):
-        counts = {m: round(target[m] * self._per_degree[m]) for m in MOTORS}
-        if self.wrist:
-            counts.update(wrist_counts(target["pitch"], target["roll"]))
-        return counts
+        """The streamed motors' counts from home for a target in joint degrees."""
+        counts = motor_counts(target)
+        return {m: counts[m] - self._home_abs[m] for m in self._streamed}
 
     def _vendor_target_problem(self, target):
         delta = self._target_counts(target)
         return nominal.vendor_limit_problem({
-            m: signed_count_delta(self._home[m], 0) + delta.get(m, 0)
-            for m in limits.RECORDED_MOTORS})
+            m: self._home_abs[m] + delta.get(m, 0) for m in limits.RECORDED_MOTORS})
+
+    def _target_problem(self, target):
+        # Each joint's lead is clamped in degrees; a coupled motor (the elbow follows the shoulder, the
+        # wrist both) could still lead by their sum, so the frame is held then too.
+        return self._vendor_target_problem(target) or motor_lead_problem(
+            self._target_counts(target), self.counts_seen)
 
     def close(self) -> None:
         """Slow to rest, motors off, disconnect. Safe to call twice."""

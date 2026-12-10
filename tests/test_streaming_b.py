@@ -81,9 +81,9 @@ class StreamSettingsTests(SimulatedRobotCase):
                 self.refused(robot, hold_timeout_s=timeout)
 
     def test_st10_lead_limit_2_degrees_by_default_at_most_max_jog_deg(self):
-        from scorbot import limits
+        from scorbot import limits, source_model
         robot = self.robot()
-        per_degree = {m: abs(robot.preview_jog(m, 1.0)["motor_count_deltas"][m]) for m in STREAM}
+        per_degree = {m: source_model.COUNTS_PER_DEGREE[m] for m in STREAM}     # the vendor scale (#291)
         self.assertEqual(self.accepted(robot).lead_limit, {m: 2.0 * per_degree[m] for m in STREAM})
         self.assertEqual(self.accepted(robot, lead_limit_deg=limits.MAX_JOG_DEG).lead_limit,
                          {m: limits.MAX_JOG_DEG * per_degree[m] for m in STREAM})
