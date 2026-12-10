@@ -16,6 +16,7 @@ created.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 import math
@@ -24,7 +25,7 @@ import time
 
 from . import limits
 from .calibration import signed_count_delta
-from .pacing import ID_RING
+from .pacing import ID_RING, MAX_TRUSTED_LAG, MOTION_BUFFERS, echo_lag
 from .state import (COUNT_MAX, COUNT_MIN, IMPACT_DETECT_COUNTS, collision_motors, decode_state, signed_error_word,
                     teach_mode_after)
 from .vendor_profile import MANUAL_ACCEL_FRACTION, MANUAL_JERK_FRACTION, VendorProfile
@@ -179,6 +180,7 @@ class StreamCore:
         self._input.max_jerk = [limits.max_jerk] * len(self.motors)
         self._target = {m: float(start[m]) for m in self.motors}
         self._commanded = dict(start)
+        self._sent = deque([dict(start)], maxlen=MAX_TRUSTED_LAG + 1)   # setpoints sent, oldest first
         self._last_target_time = now
         self._stop_requested = False
         self._finish_requested = False
@@ -270,11 +272,18 @@ class StreamCore:
         self._input.target_velocity = [0.0] * len(self.motors)
 
     def step(self, measured: dict[str, int], now: float, *, error_counts: dict | None = None,
-             emergency: bool = False) -> Step:
-        """One period. Never raises: a problem becomes a fault and a stop."""
+             emergency: bool = False, lag: int = 0) -> Step:
+        """One period. Never raises: a problem becomes a fault and a stop.
+
+        ``lag``: the reply answers the setpoint sent ``lag`` messages back (``pacing.echo_lag``).
+        """
         from ruckig import Result
         with self._lock:
-            lead = {m: self._commanded[m] - int(measured[m]) for m in self.motors}
+            # The reply describes the arm ``lag`` messages ago; move it on by what was sent since then, so only
+            # a real following error counts (LEDGER PL124, as vendor_move.run_move). With no lag nothing changes.
+            answered = self._sent[max(0, len(self._sent) - 1 - lag)]
+            followed = {m: int(measured[m]) + self._commanded[m] - answered[m] for m in self.motors}
+            lead = {m: self._commanded[m] - followed[m] for m in self.motors}
 
             def result(action):
                 return Step(action, dict(self._commanded), dict(self._target),
@@ -286,6 +295,9 @@ class StreamCore:
                 return result(END)
             if emergency:
                 self._fault("the controller reports an emergency stop")
+            elif lag > MAX_TRUSTED_LAG:
+                self._fault(f"the controller's echo says {lag} messages behind, more than {MAX_TRUSTED_LAG}: "
+                            "the reply cannot be matched to a setpoint")
             elif error_counts and any(abs(error_counts.get(m, 0)) > self.error_limit[m] for m in self.motors):
                 self._fault(f"controller error word above ImpactDetect (vendor error 201), "
                             f"{ {m: self.error_limit[m] for m in self.motors} }: {error_counts}")
@@ -328,12 +340,13 @@ class StreamCore:
                 return result(STOP)
             # Checked before it is sent: the limit bounds every setpoint, so a
             # stalled arm is never asked for one more step past it.
-            ahead = {m: proposed[m] - int(measured[m]) for m in self.motors}
+            ahead = {m: proposed[m] - followed[m] for m in self.motors}
             if self._leads_too_far(ahead):
                 self._fault(f"the arm is not following: the next command would lead by "
                             f"{ahead} counts")
                 return result(STOP)
             self._commanded = proposed
+            self._sent.append(dict(proposed))
             if self._finish_requested and outcome == Result.Finished and all(
                     self._commanded[m] == round(p) for m, p in zip(self.motors, self._output.new_position)):
                 if self._rest_sent:
@@ -355,6 +368,9 @@ class Stream:
     def __init__(self, robot, core: StreamCore, home_counts: dict, before, *, home_signed: dict,
                  use_emergency_bit: bool = False):
         self.robot, self.core = robot, core
+        # Written as soon as the period allows, not at the 30 ms link floor: the worker keeps up to this many
+        # queued, like a joint move (PL130, #272).
+        self.queue_limit = MOTION_BUFFERS
         self._home = dict(home_counts)
         self._home_signed = dict(home_signed)    # home as the controller count (stream_control's ``home``)
         self._before = before
@@ -362,6 +378,7 @@ class Stream:
         self._next_step_time = None
         self._last_reply_time = time.monotonic()
         self._last_echo = None
+        self._lag = 0
         self.fault_reported = False     # True once the session has latched this stream's fault
         self.report_lock = threading.Lock()   # the worker and _end_stream both report
         self.steps: list[dict] = []
@@ -405,22 +422,28 @@ class Stream:
                 self.request_stop(f"exception in the caller's with block: {kind.__name__}")
                 self.stop()
 
-    def source(self, reply: bytes):
-        """Called by the worker once per period with the last reply. Never raises.
+    def source(self, reply: bytes, sent_id: int | None = None):
+        """Called by the worker once per period with the last reply and the ID it answers. Never raises.
 
         A fault is reported to the session here, on the worker, so it latches
         whether or not the caller ever ends the stream.
         """
-        answer = self._step(reply)
+        answer = self._step(reply, sent_id)
         if self.core.fault:
             self.interrupt(self.core.fault)
         # Timed from the answer, the last thing before the worker writes, so
-        # a slow step here cannot shorten the gap to the next write.
-        self._next_step_time = time.monotonic() + self.core.period_s
+        # a slow step here cannot shorten the gap to the next write. One step per period on a fixed
+        # schedule, up to queue_limit - 1 steps ahead of it, so the controller keeps them queued (#272).
+        # Only when the controller (one message per DEFAULT_PERIOD_S) is not slower than the plan: with
+        # a longer period a queue would play the steps faster than planned.
+        now, period = time.monotonic(), self.core.period_s
+        ahead = (self.queue_limit - 1) * period if period <= DEFAULT_PERIOD_S else 0
+        last = now - ahead if self._next_step_time is None else self._next_step_time
+        self._next_step_time = max(now + period - ahead, last + period)
         return answer
 
-    def __call__(self, reply: bytes):
-        return self.source(reply)
+    def __call__(self, reply: bytes, sent_id: int | None = None):
+        return self.source(reply, sent_id)
 
     def interrupt(self, message: str) -> None:
         """Report a step or USB fault on the worker, even if close is never called. Never raises."""
@@ -450,7 +473,7 @@ class Stream:
         if self._next_step_time is not None and now < self._next_step_time:
             time.sleep(self._next_step_time - now)
 
-    def _step(self, reply: bytes):
+    def _step(self, reply: bytes, sent_id: int | None = None):
         try:
             if self.robot._fault:
                 # Latched on another thread (lost feedback, say): a faulted
@@ -500,8 +523,11 @@ class Stream:
                     return (STOP,)
             errors = {m: signed_error_word(state.controller_error_counts[m]) for m in self.core.motors}
             emergency = self._use_emergency_bit and bool(reply[2] & 1)
+            # An unreadable echo keeps the previous lag, as vendor_move.run_move does.
+            lag = None if sent_id is None else echo_lag(sent_id, reply)
+            self._lag = self._lag if lag is None else lag
             step = self.core.step(measured, time.monotonic(), error_counts=errors,
-                                  emergency=emergency)
+                                  emergency=emergency, lag=self._lag)
             if len(self.steps) < MAX_STREAM_STEPS:
                 self.steps.append({"host_monotonic_ns": time.monotonic_ns(),
                                    "action": step.action, "state": step.state,
