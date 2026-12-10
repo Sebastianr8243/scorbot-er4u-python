@@ -81,6 +81,27 @@ class Audit(unittest.TestCase):
         self.assertEqual(statuses(audit.audit([episode(clamped=few)], FPS))["clamp"], "PASS")
         self.assertEqual(statuses(audit.audit([episode(clamped=many)], FPS))["clamp"], "WARN")
 
+    def test_logged_clamp_count_is_judged_when_the_dataset_has_no_clamp_column(self):
+        # The record wrapper's line; a re-recorded episode logs twice and the last line counts.
+        text = ("INFO ... record.py:32 scorbot: episode 0: 2 clamped frames\n"
+                "INFO ... record.py:32 scorbot: episode 0: 27 clamped frames\n"
+                "INFO ... record.py:32 scorbot: episode 1: 3 clamped frames\n")
+        clamps = audit.parse_clamps(text)
+        self.assertEqual(clamps, {0: 27, 1: 3})
+        report = audit.audit([episode(index=0), episode(index=1), episode(index=2)], FPS, clamps=clamps)
+        self.assertEqual([statuses(report, i)["clamp"] for i in range(3)], ["WARN", "PASS", "n/a"])
+        self.assertIn(f"27/{FRAMES} frames clamped", report["episodes"][0]["checks"]["clamp"]["detail"])
+
+    def test_main_reads_the_clamp_count_from_the_record_log(self):
+        log = self.enterContext(mock.patch.object(audit.Path, "read_text", return_value=(
+            cadence_line() + "INFO scorbot: episode 0: 20 clamped frames\n")))
+        with mock.patch.object(audit, "load_episodes", return_value=([episode()], FPS)), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = audit.main(["some/root", "--record-log", "record.log"])
+        self.assertEqual(code, 1)
+        self.assertIn("clamp  WARN", out.getvalue())
+        log.assert_called_once()
+
     def test_cadence_lines_are_keyed_by_episode_and_discarded_ones_ignored(self):
         text = (cadence_line(0, measured_s=5.5) + "Cadence (discarded episode): 9 Hz vs 10 Hz target · "
                 "12 ticks, 1.2 s measured\n" + cadence_line(1, measured_s=5.9, worst_ms=627.8))

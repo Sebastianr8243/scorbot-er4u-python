@@ -11,8 +11,9 @@ Four checks per episode, each PASS, WARN or n/a (no data to judge):
   action   the recorded action against the measured ``observation.state`` k frames later, per joint that moved:
            the best lag k and the mean error there. Frame t's state is read before frame t's action is sent,
            so a perfect follower shows lag 1. The gripper is skipped (a percent, moved by a blocking vendor move).
-  clamp    frames whose clamp column (any feature with "clamp" in its name) is nonzero; n/a when the dataset
-           has none.
+  clamp    frames whose clamp column (any feature with "clamp" in its name) is nonzero. Without one, the
+           count from ``python -m lerobot_robot_scorbot.record``'s ``scorbot: episode N: K clamped frames``
+           line in ``--record-log``; n/a when neither exists.
   stall    the worst loop step from the same Cadence line, and the frames where the gripper action changed
            (``PolicyArm.set_gripper`` blocks the loop for a vendor gripper move).
 
@@ -38,6 +39,7 @@ STALL_FRAMES = 2.0        # one loop step longer than two frame periods drops fr
 
 CADENCE = re.compile(r"Cadence \(episode (\d+)\): .*?(\d+) ticks?, ([\d.]+) s measured"
                      r"(?: · (\d+)/(\d+) ticks over .*?worst ([\d.]+) ms\))?")
+CLAMPS = re.compile(r"scorbot: episode (\d+): (\d+) clamped frames")
 GRIPPER_SUFFIX = "gripper.pos"
 
 
@@ -48,6 +50,11 @@ def parse_cadence(text: str) -> dict[int, dict]:
         out[int(m.group(1))] = {"ticks": int(m.group(2)), "measured_s": float(m.group(3)),
                                 "worst_ms": float(m.group(6)) if m.group(6) else None}
     return out
+
+
+def parse_clamps(text: str) -> dict[int, int]:
+    """``{episode: clamped frames}`` from the record wrapper's lines; a re-recorded episode's last line wins."""
+    return {int(m.group(1)): int(m.group(2)) for m in CLAMPS.finditer(text)}
 
 
 def _check(status: str, detail: str, **values) -> dict:
@@ -95,9 +102,13 @@ def check_action(names: list[str], action: list[list[float]], state: list[list[f
     return _check("WARN" if problems else "PASS", detail, joints=joints)
 
 
-def check_clamp(clamped: list[float] | None) -> dict:
+def check_clamp(clamped: list[float] | None, frames_total: int = 0, logged: int | None = None) -> dict:
     if clamped is None:
-        return _check("n/a", "no clamp column in the dataset")
+        if logged is None:
+            return _check("n/a", "no clamp column in the dataset and no clamp line in the record log")
+        share = logged / frames_total if frames_total else 0.0
+        return _check("WARN" if share > CLAMP_SHARE_MAX else "PASS",
+                      f"{logged}/{frames_total} frames clamped (record log)")
     frames = [i for i, c in enumerate(clamped) if c]
     share = len(frames) / len(clamped) if clamped else 0.0
     return _check("WARN" if share > CLAMP_SHARE_MAX else "PASS",
@@ -116,16 +127,18 @@ def check_stall(names: list[str], action: list[list[float]], fps: float, cadence
                   gripper_frames=changes, worst_ms=worst)
 
 
-def audit(episodes: list[dict], fps: float, cadence: dict[int, dict] | None = None) -> dict:
-    """Pure. ``episodes``: ``{index, names, action, state, clamped}`` with per-frame lists. Returns the report."""
-    cadence = cadence or {}
+def audit(episodes: list[dict], fps: float, cadence: dict[int, dict] | None = None,
+          clamps: dict[int, int] | None = None) -> dict:
+    """Pure. ``episodes``: ``{index, names, action, state, clamped}`` with per-frame lists; ``clamps`` the
+    record log's per-episode clamp counts (used when ``clamped`` is None). Returns the report."""
+    cadence, clamps = cadence or {}, clamps or {}
     rows = []
     for ep in episodes:
         c = cadence.get(ep["index"])
         rows.append({"episode": ep["index"], "frames": len(ep["action"]), "checks": {
             "time": check_time(len(ep["action"]), fps, c),
             "action": check_action(ep["names"], ep["action"], ep["state"]),
-            "clamp": check_clamp(ep.get("clamped")),
+            "clamp": check_clamp(ep.get("clamped"), len(ep["action"]), clamps.get(ep["index"])),
             "stall": check_stall(ep["names"], ep["action"], fps, c),
         }})
     warn = any(ch["status"] == "WARN" for r in rows for ch in r["checks"].values())
@@ -169,7 +182,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Is a recorded LeRobot dataset fit for training? Read-only.")
     parser.add_argument("root", help="the dataset folder (lerobot-record's --dataset.root)")
     parser.add_argument("--repo-id", default="local/audit", help="any name; only the root is read")
-    parser.add_argument("--record-log", help="lerobot-record's console output, for wall time and stalls")
+    parser.add_argument("--record-log", help="lerobot-record's console output, for wall time, stalls and clamps")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args(argv)
     try:
@@ -177,9 +190,8 @@ def main(argv=None) -> int:
     except Exception as e:     # missing lerobot, wrong folder, unreadable files: one line, not a traceback
         print(f"cannot read the dataset at {args.root}: {e}", file=sys.stderr)
         return 2
-    cadence = parse_cadence(Path(args.record_log).read_text(encoding="utf-8", errors="replace")) \
-        if args.record_log else None
-    report = audit(episodes, fps, cadence)
+    log = Path(args.record_log).read_text(encoding="utf-8", errors="replace") if args.record_log else None
+    report = audit(episodes, fps, parse_cadence(log) if log else None, parse_clamps(log) if log else None)
     print(json.dumps(report, indent=1) if args.json else format_report(report))
     return 0 if report["verdict"] == "PASS" else 1
 
