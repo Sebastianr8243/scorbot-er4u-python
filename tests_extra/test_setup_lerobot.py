@@ -19,7 +19,7 @@ def test_dry_run_prints_every_command_without_side_effects(tmp_path, capsys):
     run.assert_not_called()
     symlinks.assert_not_called()
     output = capsys.readouterr().out
-    for command in ("-m venv", "lerobot[dataset,training]==0.6.1", "-e .",
+    for command in ("-m venv", "lerobot[dataset,training]==0.7.0", "-e .",
                     "-e plugins/lerobot_robot_scorbot", "examples/lerobot_sim_check.py"):
         assert command in output
     assert not (tmp_path / "env").exists()

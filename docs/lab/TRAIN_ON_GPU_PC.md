@@ -100,12 +100,14 @@ CPU performance are **unverified**. A no-GPU lab PC may be too slow.
 - Longer term: Intel RealSense D405, LeRobot type `intelrealsense`. Camera support
   is **unverified** here. Plan color-only observations for ACT/SmolVLA; depth use
   and model compatibility are **unverified**.
-- Optional later: LeRobot async `policy_server`/`robot_client` through an `ssh -L`
-  tunnel could keep inference on the GPU PC. Commands, version compatibility,
+- Optional later: LeRobot 0.7's `lerobot-policy-server` with `lerobot-rollout
+  --inference.type=remote` (`lerobot[remote]`; it replaced the async
+  `policy_server`/`robot_client`) through an `ssh -L` tunnel could keep inference on
+  the GPU PC. Commands, version compatibility,
   security configuration, timing and arm behavior are **unverified**; this guide
   does not set that route up.
 
 Flag names were checked against the installed LeRobot 0.6.1 `configs/train.py`,
-`configs/policies.py`, and `rollout/configs.py`. The Windows symlink issue above
+`configs/policies.py`, and `rollout/configs.py`, and again against 0.7.0 on 2026-12-10. The Windows symlink issue above
 and the local checkpoint save order support the Developer Mode advice; neither
 is a successful training or hardware test on these PCs.

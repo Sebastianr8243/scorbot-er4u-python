@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     steps = [
         ("venv", [sys.executable, "-m", "venv", str(args.venv.expanduser().resolve())],
          Path(python).is_file()),
-        ("lerobot", [python, "-m", "pip", "install", "lerobot[dataset,training]==0.6.1"], False),
+        ("lerobot", [python, "-m", "pip", "install", "lerobot[dataset,training]==0.7.0"], False),
         ("repo", [python, "-m", "pip", "install", "-e", "."], False),
         ("plugin", [python, "-m", "pip", "install", "-e", "plugins/lerobot_robot_scorbot"], False),
         ("check", [python, "examples/lerobot_sim_check.py"], args.skip_check),

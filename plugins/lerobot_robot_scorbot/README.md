@@ -4,11 +4,13 @@ The ScorBot ER-4U as a LeRobot `Robot`, on Stack 2 (`scorbot.policy_arm.PolicyAr
 
 Checked 2026-11-01 against `lerobot` 0.6.1 (Python 3.12.2, torch 2.11.0 CPU, `lerobot[dataset]` for `datasets` 4.8.5 and `av` 15.1.0, `ruckig` 0.19.4) with `examples/lerobot_sim_check.py`: LeRobot's plugin loader finds `robot.type=scorbot` and both teleoperators; `make_robot_from_config`, connect, observe, eight small actions and disconnect; the real `lerobot-record` for 2 episodes of 3 s at 10 fps with the scripted teleoperator and no cameras; the dataset reloaded with `LeRobotDataset` (60 frames, `robot_type` `scorbot_sim`, every action within 0.5 degree of the last, the next observation within 0.7 degree of each action); episode 0 replayed through a fresh simulated robot (observations within 0.1 degree of the recorded ones). `lerobot-record` without `--robot.simulate=true` stops with the refusal. That says nothing about the arm, a camera, a person at the keyboard teleoperator, training or `lerobot-eval`.
 
+Re-checked 2026-12-10 against `lerobot` 0.7.0 (Python 3.12, torch 2.15.0 CPU, `datasets` 5.2.0, `av` 15.1.0) with no plugin code change: `examples/lerobot_sim_check.py` passed all six checks with and without `--cameras` (mujoco), and `tests_extra/test_lerobot_scorbot_plugin.py` passed (58 passed, 3 skipped). Same limits as above.
+
 ## Install and check (a separate venv, never the lab `.venv`)
 
 ```powershell
 py -3.12 -m venv "$env:USERPROFILE\envs\lerobot-stack2"
-& "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install "lerobot[dataset]>=0.6,<0.7"
+& "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install "lerobot[dataset]==0.7.0"
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install -e ".[planning]"
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install -e plugins/lerobot_robot_scorbot --no-deps   # LeRobot finds lerobot_robot_* by name
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" examples/lerobot_sim_check.py                             # all checks passed, exit 0
@@ -41,7 +43,9 @@ lerobot-record --robot.type=scorbot --robot.simulate=true --teleop.type=scorbot_
   --dataset.video=false --play_sounds=false
 ```
 
-3. During each episode, hold a joint key from the [Teleoperators table](#teleoperators) to step its target; release to hold. Use t/g for wrist pitch, l/j for wrist roll and o/c to open/close. Letters work with shift held; opposite keys cancel, and o+c holds the gripper. **Keys are global:** pynput hears them in any window, so keep this terminal focused and do not type elsewhere. Right arrow (or n) ends the episode early, left arrow (or r) re-records it, and Esc (or q) stops recording. Releasing Esc also stops the teleoperator's listener; its last target holds.
+Note: LeRobot 0.7 adds `--dataset.streaming_encoding=true` for live video encoding; the command above is checked on 0.6.1.
+
+3. During each episode, hold a joint key from the [Teleoperators table](#teleoperators) to step its target; release to hold. Use t/g for wrist pitch, l/j for wrist roll and o/c to open/close. Letters work with shift held; opposite keys cancel, and o+c holds the gripper. **Keys are global:** pynput hears them in any window, so keep this terminal focused and do not type elsewhere. Right arrow (or n) ends the episode early, left arrow (or r) re-records it, and Esc (or q) stops recording. Releasing Esc also stops the teleoperator's listener; its last target holds. A USB foot pedal that acts as a keyboard (sending those keys) needs no code.
 
 4. After recording exits, reload the local dataset and print its frame count and features. Expect roughly 400 frames if both episodes ran their full length, six state/action values and front/wrist image features. Early endings and slow gripper frames can reduce that count.
 
@@ -77,9 +81,9 @@ Use a single real connection. The plugin registers an `atexit` cleanup before co
 
 These are desk-tested cleanup attempts, **unverified on the arm**; Python cleanup cannot run after forced process termination or power loss, and cannot guarantee motor-off delivery over a failed USB link. The physical stop remains authoritative. There is still no LeRobot stop key.
 
-## Commands (lerobot 0.6)
+## Commands (lerobot 0.6 and 0.7)
 
-LeRobot does the recording, the dataset and the cameras; this plugin adds only the robot, its teleoperators and two camera types LeRobot lacks (twin and MJPEG). From the repository root, in the LeRobot venv, after step 1 of the sim demo. Flags are from `lerobot-record` and `lerobot-teleoperate` in lerobot 0.6.1.
+LeRobot does the recording, the dataset and the cameras; this plugin adds only the robot, its teleoperators and two camera types LeRobot lacks (twin and MJPEG). From the repository root, in the LeRobot venv, after step 1 of the sim demo. Flags are from `lerobot-record` and `lerobot-teleoperate` in lerobot 0.6.1; the sim check runs the same `lerobot-record` flags on 0.7.0.
 
 A USB webcam is LeRobot's own `type: opencv` camera in the robot's `cameras` dict (`OpenCVCameraConfig`: `index_or_path`, `width`, `height`, `fps`, optional `fourcc`, `color_mode`, `rotation`). `lerobot-find-cameras opencv` lists the indexes and saves a test frame from each. LeRobot sets width, height and fps on the device and stops if the webcam refuses them; pick a mode the webcam reports.
 
@@ -179,7 +183,7 @@ Policy degrees keep their existing signs and scales (`preview_jog` for the three
 ## Not done yet
 
 - **The gripper is binary and blocking.** Open or closed only, no width or force; each change stalls the loop for the vendor move plus a stream restart. Unverified on the arm. Teleop: `scorbot_joint_keys` opens with o and closes with c; `scorbot_joint_scripted` takes an optional sixth number per waypoint (0 to 100).
-- `examples/lerobot_sim_check.py` was last run against lerobot 0.6.1 with the five joints and the gripper on 2026-11-03: all six checks passed. Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
+- `examples/lerobot_sim_check.py` was last run against lerobot 0.7.0 with the five joints and the gripper on 2026-12-10, with and without `--cameras`: all six checks passed. Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
 - Twin block contact (the arm and jaw are posed, not simulated).
 - The real-arm path (explicit opt-in, unverified on the arm), real cameras with this robot, training, a policy run through `lerobot-record --policy.path`.
 
