@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $usbpcap = "C:\Program Files\USBPcap\USBPcapCMD.exe"
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')
 if (-not $admin) { throw "Not running as Administrator: right-click PowerShell, Run as administrator." }
-$out = Join-Path $PSScriptRoot "intelitek-home.pcap"
+$out = Join-Path $PSScriptRoot ("intelitek-home-{0:yyyyMMddTHHmmss}.pcap" -f (Get-Date))
 if (Test-Path $out) { throw "$out already exists; move or rename it first." }
 Write-Host "Capturing all devices on $Device  ->  $out"
 $p = Start-Process -FilePath $usbpcap -ArgumentList @("-d", $Device, "-A", "--inject-descriptors", "-o", "`"$out`"") -PassThru -WindowStyle Minimized
