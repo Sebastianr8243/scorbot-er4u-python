@@ -34,6 +34,9 @@ _RULES = (
     ("timeout", r"timed out", "Command timed out",
      "The controller did not answer in time. The motion state is unknown; the arm may "
      "still be moving."),
+    ("impact", r"error 201|impact flag", "Impact on a joint",
+     "The controller flagged an impact: probably a collision or a stall on the named joint. On "
+     "2026-12-10 the cause was a stale setpoint replayed after a CLEAR (fixed in PR #266)."),
     ("error_too_large", r"error code 1\b", "Joint error too large",
      "Probably a stall, a collision or an impact, or the controller cut motor power "
      "(e-stop, over-current or communication time-out)."),
