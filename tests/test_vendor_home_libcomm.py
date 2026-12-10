@@ -8,6 +8,7 @@ path (motors off, result 1).
 
 from importlib.util import find_spec
 import json
+import math
 import queue
 import threading
 import unittest
@@ -21,6 +22,7 @@ from scorbot.vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource
 from tests.controller_model import CONTROLLER_HOLDS, CONTROLLER_PERIOD_S, USB_S, ControllerModel
 from tests.vendor_home_plant import Plant
 
+MOTION_FILL = 6   # writes before a fresh queue reaches its depth
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "vendor_home_trace05.json").read_text(encoding="utf-8"))
 
 
@@ -237,6 +239,42 @@ class VendorHomeRunTests(unittest.TestCase):
             self.comm.vendor_home_run(10, wire, wire, buffer, reads, results, source)
         self.comm.libdef.pace_reset()
         return wire, results
+
+    def run_one_degree_move(self, stop_after_writes=None):
+        from scorbot import vendor_move
+        start = vendor_move.home_joints()
+        target = (start[0] + math.radians(1), *start[1:])
+        total_ms = vendor_move.duration_ms(start, target, speed_percent=1)
+        ramp = vendor_move.setpoints(start, target, total_ms)
+        stop = threading.Event()
+        # Desk check of pacing only: the plant does not follow S-mode setpoints, so the lead check is off.
+        source = VendorHomeSource(start=lambda first: vendor_move.run_move(first, ramp, lead_limit_deg=1e9),
+                                  queue_limit=pacing.MOTION_BUFFERS, total_seconds=60, stop_event=stop)
+        def on_write(wire):
+            if stop_after_writes is not None and len(wire.sent) == stop_after_writes:
+                stop.set()
+        wire, _ = self.run_draining(source, on_write, wire=ControllerModel(Plant(), 10))
+        return source, wire, ramp
+
+    def test_a_stop_mid_move_reaches_the_controller_within_the_queue_depth(self):
+        source, wire, ramp = self.run_one_degree_move(stop_after_writes=8)
+        off = next(i for i, data in enumerate(wire.sent) if data[4] == vh.CONTROL_OFF)
+        self.assertLess(off, len(ramp), "the stop did not cut the move short")
+        # Everything queued ahead of the control-off runs first: the queue depth plus the setpoint already chosen
+        # when the stop cut the pacing wait short (libdef.check still sends it), 24 ms each.
+        self.assertLessEqual(wire.lags[off], pacing.MOTION_BUFFERS + 1, f"control-off waited behind {wire.lags[off]}")
+
+    def test_a_move_runs_at_the_planned_rate_and_keeps_the_controller_fed(self):
+        source, wire, ramp = self.run_one_degree_move()
+        self.assertTrue(source.ok, source.error)
+        moving = wire.lags[MOTION_FILL:len(ramp)]        # after the queue first fills, before the drain
+        self.assertTrue(moving)
+        self.assertGreaterEqual(min(moving), 1, f"the queue ran empty mid-move: lags {wire.lags[:len(ramp)]}")
+        self.assertLessEqual(max(wire.lags), pacing.MOTION_BUFFERS + 2)
+        planned = len(ramp) * CONTROLLER_PERIOD_S
+        sent = wire.write_starts[len(ramp) - 1] - wire.write_starts[0]
+        self.assertLess(sent, 1.10 * planned, f"{len(ramp)} setpoints took {sent:.3f} s for a {planned:.3f} s plan")
+        self.assertEqual(wire.drops, 0)
 
     def test_home_keeps_the_controller_fed(self):
         for period_s in (CONTROLLER_PERIOD_S, 0.031):

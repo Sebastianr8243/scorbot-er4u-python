@@ -18,3 +18,7 @@ To fill it: `python scripts/lab_summary.py logs\*.jsonl --sheet` prints each row
 | 8 | Gripper stroke | `RangeEnc = 5000` counts for `RangeMM = 70` mm (ROB_4u.INI) | `bench_gripper` log: counts from closed to open | | |
 | 9 | Driver read timeout | 5 s, not interruptible (ledger PL31) | Step T, `scripts/read_timeout_check.py` | | |
 | 10 | Largest following error in a normal move | Under 70 counts per arm axis expected: the impact stop trips above `ImpactDetect` = 70 (vendor `ER4AxN.ini`, PL98), up from our old 40 | Every jog, vendor move and stream log: the largest abs error word per axis in moves with no contact. Within about 15 counts of 70 in a clean move: raise it before going faster | | |
+| 11 | Joint direction check: +1 degree moves the way the vendor model expects (base, shoulder, elbow) | Vendor model direction (`scorbot/vendor_model.py` `joints_to_counts`; no measuring) | Read from the `--jog` run (`& $vpy scripts\arm.py --transport device_file --jog`) and its `jog_step` rows (`--report`): yes/no per joint (base, shoulder, elbow) | | |
+| 12 | Reconnect count match (skip re-homing?) | Unknown | After Home, disconnect and reconnect, then read the counts; record whether they match | | |
+| 13 | 20-minute timed teleop record session | Unknown | Write down minutes spent homing, encoding, resetting, redoing and recording | | |
+| 14 | `lerobot-replay` encoder counts (3 episodes) | Unknown | Run `lerobot-replay` for 3 episodes and save the log to compare counts against the recording | | |
