@@ -3,16 +3,13 @@
 import unittest
 
 from scorbot import limits, streaming
-from scorbot.lab import session as lab_session
 from scorbot.robot import Scorbot
 
 
 class OneHomeTests(unittest.TestCase):
     def test_every_module_uses_the_same_travel_cap(self):
         self.assertIsNone(limits.TRAVEL_CAP_DEG)
-        for name, value in (("lab session", lab_session.TRAVEL_CAP_DEG),
-                            ("stream", Scorbot.STREAM_TRAVEL_CAP_MAX_DEG)):
-            self.assertIs(value, limits.TRAVEL_CAP_DEG, name)
+        self.assertIs(Scorbot.STREAM_TRAVEL_CAP_MAX_DEG, limits.TRAVEL_CAP_DEG)
 
     def test_every_module_uses_the_same_motor_lists(self):
         self.assertEqual(limits.ARM_MOTORS, ("base", "shoulder", "elbow"))
@@ -22,12 +19,8 @@ class OneHomeTests(unittest.TestCase):
 
     def test_every_module_uses_the_same_count_bands(self):
         self.assertEqual((limits.DRIFT_COUNTS, limits.STABLE_COUNTS), (20, 2))
-        for name, value in (("lab drift", lab_session.DRIFT_COUNTS),
-                            ("gripper arm", Scorbot.GRIPPER_ARM_TOLERANCE_COUNTS)):
-            self.assertIs(value, limits.DRIFT_COUNTS, name)
-        for name, value in (("lab stable", lab_session.STABLE_COUNTS),
-                            ("stop settle", Scorbot.STOP_SETTLE_COUNTS)):
-            self.assertIs(value, limits.STABLE_COUNTS, name)
+        self.assertIs(Scorbot.GRIPPER_ARM_TOLERANCE_COUNTS, limits.DRIFT_COUNTS)
+        self.assertIs(Scorbot.STOP_SETTLE_COUNTS, limits.STABLE_COUNTS)
 
     def test_the_jog_ceiling_is_the_documented_five_degrees(self):
         self.assertEqual(limits.MAX_JOG_DEG, 5.0)

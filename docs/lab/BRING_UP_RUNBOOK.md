@@ -11,8 +11,7 @@ Run from the repo root in PowerShell with the shared venv:
 ```powershell
 $env:PYTHONPATH = $PWD
 .\.venv\Scripts\python.exe -m scorbot.transport.probe --simulate --latency-ms 1
-.\.venv\Scripts\python.exe scripts/bring_up.py --simulate --logs rehearsal\bring-up
-.\.venv\Scripts\python.exe scripts/bring_up.py --simulate --stream --logs rehearsal\bring-up
+.\.venv\Scripts\python.exe scripts/arm.py --simulate --jog --stream --logs rehearsal\arm
 ```
 
 Every simulated line and JSONL row says SIMULATED. DryLink uses the existing Plant's real
@@ -30,45 +29,25 @@ start near home, clear the entire arm/wrist path, empty the jaws and put a hand 
 Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture alongside the log.
 
 ```powershell
-.\.venv\Scripts\python.exe -m scorbot.transport.probe --transport auto --online
-.\.venv\Scripts\python.exe scripts/bring_up.py --transport auto --online --logs logs\bring-up
-# Later, supervised streaming trial:
-.\.venv\Scripts\python.exe scripts/bring_up.py --transport auto --online --stream --logs logs\bring-up
+.\.venv\Scripts\python.exe -m scorbot.transport.probe --transport device_file --online
+.\.venv\Scripts\python.exe scripts/arm.py --transport device_file
+# After Home passes, add 1-degree jogs and streaming check:
+.\.venv\Scripts\python.exe scripts/arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-Real runs need `--online`, like the vendor tools; without it they refuse. No other typed gate.
-Vendor Home requires exact `HOME` at its step (jaws empty, path clear, operator at the stop). A mismatch aborts.
-`--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb;
-`auto` tries device_file and falls back only when the device name is missing.
+`--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb; `auto` tries `device_file` and falls back only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME` to Home. `--stream` then asks for `HOME_OK` and `STREAM`; on the real arm it also needs `--acknowledge-supervised-motion`. On an error it prints what it probably means and what to do.
 
 ## Order and PASS
 
 1. Probe: full `Scorbot.connect()` handshake (motor-on then motor-off), one decoded snapshot.
-   Standalone probe prints raw hex, counts and switch bits, then closes. Ladder retains its connection.
+   Standalone probe prints raw hex, counts and switch bits, then closes.
    `probe --online --reads 200 --log logs\probe-reads.jsonl` also times 200 idle replies (gap min/median/p95/max in ms,
-   echo-lag histogram; `None` means the reply echoed no usable ID). It sends nothing beyond the handshake. First real
-   timing numbers; unverified until run.
-2. Enable motors: command succeeds. Check and write down the actual MOTORS LED; SDK enabled is history.
-3. HOME: `vendor_home`, the vendor's recorded sequence through our SDK, including wrist/gripper. It is the only home here.
-   A successful SDK Home establishes this session's home. Controller acceptance is unverified.
-   The `--legacy-home` flag is gone (issue #197): the legacy home leaves the gripper unhomed, so every jog after it
-   is refused; it also failed on the real arm on 2026-10-06. Lab-day fallback is Stack 1.
-4. One +1 degree move of `--joint base` (default; shoulder/elbow also available) using `move_joint_vendor`,
-   then back to the exact saved starting vendor target. Targets are vendor radians from the current target,
-   not encoder-derived angles. `speed_percent=1` is the lowest setting recorded in `dll_lab_move_joint.json`
-   (recording c, base +30 degrees/back, 4572 ms each); its factor is 0.307, not 1% of physical maximum speed.
-   Each `step_motion` logs speed, resulting `total_ms` and expected motor deltas. From home, the modeled 1 degree
-   base duration is 362 ms each way; shoulder/elbow are 324 ms. Signed count checks include coupled wrist motors
-   and the final return to origin across the 0/65535 seam. This DLL-matched path is unverified on the arm.
-5. Optional `--stream`: one 1 degree sine over 3 seconds on the chosen joint, then host-side close.
-   Adaptive pacing is off unless `--adaptive-pacing`; none of its timing is verified on the arm.
-6. Disable motors and disconnect. Check the MOTORS LED independently.
-
-Each step prints PASS/FAIL and before/after encoder counts (joint order base, shoulder, elbow,
-wrist motor 1, wrist motor 2, gripper). Probe's unavailable before count is explicit.
-PASS means the SDK returned without faults, unexpected switch bits, collision or position-error
-counts; jog deltas and return must be within the existing 20-count drift band using 65535 wrap.
-It is a desk/procedure check, never a safety or physical-angle verdict.
+   echo-lag histogram; `None` means the reply echoed no usable ID). It sends nothing beyond the handshake.
+2. Connect and enable motors: `scripts/arm.py` connects, enables motors, and asks you to confirm the MOTORS and POWER LEDs are green.
+3. HOME: type `HOME` to run `vendor_home` (the vendor's sequence, including wrist and gripper).
+4. Optional `--jog`: moves base, shoulder, and elbow +1 degree and back (vendor planner, speed 1), one Enter each.
+5. Optional `--stream` (real arm: with `--acknowledge-supervised-motion`): type `HOME_OK`, then `STREAM`, for one motor out and back after Home.
+6. Disconnect cleanly at exit. Check the MOTORS LED independently.
 
 ## Abort and record
 

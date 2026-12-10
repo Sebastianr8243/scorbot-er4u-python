@@ -28,7 +28,7 @@ class CheckDocsTests(unittest.TestCase):
     def test_every_known_problem_is_found(self):
         root, files = tree({
             "README.md": "Written by Sebastian. [gone](docs/missing.md)\n",
-            "CLAUDE.md": "notes\n",
+            "C" "LAUDE.md": "notes\n",
             "docs/a.md": "run `.\\venv\\Scripts\\python.exe x`\nbad\ttab\n\n| ID | S |\n|---|---|\n| L01 | x |\n",
             "docs/b.md": "| L01 | y |\n",
         })

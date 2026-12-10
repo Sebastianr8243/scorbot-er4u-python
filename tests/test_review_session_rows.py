@@ -1,4 +1,4 @@
-"""scorbot.lab.review.review_session_rows pinned: every problem message, its trigger, and the report shape.
+"""scorbot.review.review_session_rows pinned: every problem message, its trigger, and the report shape.
 
 A clean review is what lets an operator move on from a lab log, so each message and boundary is checked here
 before the function is split into helpers.
@@ -6,7 +6,7 @@ before the function is split into helpers.
 
 import unittest
 
-from scorbot.lab.review import review_session_rows
+from scorbot.review import review_session_rows
 
 LED_ROWS = [
     {"type": "led_observation", "step": "after_connect"},

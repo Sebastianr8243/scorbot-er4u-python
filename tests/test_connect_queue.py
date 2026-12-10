@@ -7,7 +7,7 @@ import pytest
 
 from scorbot import ScorbotError, pacing
 from scorbot import vendor_home as vh
-from scorbot.lab.dry_link import DryScorbot
+from scorbot.dry_link import DryScorbot
 from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER
 from tests.test_controller_version import VersionArm

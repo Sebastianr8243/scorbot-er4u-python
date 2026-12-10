@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from scorbot import MotionStopped, ScorbotError
-from scorbot.lab.dry_link import DryScorbot
+from scorbot.dry_link import DryScorbot
 from scorbot.simulated import encode_packet
 from scorbot.state import decode_state
 from tests.sim_support import SimulatedRobotCase

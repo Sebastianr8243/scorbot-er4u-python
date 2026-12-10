@@ -1,6 +1,7 @@
-"""scripts/lab_summary.py --sheet: the record-sheet rows, filled from logs the simulator wrote. No USB."""
+"""scripts/lab_summary.py --sheet: archived records and logs from simulated runs. No USB."""
 
 import contextlib
+from importlib.util import find_spec
 import io
 import json
 from pathlib import Path
@@ -11,34 +12,59 @@ import unittest
 from scorbot.simulated import encode_packet
 from scorbot.state import ERROR_OFFSETS
 from scripts import lab_sheet, lab_summary
-from tests_extra.test_bench_stream import HAS_RUCKIG
-from tests.test_simulated import BENCH_ANSWERS, IDLE_ANSWERS, LABELS, run_script
+from tests.test_lab_log_review import state, write_rows
+from tests.test_simulated import IDLE_ANSWERS, LABELS, run_script
 
+HAS_RUCKIG = find_spec("ruckig") is not None
 GRIP = ("n\ng\n" "EMPTY\nCLEAR\nHOME\n" "y\ng\n" "HOME_OK\nGRIP\nGRIP\n" "y\ng\n"
         "jaws opened then closed\nnone\nno sounds\nnone\n" "n\ng\n")
-STREAM = ("n\ng\n" "HOME\n" "y\ng\n" "home looked normal\nHOME_OK\nSTREAM\n" "y\ng\n"
-          "toward door\nnone\nno sounds\nnone\n" "n\ng\n")
+
+
+def archive_rows(kind, after, **metadata):
+    def recorded(index, base=0, enabled=False):
+        result = state(index, base)
+        for key in ("encoder_counts", "signed_encoder_counts"):
+            result[key] = dict.fromkeys(result[key], 0) | {"base": base}
+        return dict(result, enabled=enabled)
+
+    return [
+        {"type": "session", "data_source": "simulated", "robot_id": "desk", **metadata},
+        {"type": "connected", "state": recorded(1)},
+        {"type": "home_complete", "state": recorded(2, enabled=True), "method": "vendor"},
+        {"type": "home_observation", "text": "home looked normal"},
+        {"type": f"before_{kind}", "state": recorded(3, enabled=True)},
+        {"type": f"after_{kind}", "state": recorded(4, base=142 if kind == "jog" else 0), **after},
+        {"type": "operator_observation", "direction_and_displacement": "toward door",
+         "other_motion": "none", "controller_indicators": "no sounds", "issue": "none"},
+        {"type": "disabled", "state": recorded(5)},
+    ]
 
 
 def setUpModule():
     global LOGS, _tmp
     _tmp = tempfile.TemporaryDirectory()
     LOGS = Path(_tmp.name)
-    runs = (("examples/bench_joint.py", "base.jsonl", BENCH_ANSWERS,
-             ("--joint", "base", "--delta", "1")),
-            ("examples/bench_gripper.py", "gripper.jsonl", GRIP, ("--moves", "open", "close")),
-            ("examples/bench_stream.py", "stream.jsonl", STREAM,
-             ("--motor", "base", "--delta", "1", "--hold-s", "0.2")))
     idle = run_script("examples/record_raw_state.py", "--output", LOGS / "idle.jsonl", *LABELS,
                       "--pose-note", "desk rehearsal", "--seconds", "1", "--hz", "4", "--simulate",
                       "--acknowledge-connect-handshake", stdin=IDLE_ANSWERS)
     assert idle.returncode == 0, idle.stderr[-500:]
-    for script, name, answers, extra in runs:
-        if name == "stream.jsonl" and not HAS_RUCKIG:
-            continue                     # bench_stream needs the optional planning extra
-        result = run_script(script, "--output", LOGS / name, *LABELS, "--start-pose-note", "desk rehearsal",
-                            *extra, "--simulate", "--acknowledge-supervised-motion", stdin=answers)
-        assert result.returncode == 0, (script, result.stdout[-500:], result.stderr[-500:])
+    result = run_script("examples/bench_gripper.py", "--output", LOGS / "gripper.jsonl", *LABELS,
+                        "--start-pose-note", "desk rehearsal", "--moves", "open", "close",
+                        "--simulate", "--acknowledge-supervised-motion", stdin=GRIP)
+    assert result.returncode == 0, result.stderr
+    jog = archive_rows("jog", {}, joint="base", requested_delta_deg=1)
+    jog.insert(4, {"type": "motion_preview", "plan": {"motor_count_deltas": {"base": 142}}})
+    write_rows(LOGS / "base.jsonl", jog)
+    write_rows(LOGS / "base.controller.jsonl", [{"event": "connect", "simulated": True}])
+    if HAS_RUCKIG:
+        result = run_script("scripts/arm.py", "--simulate", "--stream", "--hold-s", "0.2",
+                            "--logs", LOGS, stdin="HOME\nHOME_OK\nSTREAM\n", real_process=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        next(LOGS.glob("arm-simulated-*.jsonl")).rename(LOGS / "stream.controller.jsonl")
+        stream = archive_rows("stream", {"result": {"passed": True}},
+                              procedure="stream_trial", motor="base", requested_delta_deg=1)
+        stream.insert(4, {"type": "stream_plan", "target_counts_from_home": 142})
+        write_rows(LOGS / "stream.jsonl", stream)
 
 
 def tearDownModule():
@@ -144,7 +170,7 @@ class SheetTests(unittest.TestCase):
         self.assertIn("5000 counts closed to open", row["value"])
         self.assertEqual(row["file"], "gripper.jsonl")
 
-    @unittest.skipUnless(HAS_RUCKIG, "bench_stream needs ruckig")
+    @unittest.skipUnless(HAS_RUCKIG, "streaming needs ruckig")
     def test_row_10_largest_following_error_reads_the_stream_trace(self):
         path, = self.copy("stream.jsonl")
         rows = self.sheet([path])[0]
@@ -161,7 +187,7 @@ class SheetTests(unittest.TestCase):
         self.assertIn("largest 60 counts (elbow)", row["value"])
         self.assertIn("within 15 of 70", row["value"])
 
-    @unittest.skipUnless(HAS_RUCKIG, "bench_stream needs ruckig")
+    @unittest.skipUnless(HAS_RUCKIG, "streaming needs ruckig")
     def test_extra_rows_stream_tracking_and_gripper_times(self):
         rows = self.sheet(self.copy("gripper.jsonl", "stream.jsonl"))[0]
         self.assertRegex(rows["stream tracking"]["value"], r"base \d+% lag \d+ counts, overshoot \d+")

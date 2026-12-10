@@ -1,21 +1,35 @@
-"""Start the arm: connect, motors on, one Enter to Home, ready.
+"""Start the arm: connect, motors on, confirm the LEDs, then Home.
 
     python scripts/arm.py              # real arm, Intelitek's driver
     python scripts/arm.py --simulate   # no arm, no USB
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
+    python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
+
+Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
 
 The red physical stop is the emergency stop. Ctrl+C stops the arm (software only).
 """
 
 import argparse
 import math
+import time
 from datetime import datetime, timezone
+from importlib.util import find_spec
 from pathlib import Path
 
-from scorbot import Scorbot, SimulatedScorbot, vendor_model, vendor_move
+from scorbot import Scorbot, ScorbotError, SimulatedScorbot, vendor_model, vendor_move
+from scorbot.calibration import signed_count_delta
+from scorbot.faults import format_guidance, guidance_for
+from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS
 
 JOG_JOINTS = ("base", "shoulder", "elbow")
-JOG_SPEED = 1     # percent; bring_up.py's 1 degree step uses the same
+JOG_SPEED = 1     # percent
+ARRIVED_COUNTS = 5
+EXIT_DECLINED = 3
+
+
+class OperatorDeclined(Exception):
+    pass
 
 
 def counts(robot):
@@ -36,13 +50,94 @@ def jog(robot, joint, ask):
     print(f"{joint} back. Counts:", counts(robot))
 
 
+def answer_for(ask, prompt):
+    try:
+        return ask(prompt).strip()
+    except EOFError:
+        return ""
+
+
+def follow(stream, motor, target, hold_s):
+    """Refresh the target at 10 Hz, allowing up to four seconds to arrive."""
+    deadline = time.monotonic() + 4.0
+    arrived_at = None
+    while True:
+        stream.set_target({motor: target})
+        now = time.monotonic()
+        steps = stream.steps
+        if arrived_at is None and steps and abs(steps[-1]["measured"][motor] - target) <= ARRIVED_COUNTS:
+            arrived_at = now
+        if arrived_at is None:
+            if now >= deadline:
+                return False
+        elif now - arrived_at >= hold_s:
+            return True
+        time.sleep(0.1)
+
+
+def stream_check(robot, home, args, target, ask):
+    if answer_for(ask, "If Home looked correct and travel is clear, type HOME_OK: ") != "HOME_OK":
+        raise OperatorDeclined("declined after Home")
+    motor = args.motor
+    print(f"Stream {motor} to {target:+d} counts ({args.delta:+g} degree jog), hold, then return.")
+    print("Clear the travel path and keep the physical emergency stop within reach.")
+    if answer_for(ask, "Type STREAM to confirm supervised motion: ") != "STREAM":
+        raise OperatorDeclined("declined before streaming")
+
+    def from_home(state):
+        return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in MOTORS}
+
+    initial = from_home(robot.get_state())
+    if any(abs(value) > ARRIVED_COUNTS for value in initial.values()):
+        raise ScorbotError(f"Arm moved from Home before the stream: {initial}")
+    with robot.start_stream(travel_cap_deg=args.travel_cap_deg, lead_limit_deg=2.0,
+                            speed_fraction=DEFAULT_SPEED_FRACTION) as stream:
+        reached = follow(stream, motor, target, args.hold_s)
+        returned = follow(stream, motor, 0, args.hold_s)
+    final = from_home(stream.final_state)
+    measured = [step["measured"] for step in stream.steps] + [final]
+    low, high = sorted((0, target))
+    overshoot = max(max(low - row[motor], row[motor] - high, 0) for row in measured)
+    other_motion = max(abs(row[m]) for row in measured for m in MOTORS if m != motor)
+    if not reached or not returned or abs(final[motor]) > ARRIVED_COUNTS or overshoot > 20 or other_motion > 10:
+        raise ScorbotError(f"Trial result: FAILED. Reached target: {reached}. Returned: {returned}. "
+                           f"Final counts: {final}. Overshoot: {overshoot}. Other motor travel: {other_motion}. "
+                           "Review the log before retrying.")
+    print(f"Trial result: PASSED. Final counts from Home: {final}.")
+
+
 def main(argv=None, ask=input):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--simulate", action="store_true", help="simulated arm, no USB")
     parser.add_argument("--transport", choices=("auto", "device_file", "pyusb"), default="auto")
     parser.add_argument("--jog", action="store_true", help="after Home, 1 degree out and back on base, shoulder, elbow")
+    parser.add_argument("--stream", action="store_true", help="after Home, stream one motor out and back")
+    parser.add_argument("--motor", choices=MOTORS, default="base", help="stream motor (default: base)")
+    parser.add_argument("--delta", type=float, default=1.0, help="stream displacement in degrees (default: +1)")
+    parser.add_argument("--hold-s", type=float, default=1.0, help="seconds to hold at the target and Home (0.2 to 5)")
+    parser.add_argument("--travel-cap-deg", type=float, help="optional extra stream travel bound")
+    parser.add_argument("--acknowledge-supervised-motion", action="store_true",
+                        help="required for real streaming with an operator and physical stop present")
     parser.add_argument("--logs", default="logs", help="folder for the run log")
     args = parser.parse_args(argv)
+
+    if args.stream:
+        if not args.simulate and not args.acknowledge_supervised_motion:
+            parser.error("Real streaming requires --acknowledge-supervised-motion")
+        if not 0 < abs(args.delta) <= 1:
+            parser.error("--delta must be nonzero and at most one degree")
+        if not 0.2 <= args.hold_s <= 5:
+            parser.error("--hold-s must be 0.2 through 5")
+        if args.travel_cap_deg is not None and not 0 < args.travel_cap_deg < math.inf:
+            parser.error("--travel-cap-deg must be a positive finite number")
+        if find_spec("ruckig") is None:
+            parser.error("Streaming needs the planning extra. Install with pip install -e .[planning]")
+        try:
+            target = Scorbot().preview_jog(args.motor, args.delta)["motor_count_deltas"][args.motor]
+        except ValueError as exc:
+            parser.error(f"--delta cannot be planned: {exc}")
+        if abs(target) <= 2 * ARRIVED_COUNTS:
+            parser.error("--delta must plan more than 10 counts")
 
     label = "SIMULATED" if args.simulate else "REAL"
     log = Path(args.logs) / f"arm-{label.lower()}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.jsonl"
@@ -55,15 +150,27 @@ def main(argv=None, ask=input):
             print("Connected. Counts:", counts(robot))
             print("Controller version (72 reply, unknown if None):", getattr(robot, "controller_version", None))
             robot.enable()
-            ask("Hand on the red stop. Press Enter to Home (Ctrl+C to quit): ")
+            answer = answer_for(ask, "If MOTORS and POWER are both green, jaws are empty, and the wrist "
+                                "and gripper path is clear, type HOME (hand on the red stop): ")
+            robot._record("home_led_check", answer=answer, confirmed=answer == "HOME")
+            if answer != "HOME":
+                raise OperatorDeclined("MOTORS and POWER LED check or Home declined")
             robot.vendor_home()
-            print("Ready. Counts:", counts(robot))
+            home = robot.get_state()
+            print("Ready. Counts:", home.signed_encoder_counts or home.encoder_counts)
             if args.jog:
                 for joint in JOG_JOINTS:
                     jog(robot, joint, ask)
+            if args.stream:
+                stream_check(robot, home, args, target, ask)
+    except OperatorDeclined as exc:
+        print(f"{label}: {exc}. Confirm the MOTORS LED is off.")
+        print(f"Log: {log}")
+        return EXIT_DECLINED
     except (Exception, KeyboardInterrupt) as exc:
         robot.request_stop()
         print(f"{label} STOPPED: {type(exc).__name__}: {exc}")
+        print(format_guidance(guidance_for(str(exc))))
         print(f"Log: {log}")
         return 1
     print(f"Log: {log}")

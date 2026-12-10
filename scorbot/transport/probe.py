@@ -93,7 +93,7 @@ def main(argv=None):
             if not args.online:
                 raise ScorbotError("Real mode needs --online (or use --simulate)")
         if args.simulate:
-            from ..lab.dry_link import DryScorbot
+            from ..dry_link import DryScorbot
             robot = DryScorbot(latency_ms=args.latency_ms)
         else:
             robot = Scorbot(transport=args.transport)

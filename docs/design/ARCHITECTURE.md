@@ -21,7 +21,7 @@ Decision (unchanged): keep the inherited USB packet path as a legacy backend and
 ```mermaid
 flowchart LR
     OP["Operator at bench, hand on e-stop"]
-    LAB["Lab scripts: bench_joint.py, record_raw_state.py"]
+    LAB["Lab scripts: scripts/arm.py, examples/record_raw_state.py"]
     FAC["Scorbot facade: scorbot/robot.py"]
     SYNC["Legacy sync worker: libsync.syncro"]
     CMD["Legacy command worker: libcomm.execute"]
@@ -79,7 +79,7 @@ Solid arrows are runtime data flow. Dashed arrows are read-only or offline: watc
 | Preflight, provenance | Environment checks; hash of motion-relevant source for records | `scorbot/preflight.py:run_checks`, `scorbot/provenance.py:motion_source_sha256` |
 | Session recorder | Crash-safe append-only MCAP writer; `BestEffortRecorder` drops recording errors after one warning | `scorbot/session/record.py:SessionWriter`, `BestEffortRecorder` |
 | Session replay reader | Loads a recorded session with integrity findings | `scorbot/session/replay.py` |
-| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL plus MCAP | `examples/bench_joint.py`, `examples/record_raw_state.py` |
+| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL plus MCAP | `scripts/arm.py`, `examples/record_raw_state.py` |
 | Read-only tools | Live follow of the JSONL, log review, USBPcap parse | `scripts/watch_lab_log.py`, `scripts/review_lab_logs.py`, `scripts/usb_trace.py` |
 | Legacy GUI | Original UI, reference only; the SDK does not import it | `openScorbot/gui.py:main`, `set_conection` |
 
@@ -135,7 +135,7 @@ State reads never go through the command path: `Scorbot.get_state` calls `Tracke
 
 ## 5. State and fault model
 
-`enabled` and `homed` are software-tracked: `Scorbot._enabled` (`True`, `False`, or `None` = unverified after a fault) and `_homed`. `RobotState` copies them; the controller never reports them. The observable evidence is the MOTORS LED (and POWER LED), which the lab scripts ask the operator to read at each step (`examples/bench_joint.py:observe_leds`). Software flag and LED can disagree; the scripts record and flag the mismatch.
+`enabled` and `homed` are software-tracked: `Scorbot._enabled` (`True`, `False`, or `None` = unverified after a fault) and `_homed`. `RobotState` copies them; the controller never reports them. The observable evidence is the MOTORS LED (and POWER LED), which `scripts/arm.py` asks the operator to confirm before Home. Software flag and LED can disagree; the scripts record and flag the mismatch.
 
 ```mermaid
 stateDiagram-v2
@@ -250,7 +250,7 @@ Between `motorson` and the disable there is a window in which the controller is 
 | Fault latch | No motion after any fault | `Scorbot._latch_fault` | Tested against simulator |
 | Timeouts | 30 s command, 180 s home, 30 s per switch, 30 s handshake waits, 2 s feedback | `robot.py`, `setHome.py`, `libsync.py` | Values provisional |
 | Queued disable | Best-effort order 16 after faults | `Scorbot._command`, `disable` | **Not an emergency stop**: it queues behind the running command and needs a live command worker |
-| Operator LED check | MOTORS and POWER LED prompts, mismatch flagged | `examples/bench_joint.py:observe_leds` | Only independent view of motor power |
+| Operator LED check | MOTORS and POWER LED prompts | `scripts/arm.py` | Only independent view of motor power |
 
 Design rule: software may refuse, log and try to disable. It may not claim the arm stopped. The `SimulatedScorbot` states carry `simulated=True` and prove nothing about physical safety.
 
@@ -287,7 +287,7 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Calibration load, count wrap | `tests/test_arm_control.py` | no measured arm file | Fit method is adequate |
 | Kinematics, nominal spans | `tests_extra/test_kinematics.py`, `test_nominal.py` | none | DH geometry vs arm |
 | MCAP write, replay, review, watch, USBPcap parse | `tests/test_session.py`, `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
-| Full G1 sequence, offline | `tests/test_bench_joint.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
+| Full G1 sequence, offline | `tests/test_arm_script.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
 | Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
 | Sync worker pause during a command is tolerated | not testable | none yet | Inherited from GUI behaviour |
@@ -316,7 +316,7 @@ Roadmap (previous list, updated):
 
 | Version | Content | State |
 |---|---|---|
-| 0.1 | Bench-verify connect, raw encoder read, homing, one bounded jog, disconnect | Code and simulator done; hardware pending. First task: supervised golden trace (USB backend, connect and disable, idle packets, switch bits at known poses, one-degree base jog each way, disconnect) with `examples/bench_joint.py`, then compare against the code |
+| 0.1 | Bench-verify connect, raw encoder read, homing, one bounded jog, disconnect | Code and simulator done; hardware pending. First task: supervised golden trace (USB backend, connect and disable, idle packets, switch bits at known poses, one-degree base jog each way, disconnect) with `scripts/arm.py --transport device_file --jog`, then compare against the code |
 | 0.2 | Verified disable and stop behaviour, fault state, calibrated limits, telemetry | Fault latch, telemetry (JSONL, MCAP) and base/shoulder/elbow calibration exist; disable/stop verification pending |
 | 0.3 | Simulator, coordinated joint motion | Simulator exists; coordinated motion not started |
 | 0.4 | FK/IK, Cartesian planning | Offline `scorbot/kinematics.py` only |

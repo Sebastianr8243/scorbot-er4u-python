@@ -135,7 +135,7 @@ def _count_deltas(events, before_kind, after_kind, planned):
 
 
 def review_stream(path):
-    """A stream trial record (examples/bench_stream.py): one motor out and back."""
+    """A stream trial record (the format of the removed examples/bench_stream.py): one motor out and back."""
     rows = read_rows(path)
     events = {row.get("type"): row for row in rows}
     required = ("session", "connected", "home_complete", "home_observation",
@@ -298,15 +298,15 @@ def main():
     parser.add_argument("--idle", type=Path)
     parser.add_argument("--bench", type=Path, action="append", default=[])
     parser.add_argument("--stream", type=Path, action="append", default=[],
-                        help="Stream trial record (examples/bench_stream.py)")
+                        help="Stream trial record (from the removed examples/bench_stream.py)")
     parser.add_argument("--gripper", type=Path, action="append", default=[],
                         help="Gripper trial record (examples/bench_gripper.py)")
     parser.add_argument("--session", type=Path,
-                        help="Guided lab-session log (python -m scorbot.lab)")
+                        help="Archived guided lab-session log")
     parser.add_argument("--json", action="store_true", help="With --session: print JSON")
     args = parser.parse_args()
     if args.session is not None:
-        from scorbot.lab.review import format_session_review, review_session_rows
+        from scorbot.review import format_session_review, review_session_rows
         report = review_session_rows(read_rows(args.session))
         print(json.dumps(report, indent=2) if args.json else format_session_review(report))
         return 1 if report["problems"] else 0

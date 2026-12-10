@@ -1,6 +1,6 @@
 """One supervised ER-4U policy run: a policy sends small joint deltas, a clamp bounds them.
 
-Built on bench_stream.py and its safety flow (preflight, LED checks, typed words, recorder,
+Uses preflight, LED checks, typed words, and a recorder (the same supervised flow as the gripper trial,
 fault handling). It homes, then for --steps control ticks asks a policy for a joint delta
 (degrees, base/shoulder/elbow), clamps it, streams the result, records every tick, and
 returns to home. The policy is any function ``policy(obs) -> {motor: delta_deg} | None``;
@@ -17,7 +17,7 @@ Home leaves the jaw closed, so the trial opens it.
 
 Streaming has never run on the arm: the period, the limits and the stop sequence are priors, so
 the defaults are 0.5 degree per tick, 5 Hz, 20 ticks, with vendor travel windows only. Run
-bench_joint.py and bench_stream.py first. With --simulate the same procedure runs against the
+scripts/arm.py with --jog and --stream first. With --simulate the same procedure runs against the
 simulated controller; every record is then labelled simulated. Not an emergency stop: the
 physical stop is authoritative.
 """
@@ -42,9 +42,9 @@ from scorbot.session import BestEffortRecorder
 from scorbot.streaming import MOTORS
 
 try:
-    from examples import bench_joint as bench
+    from examples import bench_common as bench
 except ImportError:  # Run as a script: examples/ itself is on sys.path.
-    import bench_joint as bench
+    import bench_common as bench
 
 EXIT_TRIAL_FAILED = 1
 OperatorDeclined = bench.OperatorDeclined

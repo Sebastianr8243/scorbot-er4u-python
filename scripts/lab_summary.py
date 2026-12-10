@@ -2,9 +2,10 @@
 
     python scripts/lab_summary.py logs/idle-01.jsonl logs/base-01.jsonl ... [--phone base=1.2]
     python scripts/lab_summary.py logs/*.jsonl --sheet [--phone base=1.2]   # the record sheet, row by row
-    python scripts/lab_summary.py logs/lab-<UTC time>/lab-day.jsonl --sheet   # indexed steps and velocity jogs too
+    python scripts/lab_summary.py logs/lab-<UTC time>/lab-day.jsonl --sheet   # an old lab-day index: steps and velocity jogs too
 
-Reads bench_joint, bench_stream, policy_loop and record_raw_state records (it tells them apart itself)
+Reads policy_loop and record_raw_state records, and the jog and stream records of the removed bench_joint
+and bench_stream that older lab logs hold (it tells them apart itself)
 and reuses the reviewers in review_lab_logs.py. Per jog it says which way the counts went for a
 positive request, how many counts came back per commanded degree against the vendor prior, and
 (with --phone joint=degrees, the angle change you read off the phone level) counts per measured degree.
