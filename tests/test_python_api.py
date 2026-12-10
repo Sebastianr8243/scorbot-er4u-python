@@ -190,18 +190,26 @@ class CommandTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")
     def test_faulted_disconnect_keeps_usb_handle_if_worker_is_active(self):
         class StuckWorker:
+            alive = True
+
             def is_alive(self):
-                return True
+                return self.alive
 
             def join(self, timeout):
                 pass
 
         self.robot._fault = "test fault"
-        self.robot._command_thread = StuckWorker()
-        with patch("usb.util.dispose_resources") as dispose:
+        self.robot._command_thread = worker = StuckWorker()
+        with patch("usb.util.dispose_resources") as dispose, patch.object(self.robot, "_EXIT_JOIN_S", 0.05),                 patch("sys.stderr"):
             with self.assertRaisesRegex(ScorbotError, "still active"):
                 self.robot.disconnect()
+            time.sleep(0.2)                      # the late closer must keep waiting for the stuck worker
             dispose.assert_not_called()
+            worker.alive = False                 # once it ends, the handle is released
+            deadline = time.monotonic() + 3
+            while not dispose.called and time.monotonic() < deadline:
+                time.sleep(0.01)
+            dispose.assert_called_once()
 
 
 @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")

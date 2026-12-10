@@ -339,5 +339,113 @@ class CtrlCDuringOrderTests(unittest.TestCase):
         self.assertTrue(self.robot._stop_event.is_set())
 
 
+class _DeadThread:
+    def is_alive(self):
+        return False
+
+
+class _WaitingWorker:
+    """A command worker spinning for the sequence byte a dead sync worker took."""
+
+    def is_alive(self):
+        return True
+
+    def join(self, timeout=None):
+        time.sleep(0.001)
+
+
+class _FakeLink:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+@unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
+class ReseatTests(unittest.TestCase):
+    """The recovery after the sync worker died holding the sequence byte (review of #264). Fakes only."""
+
+    def setUp(self):
+        from scorbot.packet import PacketTrace, TrackedInputEndpoint, TrackedOutputEndpoint
+        self.robot = Scorbot()
+        self.robot._legacy("conf").setup()
+        self.comm = self.robot._legacy("libcomm")
+        self.robot._sync_thread = _DeadThread()
+        self.robot._command_thread = _WaitingWorker()
+        self.robot._command_waiting.set()
+        self.endpoint = mock.Mock()
+        self.robot._output = TrackedOutputEndpoint(self.endpoint, PacketTrace())
+        self.inner_in = mock.Mock()
+        self.robot._input = TrackedInputEndpoint(self.inner_in, output=self.robot._output)
+
+    def reply(self, value):
+        packet = bytearray(answer())
+        for offset in self.comm.VEC_POS:
+            packet[offset], packet[offset + 1] = value & 0xFF, value >> 8
+        return packet
+
+    def test_a_short_read_is_undone_before_the_encoder_mean_is_rebuilt(self):
+        import array
+        complete = self.reply(1234)
+        buffer = array.array("B", bytes(64))
+
+        def read_complete(target, timeout=None):
+            target[:] = array.array("B", complete)
+            return 64
+        self.inner_in.read.side_effect = read_complete
+        self.robot._input.read(buffer, 100)
+        self.endpoint.write.return_value = 64
+        self.robot._output.write(bytes([5]) + bytes(63), 100)
+        buffer[:32] = array.array("B", self.reply(9999)[:32])     # a short read overwrote half the buffer
+        self.robot._buffer = buffer
+        self.robot._wait_for_command_worker(0.05)
+        self.assertEqual(bytes(buffer), bytes(complete))
+        self.assertEqual(self.robot._reads.get_nowait(), self.comm.fresh_media(complete))
+
+    def test_the_packet_id_handed_over_is_the_last_one_attempted_not_the_last_one_accepted(self):
+        self.robot._buffer = bytearray(answer())
+        self.endpoint.write.side_effect = [64, DeviceLinkError("Win32 error 5: WriteFile")]
+        self.robot._output.write(bytes([7]) + bytes(63), 100)
+        with self.assertRaises(DeviceLinkError):
+            self.robot._output.write(bytes([8]) + bytes(63), 100)   # may have reached the controller
+        self.robot._wait_for_command_worker(0.05)
+        self.assertEqual(self.robot._sync.get_nowait(), 8)
+
+    def test_the_link_is_closed_once_a_slow_worker_finishes_after_disconnect_gave_up(self):
+        release = threading.Event()
+        worker = threading.Thread(target=release.wait, daemon=True)
+        worker.start()
+        link = _FakeLink()
+        self.robot._command_thread = worker
+        self.robot._command_waiting.clear()       # still inside its slow motors-off, doing I/O
+        self.robot._fault = "USB sync worker stopped: test"
+        self.robot._device = self.robot._link = link
+        with mock.patch.object(self.robot, "_EXIT_JOIN_S", 0.05), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(Exception, "still active"):
+                self.robot.disconnect()
+        self.assertFalse(link.closed)              # never under a worker that may be writing
+        release.set()
+        self.assertTrue(wait_for(lambda: link.closed), "the link stayed open after the worker finished")
+
+
+@unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
+class ShortWriteTests(unittest.TestCase):
+    def test_a_short_motors_off_write_is_not_confirmation(self):
+        robot = DryScorbot(command_timeout=30)
+        robot.connect()
+        self.addCleanup(robot.disconnect)
+        out = robot.dry_link.endpoint_out
+        real_write = out.write
+
+        def short(data, timeout=None):
+            real_write(data, timeout)
+            return 32                              # PyUSB may report fewer bytes than the 64-byte packet
+
+        stderr = io.StringIO()
+        with mock.patch.object(out, "write", side_effect=short), contextlib.redirect_stderr(stderr):
+            robot.disconnect()
+        self.assertIn(UNCONFIRMED, stderr.getvalue())
+
 if __name__ == "__main__":
     unittest.main()
