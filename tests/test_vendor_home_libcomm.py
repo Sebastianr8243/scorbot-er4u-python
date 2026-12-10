@@ -361,9 +361,27 @@ class VendorHomeRunTests(unittest.TestCase):
                     self.assertLessEqual(source.lag_first, pacing.HOME_START_MAX_LAG)
                     self.assertLessEqual(max(wire.lags), 30)
                     self.assertGreater(sum(15 <= lag <= 25 for lag in wire.lags), 0.8 * len(wire.lags))
-                    for lag, start, end in zip(wire.lags, wire.write_starts, wire.write_starts[1:]):
-                        gap = 0.040 if lag >= pacing.HOMING_BUFFERS else self.comm.WRITE + self.comm.READ + 2 * USB_S
+                    for data, lag, start, end in zip(wire.sent, wire.lags, wire.write_starts, wire.write_starts[1:]):
+                        if data[4] == vh.CLEAR:
+                            gap = 2 * USB_S       # HP11: the write after a CLEAR follows at once
+                        elif lag >= pacing.HOMING_BUFFERS:
+                            gap = 0.040
+                        else:
+                            gap = self.comm.WRITE + self.comm.READ + 2 * USB_S
                         self.assertAlmostEqual(end - start, gap)
+
+    def test_the_write_after_a_clear_follows_at_once(self):
+        # HP11 / PL129: SCORBASE sends its next write about 1.3 ms after every CLEAR (630 of 630, no replay);
+        # all nine of our replays followed a 31-47 ms gap after the CLEAR.
+        for period_s in (0.024, 0.031):
+            with self.subTest(period_s=period_s):
+                source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+                wire, _ = self.run_draining(source, wire=StarvingWire(period_s))
+                self.assertIsNone(source.error)
+                gaps = [end - start for data, start, end in zip(wire.sent, wire.write_starts, wire.write_starts[1:])
+                        if data[4] == vh.CLEAR]
+                self.assertTrue(gaps)
+                self.assertLessEqual(max(gaps), 2 * USB_S + 1e-9, f"CLEAR-to-next gaps up to {max(gaps):.4f} s")
 
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP03 and HP04: the 16 ms fake retains the original non-NOP command sequence.
@@ -374,8 +392,11 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertLessEqual(source.lag_max, pacing.HOMING_BUFFERS)
         self.assertEqual(non_nop(wire.sent), [list(s) for s in FIXTURE["steps"]])
         self.assertTrue(results.empty())
-        for lag, wait in zip(wire.lags, wire.waits[1:]):
-            expected = 0.040 - self.comm.WRITE if lag >= pacing.HOMING_BUFFERS else self.comm.READ
+        for data, lag, wait in zip(wire.sent, wire.lags, wire.waits[1:]):
+            if data[4] == vh.CLEAR:
+                expected = 0.0                    # HP11
+            else:
+                expected = 0.040 - self.comm.WRITE if lag >= pacing.HOMING_BUFFERS else self.comm.READ
             self.assertAlmostEqual(wait, expected)
 
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
@@ -394,7 +415,7 @@ class VendorHomeRunTests(unittest.TestCase):
 
         def stop_at_the_limit(wire):
             if source.aborting and source.error is None:
-                abort_waits.append(wire.waits[-1])
+                abort_waits.append((wire.sent[-2][4], wire.waits[-1]))
             if not stop.is_set() and source.lag >= pacing.HOMING_BUFFERS and len(wire.sent) > 200:
                 stop.set()
                 marks.append(len(wire.sent))
@@ -406,8 +427,8 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertGreaterEqual(max(wire.lags[cut - 2:cut]), pacing.HOMING_BUFFERS)   # it landed at the limit
         self.assertEqual(wire.sent[cut][4], vh.CLEAR)
         self.assertGreaterEqual(len(abort_waits), 7)
-        for wait in abort_waits:
-            self.assertAlmostEqual(wait, self.comm.READ)
+        for previous, wait in abort_waits:
+            self.assertAlmostEqual(wait, 0.0 if previous == vh.CLEAR else self.comm.READ)   # HP11 after a CLEAR
 
     def test_the_stop_is_not_held_back_when_requested_mid_wait(self):
         stop = threading.Event()

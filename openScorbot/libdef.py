@@ -482,7 +482,8 @@ def filter(msg, setup):
 # write to avoid building a backlog during connect (PL126). Bypass the added wait during a stop.
 CONTROLLER_PERIOD = 0.030	# matches scorbot.pacing.CONTROLLER_PERIOD_S
 LINK_DRAIN_PERIOD = 0.040	# Home queue drains above both measured periods: 24 ms (PL117), ~31 ms (PL126).
-_link = {"last_write": None, "stop_check": None}
+CLEAR = 0x47	# During Home the write after a CLEAR follows at once, as SCORBASE's do (PL129).
+_link = {"last_write": None, "stop_check": None, "after_clear": False}
 _clock = time.monotonic	# its own name: tests that swap `time` for a stub with only `sleep` keep working
 
 def set_stop_check(stop_check):
@@ -491,6 +492,7 @@ def set_stop_check(stop_check):
 
 def pace_reset():
 	_link["last_write"] = None
+	_link["after_clear"] = False
 	set_stop_check(None)
 
 def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_target=None):
@@ -518,7 +520,7 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 			from scorbot.pacing import ID_RING, echo_lag
 			# x carries the next ID. The shared buffer still holds the previous reply.
 			lag = echo_lag(x[0] - 1 or ID_RING, buffer)
-			period = 0 if lag is not None and lag < queue_target else LINK_DRAIN_PERIOD
+			period = 0 if _link["after_clear"] or (lag is not None and lag < queue_target) else LINK_DRAIN_PERIOD
 		session_stop_check = _link["stop_check"]
 		elapsed = _clock() - last_write
 		remaining = period - elapsed if elapsed >= 0 else 0
@@ -531,6 +533,7 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 			# Account for oversleep while also allowing a test stub that doesn't advance the clock.
 			remaining = builtins.min(remaining - delay, period - (_clock() - last_write))
 	_link["last_write"] = _clock()
+	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
 	try:
 		epout.write(x, TIME_OUT_W)
 		time.sleep(write)

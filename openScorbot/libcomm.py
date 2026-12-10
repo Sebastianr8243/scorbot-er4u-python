@@ -662,9 +662,11 @@ def vendor_home_run(b_1, epout, epin, buffer, cola_read, cola_orden, source, *, 
 			break
 		b_1 = following
 		try:
-			libdef.set_msg(step[1].hex(), epout, epin, buffer, WRITE, READ if pace is None else 0,
-				stop_check=stop_check, queue_target=queue_target)
-			if pace is not None:
+			# In Home a CLEAR's reply is read at once and the next write follows it (PL129).
+			clear = queue_target is not None and step[1][4] == libdef.CLEAR
+			libdef.set_msg(step[1].hex(), epout, epin, buffer, 0 if clear else WRITE,
+				READ if pace is None else 0, stop_check=stop_check, queue_target=queue_target)
+			if pace is not None and not clear:
 				# This read delay counts toward the next write's link gap.
 				time.sleep(max(READ, pace(b_1, bytes(buffer))))
 		except Exception as exc:
