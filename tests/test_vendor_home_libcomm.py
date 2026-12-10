@@ -6,7 +6,6 @@ delays and hands the reply back. These tests pin that, the sequence byte it cont
 path (motors off, result 1).
 """
 
-from collections import deque
 from importlib.util import find_spec
 import json
 import queue
@@ -19,28 +18,10 @@ from scorbot import pacing
 from scorbot import vendor_home as vh
 from scorbot.robot import Scorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource
-from tests.test_link_pacing import CONTROLLER_HOLDS, USB_S
+from tests.controller_model import CONTROLLER_HOLDS, CONTROLLER_PERIOD_S, USB_S, ControllerModel
 from tests.vendor_home_plant import Plant
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "vendor_home_trace05.json").read_text(encoding="utf-8"))
-
-
-class Wire:
-    """Both endpoints of the fake controller: ``write`` feeds the arm model, ``read`` returns its reply."""
-
-    def __init__(self, plant, first_id=1):
-        """``first_id`` is the ID of the last message before the home: the first reply echoes it, as the real one does."""
-        self.plant = plant
-        self.sent = []
-        self.reply = plant.exchange(vh.encode_out(vh.Out(vh.NOP), first_id))
-
-    def write(self, data, timeout=None):
-        self.sent.append(bytes(data))
-        self.reply = self.plant.exchange(bytes(data))
-
-    def read(self, buffer, timeout=None):
-        buffer[:len(self.reply)] = self.reply
-        return len(self.reply)
 
 
 def non_nop(packets):
@@ -49,11 +30,11 @@ def non_nop(packets):
     return [item for i, item in enumerate(items) if i == 0 or item != items[i - 1]]
 
 
-class FlakyWire(Wire):
+class FlakyWire(ControllerModel):
     """Fails the write numbered ``fail_at`` (1-based) and, with ``dead``, every write after that."""
 
     def __init__(self, plant, fail_at, dead=False):
-        super().__init__(plant, 10)
+        super().__init__(plant, 10, period_s=0, usb_s=0)
         self.fail_at, self.dead, self.writes = fail_at, dead, 0
 
     def write(self, data, timeout=None):
@@ -61,94 +42,6 @@ class FlakyWire(Wire):
         if self.writes == self.fail_at or (self.dead and self.writes > self.fail_at):
             raise OSError("write timed out")
         super().write(data, timeout)
-
-
-class DrainingWire(Wire):
-    """A controller that works through its queue one message per ``period_s`` of a fake clock.
-
-    Byte 0 of each reply echoes the last message it has finished (the rest of the reply stays fresh), so
-    sent ID minus echo is the number still queued. ``sleep`` advances the clock; patch ``time.sleep`` with it.
-    ``waits[k]`` is the time slept between the read before write ``k`` and write ``k`` (not the write delay).
-    A ``47`` is taken at once and empties the queue, as on the arm (2026-12-07: the echo leapt to the 47's ID).
-    """
-
-    def __init__(self, plant, first_id=10, period_s=0.016):
-        super().__init__(plant, first_id)
-        self.period_s, self.now, self.busy_until = period_s, 0.0, 0.0
-        self.queue = []                 # (finish time, ID) of every message sent
-        self.echo = first_id
-        self.waits, self.lags, self.waiting = [], [], 0.0
-        self.write_starts = []
-        self.on_write = None
-        self.on_sleep = None
-
-    def sleep(self, seconds):
-        if self.on_sleep is not None:
-            self.on_sleep(self, seconds)
-        self.now += seconds
-        self.waiting += seconds
-
-    def write(self, data, timeout=None):
-        self.write_starts.append(self.now)
-        self.waits.append(self.waiting)
-        self.waiting = 0.0
-        if data[4] == vh.CLEAR:
-            self.queue, self.busy_until, self.echo = [], self.now, data[0]
-        else:
-            self.busy_until = max(self.now, self.busy_until) + self.period_s
-            self.queue.append((self.busy_until, data[0]))
-        super().write(data, timeout)
-        if self.on_write is not None:
-            self.on_write(self)
-
-    def read(self, buffer, timeout=None):
-        while self.queue and self.queue[0][0] <= self.now:
-            self.echo = self.queue.pop(0)[1]
-        self.reply = bytes([self.echo]) + bytes(self.reply[1:])
-        self.lags.append((self.sent[-1][0] - self.echo) % 255)
-        self.waiting = 0.0              # what was slept so far was the write delay
-        return super().read(buffer, timeout)
-
-
-class StarvingWire(DrainingWire):
-    """Apply commands at the controller rate, including 47 (PL126). An empty queue cuts active T/H drive."""
-
-    def __init__(self, period_s):
-        super().__init__(Plant(), period_s=period_s)
-        self.queue = deque()
-        self.starved = []
-        self.drops = 0
-
-    def _advance(self):
-        while self.queue and self.busy_until <= self.now:
-            data = self.queue.popleft()
-            if data[4] == vh.CLEAR:
-                self.plant.drive[:] = [0] * 6
-            self.reply = self.plant.exchange(data)
-            self.busy_until += self.period_s
-            if not self.queue:
-                for axis, (mode, drive) in enumerate(zip(self.plant.mode, self.plant.drive)):
-                    if mode in "TH" and drive:
-                        self.starved.append((vh.NAMES[axis], self.plant.reported(axis)))
-                        self.plant.drive[axis] = 0
-
-    def write(self, data, timeout=None):
-        self.write_starts.append(self.now)
-        self.now += USB_S
-        self._advance()
-        self.sent.append(bytes(data))
-        if len(self.queue) >= CONTROLLER_HOLDS:
-            self.queue.clear()
-            self.drops += 1
-        if not self.queue:
-            self.busy_until = self.now + self.period_s
-        self.queue.append(bytes(data))
-
-    def read(self, buffer, timeout=None):
-        self.now += USB_S
-        self._advance()
-        self.lags.append(pacing.echo_lag(self.sent[-1][0], self.reply))
-        return Wire.read(self, buffer, timeout)
 
 
 class Scripted:
@@ -179,7 +72,7 @@ class VendorHomeRunTests(unittest.TestCase):
         self.addCleanup(sleeping.stop)
 
     def run_order(self, source, plant=None, b_1=10, stale=999):
-        wire = Wire(plant or Plant(), b_1)
+        wire = ControllerModel(plant or Plant(), b_1, period_s=0, usb_s=0)
         buffer = bytearray(wire.reply)
         reads, results = queue.Queue(), queue.Queue()
         reads.put([stale] * 6)
@@ -254,7 +147,7 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertEqual(results.get_nowait(), 1)
 
     def test_a_short_read_mid_home_aborts_and_switches_the_motors_off(self):
-        wire = Wire(Plant(), 10)
+        wire = ControllerModel(Plant(), 10, period_s=0, usb_s=0)
         buffer = bytearray(wire.reply)
         reads, results = queue.Queue(), queue.Queue()
         reads.put([0] * 6)
@@ -330,7 +223,8 @@ class VendorHomeRunTests(unittest.TestCase):
         self.assertEqual(sleeps, [self.comm.WRITE, self.comm.READ] * 3)
 
     def run_draining(self, source, on_write=None, *, period_s=0.016, on_sleep=None, wire=None):
-        wire = wire if wire is not None else DrainingWire(Plant(), period_s=period_s)
+        if wire is None:
+            wire = ControllerModel(Plant(), 10, period_s=period_s, usb_s=0, apply_on_write=True)
         wire.on_write = on_write
         wire.on_sleep = on_sleep
         source.clock = lambda: wire.now
@@ -345,12 +239,12 @@ class VendorHomeRunTests(unittest.TestCase):
         return wire, results
 
     def test_home_keeps_the_controller_fed(self):
-        for period_s in (0.024, 0.031):
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
             for axes in ((vh.ELBOW,), None):
                 with self.subTest(period_s=period_s, axes=axes):
                     source = VendorHomeSource(version=14, axes=axes, queue_limit=pacing.HOMING_BUFFERS,
                                               check_start_lag=True)
-                    wire, results = self.run_draining(source, wire=StarvingWire(period_s))
+                    wire, results = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
                     self.assertFalse(wire.starved, f"starved={wire.starved}, max lag={max(wire.lags)}, "
                                                     f"Home error={source.error}")
                     self.assertIsNone(source.error)
@@ -373,15 +267,41 @@ class VendorHomeRunTests(unittest.TestCase):
     def test_the_write_after_a_clear_follows_at_once(self):
         # HP11 / PL129: SCORBASE sends its next write about 1.3 ms after every CLEAR (630 of 630, no replay);
         # all nine of our replays followed a 31-47 ms gap after the CLEAR.
-        for period_s in (0.024, 0.031):
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
             with self.subTest(period_s=period_s):
                 source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
-                wire, _ = self.run_draining(source, wire=StarvingWire(period_s))
+                wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
                 self.assertIsNone(source.error)
                 gaps = [end - start for data, start, end in zip(wire.sent, wire.write_starts, wire.write_starts[1:])
                         if data[4] == vh.CLEAR]
                 self.assertTrue(gaps)
                 self.assertLessEqual(max(gaps), 2 * USB_S + 1e-9, f"CLEAR-to-next gaps up to {max(gaps):.4f} s")
+
+    def test_calibrated_controller_completes_home_without_drops_or_replays(self):
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+        wire, results = self.run_draining(source, wire=ControllerModel(Plant(), 10))
+        self.assertTrue(source.ok, source.error)
+        self.assertEqual(source.result.axes_done, vh.HOMING_SEQUENCE)
+        self.assertTrue(results.empty())
+        self.assertEqual(wire.drops, 0)
+        self.assertEqual(wire.replays, [])
+        lag_max = max(wire.lags)
+        self.assertLess(lag_max, CONTROLLER_HOLDS, f"model Home lag_max={lag_max}")
+
+    def test_delaying_the_write_after_clear_replays_a_stale_setpoint(self):
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+        check = self.libdef.check
+
+        def check_with_delay(*args, **kwargs):
+            if self.libdef._link["after_clear"]:
+                remaining = 0.040 - (self.libdef._clock() - self.libdef._link["last_write"])
+                if remaining > 0:
+                    self.libdef.time.sleep(remaining)
+            return check(*args, **kwargs)
+
+        with mock.patch.object(self.libdef, "check", check_with_delay):
+            wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10))
+        self.assertGreater(len(wire.replays), 0, "40 ms after CLEAR must trigger a stale setpoint replay")
 
     def test_pace_on_a_draining_fake_keeps_at_most_20_in_flight_and_the_dll_trace(self):
         # HP03 and HP04: the 16 ms fake retains the original non-NOP command sequence.
@@ -402,7 +322,7 @@ class VendorHomeRunTests(unittest.TestCase):
     def test_pace_below_the_limit_never_sends_faster_than_the_legacy_read(self):
         # HP02: the vendor waits 1 ms below the limit; ours keeps the legacy 5 ms.
         source = VendorHomeSource(queue_limit=pacing.HOMING_BUFFERS)
-        reply = Wire(Plant(), 10).reply
+        reply = ControllerModel(Plant(), 10, period_s=0, usb_s=0).reply
         self.assertEqual(max(self.comm.READ, source.pace(10, reply)), self.comm.READ)
         self.assertEqual(source.pace(10 + pacing.HOMING_BUFFERS, reply), 0.008)
 
@@ -456,7 +376,7 @@ class VendorHomeRunTests(unittest.TestCase):
 
     def test_execute_dispatches_the_order_and_reports_done(self):
         source = Scripted(4, ("end",))
-        wire = Wire(Plant())
+        wire = ControllerModel(Plant(), 1, period_s=0, usb_s=0)
         buffer = bytearray(wire.reply)
         syncs, orders, reads, results = queue.Queue(), queue.Queue(), queue.Queue(), queue.Queue()
         reads.put([0] * 6)
