@@ -11,9 +11,8 @@ from dataclasses import dataclass
 from importlib import import_module, metadata
 import sys
 
-
-VID = 0x09F1
-PID = 0x0007
+# The USB ids live in robot.py: defined here, `python -m scorbot.preflight` warned (run twice).
+from .robot import PID, VID
 
 
 @dataclass(frozen=True)

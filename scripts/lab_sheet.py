@@ -221,31 +221,16 @@ def row_7(files):
                      f"(the sheet asks for 60 s)", f"home_complete to {until}", name, flagged=flagged)
 
 
-def _gripper_events(files):
-    """(file name, rows) for every file and controller log that holds the SDK's gripper events."""
-    for name, rows, controller, flagged, controller_name in files:
-        for label, rows_ in ((name, rows), (controller_name, controller)):
-            if any(_kind_key(row) == "gripper_complete" for row in rows_):
-                yield label, rows_, flagged
-
-
 def row_8(files):
-    # The SDK's gripper_complete event (scorbot/gripper.py), in any Scorbot log; old bench_gripper logs
-    # (the script was removed in #290) also hold after_gripper rows with the same result.
-    # (A bench record first, so on a tie an old log names its own file, not its controller log.)
-    opens = [(abs(row["result"].get("moved_counts") or 0), row["result"], "bench_gripper after_gripper", name,
-              flagged)
+    opens = [(abs(row["result"].get("moved_counts") or 0), row["result"], name, flagged)
              for name, rows, _, flagged, _ in files for row in rows
              if row.get("type") == "after_gripper" and (row.get("result") or {}).get("direction") == "open"]
-    opens += [(abs(row.get("moved_counts") or 0), row, "gripper_complete", label, flagged)
-              for label, rows, flagged in _gripper_events(files) for row in rows
-              if _kind_key(row) == "gripper_complete" and row.get("direction") == "open"]
     if opens:
-        counts, best, source, name, flagged = max(opens, key=lambda item: item[0])
+        counts, best, name, flagged = max(opens, key=lambda item: item[0])
         travel = "full travel" if best.get("full_travel") else "NOT full travel"
-        return _row("8", f"{counts} counts closed to open ({travel})", source, name, flagged=flagged)
-    return _row("8", by_hand="no gripper_complete event with an open move (open and close the gripper after "
-                             "the vendor Home): counts from closed to open")
+        return _row("8", f"{counts} counts closed to open ({travel})", "bench_gripper after_gripper", name,
+                    flagged=flagged)
+    return _row("8", by_hand="no bench_gripper log with an open move: counts from closed to open")
 
 
 def row_10(files):
@@ -290,18 +275,6 @@ def row_stream(files):
 
 
 def row_gripper_times(files):
-    for label, rows, flagged in _gripper_events(files):
-        times, start = [], None
-        for row in rows:
-            if _kind_key(row) == "gripper_start":
-                start = row
-            elif _kind_key(row) == "gripper_complete" and start and "host_monotonic_ns" in row:
-                seconds = (row["host_monotonic_ns"] - start.get("host_monotonic_ns", 0)) / 1e9
-                times.append(f"{row.get('direction')} {seconds:.2f} s")
-                start = None
-        if times:
-            return _row("gripper times", ", ".join(times) + " (event to event, includes host time)",
-                        "gripper_start/gripper_complete", label, flagged=flagged)
     for name, rows, _, flagged, _ in files:
         befores = {row.get("move"): row for row in rows if row.get("type") == "before_gripper"}
         times = []
@@ -313,8 +286,7 @@ def row_gripper_times(files):
         if times:
             return _row("gripper times", ", ".join(times) + " (record to record, includes host time)",
                         "bench_gripper before_gripper/after_gripper", name, flagged=flagged)
-    return _row("gripper times", by_hand="no gripper_start/gripper_complete events: time from first setpoint "
-                                         "to stall")
+    return _row("gripper times", by_hand="no bench_gripper log: time from first setpoint to stall")
 
 
 def sheet(paths, phone):

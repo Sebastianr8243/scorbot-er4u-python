@@ -27,8 +27,12 @@ from .stream_control import StreamMixin
 from .streaming import Stream
 from .nominal import vendor_limit_report
 from .packet import PacketTrace, TrackedInputEndpoint, TrackedOutputEndpoint
-from .preflight import PID, VID
 from .state import ERROR_OFFSETS, JOINTS, RobotState, decode_state, impact_motors, signed_error_word
+
+
+# The controller's USB ids (Intelitek ERUSB); scorbot.preflight and cli read them from here.
+VID = 0x09F1
+PID = 0x0007
 
 
 def _loggable(payload):

@@ -67,7 +67,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `transport.device_file.CANCEL_RETRY_S` | 0.01 | ours | a cancel sent before the read is pending is lost, so the watchdog repeats it | **unverified** |
 | `transport.device_file.ERROR_FILE_NOT_FOUND`, `transport.device_file.ERROR_PATH_NOT_FOUND`, `transport.device_file.ERROR_ACCESS_DENIED`, `transport.device_file.ERROR_SHARING_VIOLATION`, `transport.device_file.ERROR_OPERATION_ABORTED`, `transport.device_file._THREAD_TERMINATE` | 2, 3, 5, 32, 995, `0x0001` | ours | Windows API constants (`winerror.h`, `OpenThread` access), not controller values | n/a |
 | `transport.probe.CONNECT_WARNING` | text | ours | operator warning text | n/a |
-| `preflight.VID`, `preflight.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
+| `robot.VID`, `robot.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
 | `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 30 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
