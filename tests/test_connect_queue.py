@@ -10,12 +10,12 @@ from scorbot import vendor_home as vh
 from scorbot.dry_link import DryScorbot
 from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER
+from tests.controller_model import ControllerModel
 from tests.test_controller_version import VersionArm
-from tests.test_link_pacing import FakeLink
 
 
-class ConnectLink(FakeLink):
-    """Keep the status bytes fresh, but lag the echo byte using FakeLink's queue."""
+class ConnectLink(ControllerModel):
+    """Keep the status bytes fresh, but lag the echo byte using the controller model's queue."""
 
     wMaxPacketSize = 64
 
@@ -23,7 +23,6 @@ class ConnectLink(FakeLink):
         super().__init__()
         self.endpoint_in = self.endpoint_out = self
         self.arm = VersionArm(14)
-        self.lags = []
         self.echo_override = None
 
     def write(self, data, timeout=None):
@@ -35,8 +34,8 @@ class ConnectLink(FakeLink):
         size = super().read(reply, timeout)
         reply[1:] = self.arm.reply[1:]
         if self.echo_override is not None:
-            reply[0] = self.echo_override(self.sent)
-        self.lags.append(pacing.echo_lag(self.sent, reply))
+            reply[0] = self.echo_override(self.sent[-1][0])
+        self.lags[-1] = pacing.echo_lag(self.sent[-1][0], reply)
         buffer[:] = array("B", reply)
         return size
 
@@ -47,13 +46,17 @@ class ConnectLink(FakeLink):
 class OnePerReceivedLink(ConnectLink):
     """A new arrival can take one queued message, with at least 24 ms between takes, even for a 47."""
 
+    def __init__(self):
+        super().__init__()
+        self.defer_clear = True
+
     def _run(self):
         pass  # a read or elapsed time alone cannot advance the controller
 
     def write(self, data, timeout=None):
         size = super().write(data, timeout)
         if self.now >= self.next_take:
-            self.echo = self.queue.pop(0)
+            self.echo = self.queue.popleft()[0]
             self.next_take = self.now + self.period_s
         return size
 

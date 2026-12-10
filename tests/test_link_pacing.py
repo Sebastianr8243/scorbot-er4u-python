@@ -9,62 +9,16 @@ the pacing lives there.
 
 import unittest
 from importlib.util import find_spec
+from itertools import groupby
+import json
+from pathlib import Path
 from unittest import mock
 
 from scorbot import pacing
+from scorbot import vendor_home as vh
 from scorbot.robot import Scorbot
-
-CONTROLLER_PERIOD_S = 0.024     # measured on the arm, 2026-12-07 (23.8 to 23.9 ms in all three runs)
-CONTROLLER_HOLDS = 51           # the largest lag seen before the controller dropped its backlog
-USB_S = 0.0025                  # one transfer each way
-
-
-class FakeLink:
-    """A controller that takes one message per ``CONTROLLER_PERIOD_S`` and drops its backlog past ``CONTROLLER_HOLDS``."""
-
-    def __init__(self, period_s=CONTROLLER_PERIOD_S):
-        self.period_s = period_s
-        self.now = 0.0
-        self.queue = []
-        self.echo = 0
-        self.echo_readable = True
-        self.next_take = period_s
-        self.drops = 0
-        self.max_lag = 0
-        self.sent = 0
-        self.write_starts = []
-
-    # the clock libdef sees
-    def sleep(self, seconds):
-        self.now += max(0.0, seconds)
-
-    def monotonic(self):
-        return self.now
-
-    def _run(self):
-        while self.now >= self.next_take:
-            if self.queue:
-                self.echo = self.queue.pop(0)
-            self.next_take += self.period_s
-
-    def write(self, data, timeout=None):
-        self.write_starts.append(self.now)
-        self.now += USB_S
-        self._run()
-        self.sent = data[0]
-        self.queue.append(data[0])
-        if len(self.queue) > CONTROLLER_HOLDS:
-            self.drops += 1
-            self.queue = self.queue[-1:]
-        return len(data)
-
-    def read(self, buffer, timeout=None):
-        self.now += USB_S
-        self._run()
-        buffer[:] = bytes([self.echo if self.echo_readable else 0]) + bytes(len(buffer) - 1)
-        self.max_lag = max(self.max_lag, (self.sent - self.echo) % pacing.ID_RING if self.echo else 0)
-        return len(buffer)
-
+from tests.controller_model import CONTROLLER_PERIOD_S, STALE_REPLAY_AFTER_S, ControllerModel
+from tests.vendor_home_plant import Plant
 
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class LinkPacingTests(unittest.TestCase):
@@ -85,7 +39,7 @@ class LinkPacingTests(unittest.TestCase):
                 sequence = self.lib.countByte1(sequence)
 
     def test_the_legacy_timing_never_overflows_the_controller(self):
-        link = FakeLink()
+        link = ControllerModel()
         self.send(link, 3000)                        # about 72 s of messages: idle, a jog, a stream or a Home
         self.assertEqual(link.drops, 0)
         self.assertLessEqual(link.max_lag, 3)
@@ -93,7 +47,7 @@ class LinkPacingTests(unittest.TestCase):
     def test_every_message_is_paced_even_when_the_echo_is_unreadable(self):
         for readable in (True, False):
             with self.subTest(readable=readable):
-                link = FakeLink()
+                link = ControllerModel()
                 link.echo_readable = readable
                 buffer = bytearray(64)
                 self.lib.pace_reset()
@@ -106,7 +60,7 @@ class LinkPacingTests(unittest.TestCase):
                     self.assertAlmostEqual(gap, pacing.CONTROLLER_PERIOD_S)
 
     def test_the_home_timing_never_overflows_the_controller(self):
-        link = FakeLink()
+        link = ControllerModel()
         self.send(link, 3000, read=0)               # the Home sleeps its own READ after set_msg; never less
         self.assertEqual(link.drops, 0)
         self.assertLessEqual(link.max_lag, 3)
@@ -116,7 +70,7 @@ class LinkPacingTests(unittest.TestCase):
         for period in (0.026, 0.028, 0.030):
             with self.subTest(period=period):
                 self.lib.pace_reset()
-                link = FakeLink(period)
+                link = ControllerModel(period_s=period)
                 self.send(link, 3000)
                 self.assertEqual(link.drops, 0)
                 self.assertLessEqual(link.max_lag, 3)
@@ -124,6 +78,89 @@ class LinkPacingTests(unittest.TestCase):
     def test_the_legacy_period_matches_scorbot_pacing(self):
         self.assertEqual(self.lib.CONTROLLER_PERIOD, pacing.CONTROLLER_PERIOD_S)
 
+
+FIXTURE = Path(__file__).parent / "fixtures" / "arm_real_home_ok_20261210.json"
+
+
+def compact_home_trace(log):
+    """Convert the original JSONL log to rows of write ms, reply ms, ID, command and echo."""
+    events = {row["event"]: row for row in map(json.loads, log.splitlines())}
+    packets = events["motion_trace"]["packets"]
+    origin = packets[0]["host_monotonic_ns"]
+    rows = []
+    for out, reply in zip(packets[::2], packets[1::2], strict=True):
+        assert (out["direction"], reply["direction"]) == ("out", "in")
+        data = bytes.fromhex(out["hex"])
+        rows.append([(out["host_monotonic_ns"] - origin) // 1_000_000,
+                     (reply["host_monotonic_ns"] - origin) // 1_000_000,
+                     data[0], data[4], bytes.fromhex(reply["hex"])[0]])
+    complete = events["home_complete"]
+    return {"home_complete": {key: complete[key] for key in ("seconds", "cycles", "lag_first", "lag_max")},
+            "rows": rows}
+
+
+class ControllerModelTests(unittest.TestCase):
+    def test_clear_discards_queued_setpoints_and_only_replays_the_last_applied_one(self):
+        plant = Plant()
+        plant.mode[0] = "S"
+        wire = ControllerModel(plant, 10, usb_s=0)
+        reply = bytearray(wire.reply)
+        last = vh.encode_out(vh.Out(vh.NOP, setpoints=(100, 0, 0, 0, 0, 0)), 11)
+        wire.write(last)
+        wire.sleep(CONTROLLER_PERIOD_S)
+        wire.read(reply)
+        self.assertEqual(plant.reported(0), 100)
+
+        wire.write(vh.encode_out(vh.Out(vh.NOP, setpoints=(900, 0, 0, 0, 0, 0)), 12))
+        wire.write(vh.encode_out(vh.Out(vh.CLEAR), 13))
+        self.assertFalse(wire.queue)
+        wire.read(reply)
+        self.assertEqual(reply[0], 13)
+        self.assertEqual(plant.reported(0), 0)
+
+        wire.sleep(2 * STALE_REPLAY_AFTER_S)
+        wire.write(vh.encode_out(vh.Out(vh.NOP), 14))
+        self.assertEqual(plant.reported(0), 100)
+        wire.write(vh.encode_out(vh.Out(vh.NOP), 15))
+        self.assertEqual(wire.replays, [last[12:36]])
+        wire.read(reply)
+        self.assertEqual(reply[0], 13)
+
+
+class ControllerTraceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.trace = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        cls.rows = cls.trace["rows"]
+
+    def test_real_home_clear_gaps_and_lag(self):
+        self.assertLess(FIXTURE.stat().st_size, 100_000)
+        self.assertEqual(len(self.rows), 2000)
+        gaps = [following[0] - row[0] for row, following in zip(self.rows, self.rows[1:]) if row[3] == vh.CLEAR]
+        self.assertTrue(gaps)
+        # The Windows clock ticks every 15.6 ms, so allow one tick while staying below the 31–47 ms replay gaps.
+        self.assertLessEqual(max(gaps), 20)
+        lags = [pacing.echo_lag(sent, bytes([echo])) for _, _, sent, _, echo in self.rows]
+        self.assertEqual(max(lags), 20)
+        self.assertEqual(self.trace["home_complete"]["lag_max"], 48)
+
+    def test_real_home_period_with_a_sustained_backlog(self):
+        # Windows' 15.6 ms clock and echo jumps skew the all-intervals estimate (17.6 ms).
+        def backlogged(row):
+            _, _, sent, command, echo = row
+            return command != vh.CLEAR and pacing.echo_lag(sent, bytes([echo])) >= 10
+
+        elapsed_ms = advances = 0
+        for busy, group in groupby(self.rows, key=backlogged):
+            if busy:
+                run = list(group)
+                if len(run) >= 6:
+                    elapsed_ms += run[-1][1] - run[0][1]
+                    advances += sum((end[4] - start[4]) % pacing.ID_RING for start, end in zip(run, run[1:]))
+        self.assertGreater(advances, 0)
+        period_s = elapsed_ms / (1000 * advances)
+        self.assertAlmostEqual(period_s, CONTROLLER_PERIOD_S, delta=CONTROLLER_PERIOD_S * 0.1,
+                               msg=f"sustained backlog period was {period_s * 1000:.2f} ms")
 
 if __name__ == "__main__":
     unittest.main()
