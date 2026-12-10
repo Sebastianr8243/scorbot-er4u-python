@@ -515,6 +515,7 @@ def stream_targets(b_1, epout, epin, buffer, cola_read, cola_orden, source, pace
 		io_error = exc
 	signal_out = ''
 	stopped = False
+	queue_target = getattr(source, "queue_limit", None)	# a Stream keeps MOTION_BUFFERS queued (PL130, #272)
 	while io_error is None:
 		step = source(bytes(buffer))
 		if step[0] == "end":
@@ -532,9 +533,10 @@ def stream_targets(b_1, epout, epin, buffer, cola_read, cola_orden, source, pace
 		last_reply = buffer[:]
 		try:
 			if pace is None:
-				libdef.set_msg(cadena, epout, epin, buffer, write, read)
+				libdef.set_msg(cadena, epout, epin, buffer, write, read if queue_target is None else READ,
+					queue_target=queue_target)
 			else:
-				libdef.set_msg(cadena, epout, epin, buffer, write, 0)
+				libdef.set_msg(cadena, epout, epin, buffer, write, 0, queue_target=queue_target)
 				time.sleep(pace(b_1, bytes(buffer)))
 		except Exception as exc:
 			io_error = exc

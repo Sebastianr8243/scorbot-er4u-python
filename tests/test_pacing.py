@@ -87,9 +87,9 @@ class HookTests(unittest.TestCase):
         # and give a worker left running by another test the real ones, not a busy loop.
         me, real_sleep, real_set_msg = threading.get_ident(), time.sleep, self.lib.set_msg
 
-        def fake_set_msg(cadena, epout, epin, buffer, write, read):
+        def fake_set_msg(cadena, epout, epin, buffer, write, read, **kwargs):
             if threading.get_ident() != me:
-                return real_set_msg(cadena, epout, epin, buffer, write, read)
+                return real_set_msg(cadena, epout, epin, buffer, write, read, **kwargs)
             read_args.append(read)
             fill(buffer)
 

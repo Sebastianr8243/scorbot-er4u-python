@@ -24,7 +24,7 @@ import time
 
 from . import limits
 from .calibration import signed_count_delta
-from .pacing import ID_RING
+from .pacing import ID_RING, MOTION_BUFFERS
 from .state import (COUNT_MAX, COUNT_MIN, IMPACT_DETECT_COUNTS, collision_motors, decode_state, signed_error_word,
                     teach_mode_after)
 from .vendor_profile import MANUAL_ACCEL_FRACTION, MANUAL_JERK_FRACTION, VendorProfile
@@ -355,6 +355,9 @@ class Stream:
     def __init__(self, robot, core: StreamCore, home_counts: dict, before, *, home_signed: dict,
                  use_emergency_bit: bool = False):
         self.robot, self.core = robot, core
+        # Written as soon as the period allows, not at the 30 ms link floor: the worker keeps up to this many
+        # queued, like a joint move (PL130, #272).
+        self.queue_limit = MOTION_BUFFERS
         self._home = dict(home_counts)
         self._home_signed = dict(home_signed)    # home as the controller count (stream_control's ``home``)
         self._before = before
@@ -415,8 +418,14 @@ class Stream:
         if self.core.fault:
             self.interrupt(self.core.fault)
         # Timed from the answer, the last thing before the worker writes, so
-        # a slow step here cannot shorten the gap to the next write.
-        self._next_step_time = time.monotonic() + self.core.period_s
+        # a slow step here cannot shorten the gap to the next write. One step per period on a fixed
+        # schedule, up to queue_limit - 1 steps ahead of it, so the controller keeps them queued (#272).
+        # Only when the controller (one message per DEFAULT_PERIOD_S) is not slower than the plan: with
+        # a longer period a queue would play the steps faster than planned.
+        now, period = time.monotonic(), self.core.period_s
+        ahead = (self.queue_limit - 1) * period if period <= DEFAULT_PERIOD_S else 0
+        last = now - ahead if self._next_step_time is None else self._next_step_time
+        self._next_step_time = max(now + period - ahead, last + period)
         return answer
 
     def __call__(self, reply: bytes):
