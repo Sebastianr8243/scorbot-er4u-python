@@ -76,6 +76,17 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(robot.transport_used, "device_file")
         self.assertEqual(api.calls[0], ("create", df.DEFAULT_PATH))
 
+    def test_connect_records_the_python_and_its_clocks_once(self):
+        # #304: the lab logs' 15.6 ms timestamps meant a pre-3.13 Python; the log now says which, and the clock steps.
+        robot, _ = self.robot(transport="auto"), self.link_api(FakeApi())
+        with mock.patch.dict(sys.modules, {"usb": None, "usb.core": None, "usb.util": None}):
+            robot.connect()
+        host = [e for e in self.events(robot) if e["event"] == "host_clock"]
+        self.assertEqual(len(host), 1)
+        self.assertEqual(host[0]["python"], sys.version)
+        self.assertEqual(set(host[0]["clocks"]), {"monotonic", "perf_counter"})
+        self.assertIn("resolution", host[0]["clocks"]["monotonic"])
+
     def test_auto_falls_back_to_pyusb_when_the_device_does_not_exist_and_says_so(self):
         robot, device = self.robot(transport="auto"), FakeDevice()
         self.link_api(FakeApi(create_error=df.Win32Error(df.ERROR_PATH_NOT_FOUND)))

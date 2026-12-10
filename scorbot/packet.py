@@ -56,7 +56,9 @@ class PacketTrace:
             self._packets = None
             return packets, dropped
 
-    def add(self, direction: str, data, host_monotonic_ns: int | None = None) -> None:
+    def add(self, direction: str, data, host_monotonic_ns: int | None = None, perf_ns=None) -> None:
+        """``perf_ns``: optional (start, end) of the USB call on ``time.perf_counter_ns``, which resolves under 1 ms
+        where ``host_monotonic_ns`` steps in 15.6 ms ticks on Windows before Python 3.13 (#304)."""
         with self._lock:
             if self._packets is None:
                 return
@@ -64,10 +66,13 @@ class PacketTrace:
                 self._dropped += 1          # keep="last": the deque evicts its oldest
                 if self._keep == "first":
                     return
-            self._packets.append({
+            packet = {
                 "direction": direction,
                 "host_monotonic_ns": host_monotonic_ns or time.monotonic_ns(),
-                "hex": bytes(data).hex()})
+                "hex": bytes(data).hex()}
+            if perf_ns is not None:
+                packet["perf_start_ns"], packet["perf_end_ns"] = perf_ns
+            self._packets.append(packet)
 
 
 class TrackedOutputEndpoint:
@@ -90,11 +95,13 @@ class TrackedOutputEndpoint:
 
     def write(self, data, timeout=None):
         self.last_attempted_id = data[0] if data else None
+        start = time.perf_counter_ns()
         result = self._endpoint.write(data, timeout)
+        end = time.perf_counter_ns()
         if isinstance(result, int) and result != len(data):
             self.short_writes += 1
         self.last_sent_id = data[0] if data else None
-        self._trace.add("out", data)
+        self._trace.add("out", data, perf_ns=(start, end))
         return result
 
 
@@ -126,7 +133,9 @@ class TrackedInputEndpoint:
         return getattr(self._endpoint, name)
 
     def read(self, buffer, timeout=None):
+        start = time.perf_counter_ns()
         result = self._endpoint.read(buffer, timeout)
+        end = time.perf_counter_ns()
         size = result if isinstance(result, int) else len(result)
         if size != len(buffer):
             raise ValueError(f"Invalid USB response length: expected {len(buffer)} bytes, got {size}")
@@ -149,7 +158,7 @@ class TrackedInputEndpoint:
                 except Exception:
                     pass  # the read must return so the worker can send the stop
         if self._trace is not None:
-            self._trace.add("in", latest.data, latest.host_monotonic_ns)
+            self._trace.add("in", latest.data, latest.host_monotonic_ns, perf_ns=(start, end))
         if self._on_pendant_abort is not None and len(latest.data) > 3:
             previous, self._pendant = self._pendant, latest.data[3]
             if self._pendant in PENDANT_ABORT and self._pendant != previous:

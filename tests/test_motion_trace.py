@@ -47,6 +47,17 @@ class PacketTraceTests(unittest.TestCase):
         out.write(b"\x03")
         self.assertEqual(trace.stop(), ([], 0))
 
+    def test_each_packet_has_the_fine_start_and_end_of_its_usb_call(self):
+        # #304: host_monotonic_ns steps in 15.6 ms ticks on the lab PC; these split write, read wait and host work.
+        trace = PacketTrace()
+        trace.start()
+        TrackedOutputEndpoint(_Out(), trace).write(b"\x01")
+        TrackedInputEndpoint(_In(bytes(64)), trace).read(bytearray(64))
+        packets, _ = trace.stop()
+        self.assertLessEqual(packets[0]["perf_start_ns"], packets[0]["perf_end_ns"])
+        self.assertLessEqual(packets[0]["perf_end_ns"], packets[1]["perf_start_ns"])
+        self.assertLessEqual(packets[1]["perf_start_ns"], packets[1]["perf_end_ns"])
+
     def test_output_proxy_passes_writes_through_unchanged(self):
         raw = _Out()
         out = TrackedOutputEndpoint(raw, PacketTrace())
