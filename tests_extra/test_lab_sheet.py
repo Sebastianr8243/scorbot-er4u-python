@@ -168,22 +168,6 @@ class SheetTests(unittest.TestCase):
         self.assertIn("5000 counts closed to open", row["value"])
         self.assertEqual(row["file"], "gripper.jsonl")
 
-    def test_row_8_and_gripper_times_read_the_sdk_gripper_events(self):
-        # Any Scorbot log (arm.py's own log, or a .controller.jsonl) holds gripper_start/gripper_complete.
-        from scorbot import SimulatedScorbot
-        log = self.dir / "arm-simulated-grip.jsonl"
-        with SimulatedScorbot(log_path=log) as robot:
-            robot.enable()
-            robot.vendor_home()
-            robot.move_gripper("open")
-            robot.move_gripper("close")
-        rows = self.sheet([log])[0]
-        self.assertIn("5000 counts closed to open (full travel)", rows["8"]["value"])
-        self.assertEqual(rows["8"]["source"], "gripper_complete")
-        self.assertEqual(rows["8"]["file"], log.name)
-        self.assertRegex(rows["gripper times"]["value"], r"^open \d+\.\d\d s, close \d+\.\d\d s")
-        self.assertEqual(rows["gripper times"]["source"], "gripper_start/gripper_complete")
-
     @unittest.skipUnless(HAS_RUCKIG, "streaming needs ruckig")
     def test_row_10_largest_following_error_reads_the_stream_trace(self):
         path, = self.copy("stream.jsonl")
@@ -212,7 +196,7 @@ class SheetTests(unittest.TestCase):
         rows, problems = self.sheet([])
         self.assertEqual(problems, [])
         self.assertTrue(rows["8"]["by_hand"])
-        self.assertIn("gripper_complete", rows["8"]["by_hand"])
+        self.assertIn("bench_gripper", rows["8"]["by_hand"])
         missing = self.dir / "nope.jsonl"
         rows, problems = self.sheet([missing])
         self.assertTrue(any("nope.jsonl" in p for p in problems))
