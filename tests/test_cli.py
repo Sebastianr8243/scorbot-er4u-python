@@ -154,8 +154,7 @@ class ForwardingTests(unittest.TestCase):
                 child.assert_called_once_with(self.expected_argv(command, ["--help"]))
 
     def test_developer_and_bench_scripts_are_unreachable(self):
-        excluded = {"build_bench_kit.py", "check_docs.py", "arm.py",
-                    "pick_place.py", "arm_characterise.py"}
+        excluded = {"build_bench_kit.py", "check_docs.py", "arm.py"}
         for target in cli.TARGETS.values():
             with self.subTest(target=target):
                 name = Path(target[1]).name

@@ -4,6 +4,8 @@ Short version: [MONDAY.md](MONDAY.md).
 
 For the first Stack 2 visit. The ladder itself is in [BRING_UP_RUNBOOK.md](BRING_UP_RUNBOOK.md). Everything about the arm here is unverified until a bench log backs it. A person is present, the red stop is in reach, nothing runs without their go.
 
+The vendor-DLL fallback (Stack 1: steps H and X below, the action-rate check) is its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.
+
 ## 1. Pick the driver path first (no swap is the default)
 
 `--transport auto` tries `device_file` first. That opens Intelitek's own ERUSB driver the way the vendor DLL does, so **no driver change is needed**. Run the probe on the Intelitek driver. Only if it reports the device name missing do you consider WinUSB (`--transport pyusb`), and that is a swap with a cost (section 4).
@@ -68,7 +70,7 @@ Each step has its pass line fixed now, so the result cannot be argued afterwards
 
 | Step | What | Pass | Fail means |
 |---|---|---|---|
-| H | Stack 1 health: start the arm server in terminal 1 (`tools/usbc_server`, it homes once), then in terminal 2 run the bridge commands `where`, `speed 20`, `by 2 0 0`, `open`, `close` (moves; see [RUN_THE_ARM.md](RUN_THE_ARM.md#python-api-arm-server) section "Python API (arm server)"). After the Home, put a tape mark across each joint | Home OK; the 2 mm move reads back within 0.2 mm; both gripper moves end | The arm or controller is not healthy today; no Stack 2 at all |
+| H | Stack 1 health, from the stack1 repo: its arm server homes once, then `where`, `speed 20`, `by 2 0 0`, `open`, `close` (moves; its `docs/lab/RUN_THE_ARM.md`, section "Python API (arm server)"). After the Home, put a tape mark across each joint | Home OK; the 2 mm move reads back within 0.2 mm; both gripper moves end | The arm or controller is not healthy today; no Stack 2 at all |
 | S | Microswitches: press each with a screwdriver, arm off (no motion) | IN byte 5 shows base 1, shoulder 2, elbow 4, pitch 8, roll 16, one at a time | The bit map in `vendor_home.py` is wrong for this arm; stop |
 | T | Timeout, before any Stack 2 connect: `python scripts/read_timeout_check.py --online`, one read with no write (no motion) | Since 2026-11-12: a `FINDING` line and exit 4 (reads return at once; the ~5 s wait of ledger PL30/PL31 did not hold). Then run the probe | A hang, or a read that blocks for seconds: no Stack 2 motion this visit, record the time. "answered": run T once more; a second answer means the controller sends unasked, record it and stop |
 | P | Stack 2 probe, 200 reads (step 2 above; connect pulses the motors) | 200 of 200 reads; gap median 14 to 25 ms; no `None` echo; worst echo lag at most 60; `repeats` longest at most 4 (write it down: the old 10-in-a-row gripper stop was withdrawn in #72, ledger PL27, so nothing stops on it now). Expect `repeats` count near a quarter of the replies and the lag to climb to about 46 and drop back: the 2026-10-06 log at this same pace shows both (ledger PL06, PL07), so neither is a fail. Write both numbers down | Pacing or echo is not what the desk assumes; record and stop |
@@ -86,7 +88,7 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 | Stream lag, overshoot, settle | After G: `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion`, then `scripts/follow_report.py` on its controller log (moves) |
 | Repeatability (proxy) | Run `scripts/arm.py --transport device_file --stream --acknowledge-supervised-motion` three times; compare the settled counts at the end of each leg, and the tape marks from H (moves) |
 | Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
-| Stack 1 action rate | After H: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
+| Stack 1 action rate | After H, in the stack1 repo: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 
 ## 3d. Next visit (2026-12-10 run sheet)
 
@@ -114,7 +116,7 @@ Do this before leaving the lab PC, or Stack 1 (the vendor tools) cannot find the
 2. Find the WinUSB package: `pnputil /enum-drivers` and look for the entry added by Zadig (provider "libwdi" or "WinUSB"; compare with the file you saved in section 2).
 3. Admin PowerShell: `pnputil /delete-driver oem<N>.inf /uninstall /force`, then unplug and replug the controller.
 4. Reinstall Intelitek's: `pnputil /add-driver <folder>\ERUSB.inf /install` where the folder is Intelitek's installed driver files (not in the repo; the lab PC already has them from the vendor install).
-5. Device Manager shows "USB robot controller" under "Intelitek USB robot controllers" with no warning icon. Confirm with `tools/usbc_home` that the vendor path sees the controller. Do not run Zadig again.
+5. Device Manager shows "USB robot controller" under "Intelitek USB robot controllers" with no warning icon. Confirm with the stack1 repo's `tools/usbc_home` that the vendor path sees the controller. Do not run Zadig again.
 
 The same fallback as `RUN_THE_ARM.md` (uninstall the device with "remove the driver", replug, Update driver -> Have Disk -> `ERUSB.inf`) also works. The `pnputil` route is unverified on this PC.
 

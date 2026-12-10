@@ -4,7 +4,7 @@
 
 **Goal:** our own Python code (Stack 2, no vendor DLL) drives the Intelitek ScorBot ER-4U through its original controller, so LeRobot can record demos and run VLA policies on it as a teaching tool. Decided 2026-10-31.
 
-**In one paragraph:** there are two stacks (map: root `CONTRIBUTING.md`, "Layers"). **Stack 1** drives Intelitek's own `USBC.dll` from Python (`tools/usbc_*`); its vendor Home ran on the real arm on 2026-10-20 (Home OK in 134 s, order 2, 3, 5, 4, 1, 6; log in the private repo). The arm server and Python API (`tools/usbc_server`, `scorbot/bridge.py`) are built on Stack 1 and ran end to end on the lab DLL against a fake controller, but not yet on the arm. **Stack 2** is our own USB protocol (`scorbot.Scorbot`, `openScorbot`) and the main path: its vendor-Home port now sends the lab DLL's commands in the DLL's order on a fake controller, and its whole bring-up passes there, its first real home attempt (2026-10-06, the older legacy home) failed after 4.2 s, and its vendor Home completed on the real arm on 2026-12-10 (about 80 s). Jogs and streaming have not run on the arm. Stack 1 is the backup.
+**In one paragraph:** there are two stacks (map: root `CONTRIBUTING.md`, "Layers"). **Stack 1** drives Intelitek's own `USBC.dll` from Python and now lives in the stack1 repository (below); its vendor Home ran on the real arm on 2026-10-20 (Home OK in 134 s, order 2, 3, 5, 4, 1, 6; log in the private repo). Its arm server and Python API ran end to end on the lab DLL against a fake controller, but not yet on the arm. **Stack 2** is our own USB protocol (`scorbot.Scorbot`, `openScorbot`) and the main path: its vendor-Home port now sends the lab DLL's commands in the DLL's order on a fake controller, and its whole bring-up passes there, its first real home attempt (2026-10-06, the older legacy home) failed after 4.2 s, and its vendor Home completed on the real arm on 2026-12-10 (about 80 s). Jogs and streaming have not run on the arm. Stack 1 is the backup.
 
 2026-11-05 cut B (issue #190): the velocity jog no longer uses the source-model window; every motion path has the one vendor limit. 2026-11-03 desk change: Stack 2 jogs, joint moves, streams and PolicyArm use the vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured. Vendor Home establishes the required zero; extra travel caps default to None. Requirements: [one-limit](requirements/one-limit.md). No arm run.
 
@@ -25,15 +25,7 @@ Stack 2 vendor Home completed on the real arm on 2026-12-10 03:00Z (stack2 c5256
 
 ## Stack 1: vendor DLL (the backup)
 
-| Capability | Level | Reviewed | Proof | What is in the way |
-|---|---|---|---|---|
-| Vendor Home (`tools/usbc_home`) | E4 | no | 2026-10-20 run log, private repo; lab Par files match `protocol/VENDOR_HOMING_TRACE.md` | Ran once |
-| Arm server + Python API (`tools/usbc_server`, `scorbot/bridge.py`) | E3 | no | `tests_extra/test_usbc_server.py`; desk run on the lab DLL build against `tools/usbc_fake`, 2026-10-20 ([`requirements/arm-api.md`](requirements/arm-api.md)) | First lab run; independent review before merge |
-| Relative point move (`move_by`, `tools/usbc_move`) | E3 | no | Desk run above (a 10 mm move read back as 9,996 units) | Physical mm scale unmeasured (`examples/arm_characterise.py`) |
-| Absolute move (`move_to`) inside the measured box | E3 | no | Desk run above | Absolute Teach never ran on the arm |
-| Gripper, speed (`OpenGripper`, `CloseGripper`, `Speed`) | E3 | no | Desk run above; names from the lab DLL's export table | Never ran on the arm |
-| Joint jog (`tools/usbc_jog`) | E2 | no (one review) | `tests_extra/` | Axis numbers not confirmed on the arm |
-| Characterise, pick-and-place (`examples/`) | E2 | no | `tests_extra/test_arm_api.py` | Needs the arm and a printed mm grid mat |
+Moved to its own repository on 2026-12-10 (#292), frozen at stack2 2ed4a41: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. Its capability table is there, in `docs/STATUS.md`.
 
 ## Stack 2: own USB protocol (the main path)
 
@@ -61,7 +53,7 @@ flowchart LR
     D --> V["Train and run a VLA (PHS GPUs)"]
 ```
 
-Steps and pass lines: [`lab/LAB_CHECKLIST.md`](lab/LAB_CHECKLIST.md) section 3b. Per-step DLL comparison map: [`protocol/LAB_COVERAGE.md`](protocol/LAB_COVERAGE.md) (#230). What is reversed and what is still open: [`protocol/LEDGER.md`](protocol/LEDGER.md). Stack 1 steps stay in [`lab/RUN_THE_ARM.md`](lab/RUN_THE_ARM.md).
+Steps and pass lines: [`lab/LAB_CHECKLIST.md`](lab/LAB_CHECKLIST.md) section 3b. Per-step DLL comparison map: [`protocol/LAB_COVERAGE.md`](protocol/LAB_COVERAGE.md) (#230). What is reversed and what is still open: [`protocol/LEDGER.md`](protocol/LEDGER.md). Stack 1 steps are in the stack1 repository.
 
 ## Owner decisions open
 

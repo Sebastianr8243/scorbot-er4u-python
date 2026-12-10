@@ -1,6 +1,6 @@
 # Stack 2: our own USB protocol (`scorbot.Scorbot`)
 
-> **The main path since 2026-10-31.** Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming not yet run on the arm. Start the arm with `python scripts/arm.py --transport device_file` (or `--simulate` with no arm); see [lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md). The vendor-DLL path stays as the backup: [lab/RUN_THE_ARM.md](lab/RUN_THE_ARM.md) and [API.md](API.md). The rest of this page moved here from the old README with only link paths changed.
+> **The main path since 2026-10-31.** Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming not yet run on the arm. Start the arm with `python scripts/arm.py --transport device_file` (or `--simulate` with no arm); see [lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md). The vendor-DLL path stays as the backup, in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. The rest of this page moved here from the old README with only link paths changed.
 
 This repository contains the original OpenScorbot USB controller code and a small Python adapter for the **Intelitek ScorBot ER-4U**. The current milestone is supervised Python control through the original controller. The adapter exposes fresh raw USB responses, legacy homing, and small **relative** joint jogs. Calibrated absolute base/shoulder/elbow moves are gated behind per-arm physical measurements and a validated calibration file. It does not provide Cartesian motion, a verified software stop, or autonomous control.
 
@@ -85,9 +85,6 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 | `scripts/watch_lab_log.py` | `scorbot lab watch` | No | Watch a running lab log |
 | `scripts/lab_summary.py` | `scorbot lab summary` | No | Summarize lab measurements |
 | `examples/record_raw_state.py` | | Connects, no motion, unless `--simulate` | Idle state recording |
-| `tools/usbc_home/` | | `--online` only | Vendor-DLL home; needs a 32-bit Python and the vendor DLL |
-| `tools/usbc_server/` + `python -m scorbot.bridge` | | `--online` only | One homed DLL session serving the Python API (`scorbot.bridge.Arm`); see [RUN_THE_ARM](lab/RUN_THE_ARM.md) |
-| `examples/arm_characterise.py`, `examples/pick_place.py` | | Yes, through the arm server | Measure frame, scale, repeatability and grid error; scripted pick-and-place with a per-run record |
 | `examples/lerobot_sim_check.py` | `scorbot sim check` | No | Check the LeRobot simulation pipeline in its separate venv |
 | `examples/mujoco_twin_view.py` | `scorbot sim view` | No | View the simulated arm |
 | `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command (`python -m lerobot_robot_scorbot.record`, `lerobot-record` plus a clamp count) |

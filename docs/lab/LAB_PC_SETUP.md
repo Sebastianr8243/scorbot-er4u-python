@@ -54,7 +54,7 @@ $py = "$bin\python.exe"
 ```
 
 **Pass:** the last line prints `32`. **Stop if:** no `USBC.dll` is found anywhere, or it prints `64`.
-Details: [RUN_THE_ARM.md setup steps 2 and 3](RUN_THE_ARM.md#setup-once-per-pc).
+This folder and Python are for Stack 1, which lives in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. Details: that repo's `docs/lab/RUN_THE_ARM.md`, section "Setup (once per PC)", steps 2 and 3.
 
 ## 4. Plug in and run doctor
 

@@ -9,32 +9,14 @@ Which moves have been compared with Intelitek's DLL: [LAB_COVERAGE.md](../protoc
 - Keep Intelitek's driver (ERUSB); do not run Zadig.
 - Close SCORBASE and vendor tools: only one program may own the controller.
 - Open PowerShell in the repo root; keep the stop in reach.
-- Set Python paths:
+- Set the Python path:
   ```powershell
   $vpy = ".\.venv\Scripts\python.exe"
-  $bin = "C:\scratch\bin"
-  $py = "$bin\python.exe"
   ```
 
 ## Steps
 
-1. **Step H (moves the arm)**: Verifies arm health and vendor Home using the 32-bit vendor DLL server before any Stack 2 connect.
-   Terminal 1:
-   ```powershell
-   & $py tools\usbc_server\usbc_server.py --dll-dir $bin --online
-   ```
-   Terminal 2:
-   ```powershell
-   & $vpy -m scorbot.bridge where
-   & $vpy -m scorbot.bridge speed 20
-   & $vpy -m scorbot.bridge by 2 0 0
-   & $vpy -m scorbot.bridge open
-   & $vpy -m scorbot.bridge close
-   ```
-   **Pass:** Home completes, 2 mm move reads back within 0.2 mm, both gripper moves end; put tape across each joint.
-   **Stop if:** Arm or controller is not healthy; no Stack 2 at all.
-
-2. **Stack 2 probe and start (moves the arm)**: Close the Stack 1 server first. Jaws empty.
+1. **Stack 2 probe and start (moves the arm)**: Jaws empty. (The vendor-DLL health check, old step H, is in the stack1 repo: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.)
    ```powershell
    & $vpy -m scorbot.transport.probe --transport device_file --online --reads 200 --log logs\probe.jsonl
    & $vpy scripts\arm.py --transport device_file
@@ -46,7 +28,7 @@ Which moves have been compared with Intelitek's DLL: [LAB_COVERAGE.md](../protoc
    **Pass:** Probe reads 200 of 200 replies (gap median 14 to 25 ms, no `None` echo, worst lag at most 60, repeats at most 4); Home completes and every joint lines up with its tape mark within about 2 degrees; `--jog` and `--stream` finish cleanly.
    **Stop if:** Error 574 (gripper too slow; do not raise the limit), or a joint off its mark.
 
-3. **LeRobot (moves the arm)**: gripper and policy runs go through LeRobot teleop/recording via [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md). The separate `bench_gripper.py` and `policy_loop.py` trials were removed in #290.
+2. **LeRobot (moves the arm)**: gripper and policy runs go through LeRobot teleop/recording via [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md). The separate `bench_gripper.py` and `policy_loop.py` trials were removed in #290.
    **Pass:** Each run completes, stays inside travel bounds, and creates its log.
    **Stop if:** Unexpected motion, drift, or following error trips.
 

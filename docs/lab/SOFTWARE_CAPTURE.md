@@ -2,7 +2,7 @@
 
 Goal: get one real recording of what the vendor's `USBC.dll` sends the controller and what the controller answers during Home, then compare it with what Stack 2's port of Home sends. Everything about the arm is unverified until a bench log backs it.
 
-This is the same recording [USB_CAPTURE.md](USB_CAPTURE.md) makes with USBPcap, taken from inside the vendor process instead. The hook needs no extra driver and no Wireshark. It needs the Home tool started with `--pause-before-init` (see Steps); USBPcap is the fallback.
+This is the same recording [USB_CAPTURE.md](USB_CAPTURE.md) makes with USBPcap, taken from inside the vendor process instead. The hook needs no extra driver and no Wireshark. It needs the Home tool started with `--pause-before-init` (see Steps); USBPcap is the fallback. The Home tool, `tools/usbc_home/usbc_home.py`, is in the stack1 repository (`git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`); run it from that checkout. The hook, `tools/usbc_capture/hook_io.js`, stays here.
 
 ## What runs the arm and what does not
 

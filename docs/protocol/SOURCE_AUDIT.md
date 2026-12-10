@@ -177,7 +177,6 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `streaming.TRACKING`, `streaming.HOLDING`, `streaming.STOPPED`, `streaming.FAULTED`, `streaming.ENDED`, `streaming.SEND`, `streaming.STOP`, `streaming.END` | state and action names | ours | internal labels | n/a |
 | `policy_arm.MOTORS` | `limits.ARM_MOTORS` | ours | alias | n/a |
 | `policy_arm.DEFAULT_SPEED_PCT` | 25 | ours | starting stream speed, a quarter of the vendor `MaxSpeed`, matching `streaming.DEFAULT_SPEED_FRACTION` | n/a |
-| `dll_policy_arm.DEFAULT_STEP_DEG` | 5.0 | ours | fallback B's degrees per joint per action (one DLL point move each); the server refuses more than 10 (`usbc_server.MAX_JOINT_STEP_MDEG`) | n/a |
 | `policy_arm.LEAD_LIMIT_DEG`, `policy_arm.LEAD_MARGIN_DEG`, `policy_arm.STEP_MAX_DEG` | 2.0, 1.5, 0.5 | ours | the PolicyArm step and lead clamp; travel uses both nominal vendor windows after vendor Home | `VENDOR_DLL_PROTOCOL.md` section 11.5 |
 | `policy_arm.MAX_REUSE_AGE_S` | 2 x `streaming.DEFAULT_PERIOD_S` (0.048 s) | ours | how old the preceding `observe()` reading may be for `act()` to clamp against it instead of reading fresh | n/a |
 | `policy_arm.STEP_LIMITS` | ("fixed", "speed") | ours | step limit modes: "fixed" is `STEP_MAX_DEG` per call (the default); "speed" (opt-in) is what the vendor `MaxSpeed` (`streaming.VENDOR_MAX_SPEED_COUNTS_S`) at `speed_pct` covers since the last call, never above `LEAD_MARGIN_DEG` | n/a |
@@ -234,8 +233,6 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `calibration.MAX_COUNTS_FROM_HOME` | 32766 | ours | derived: the largest offset `signed_count_delta` reads from two 16-bit low words (32767-32769 are refused as ambiguous) | `docs/requirements/count-frame.md` CT14 |
 | `mujoco_twin.CAMERAS`, `mujoco_twin._AXES` | names, axis vectors | ours | simulation twin set-up | n/a |
 | `mujoco_twin.JAW_JOINTS`, `mujoco_twin.JAW_TRAVEL_M` | names; 19.5 mm per jaw | ours | visual twin jaw: open matches the old fixed plates, closed leaves a 1 mm gap; not measured on the gripper | `docs/requirements/lerobot-teleop.md` LT06, LT07 |
-| `bridge.XYZ_UNITS_PER_MM` | 1000 | vendor | the DLL's xyz unit, read back on the fake (2026-10-20); physical scale unmeasured | **unverified** |
-| `bridge.HOST`, `bridge.PORT`, `bridge.POSITIONS`, `bridge.BOX`, `bridge.REPLY_TIMEOUT_S`, `bridge.STOP_REPLY_S`, `bridge.POLL_S`, `bridge.LINE_END`, `bridge.FAILURE_CODES` | local server settings | ours | our link to `tools/usbc_server` and its exit codes | n/a |
 
 ### Simulator, lab tools, session log and camera
 

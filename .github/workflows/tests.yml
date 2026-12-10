@@ -126,7 +126,3 @@ jobs:
           assert tests and not broken and not loader.errors, (broken, loader.errors)
           print(f"tests_extra: {len(tests)} tests load under plain unittest")
           EOF
-      # The README quickstart: the arm API with no server and no hardware.
-      - name: FakeArm quickstart
-        if: env.CODE == 'true'
-        run: python -c "from scorbot.bridge import FakeArm; a = FakeArm(); a.move_by(dz=20); assert a.where().z == 220"

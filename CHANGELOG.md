@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (Stack 1 moved to its own repository, #292, 2026-12-10)
+
+- Stack 1 (the vendor-DLL path) now lives in https://github.com/Sebastianr8243/scorbot-er4u-stack1, branch `stack1`, frozen at stack2 2ed4a41; `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. Removed here: `scorbot/bridge.py` (`Arm`, `FakeArm`, `python -m scorbot.bridge`), `scorbot/dll_policy_arm.py` and the LeRobot plugin's `backend="dll"` and `dll_step_deg` (the plugin always uses Stack 2 now), `tools/usbc_server`, `tools/usbc_home`, `tools/usbc_jog`, `tools/usbc_move`, the DLL-driving scripts in `tools/usbc_fake` (`fake_home`, `fake_jog`, `fake_move`, `fake_oracle`, `fake_xyz`), `examples/arm_characterise.py`, `arm_latency.py`, `pick_place.py`, `docs/API.md`, `docs/requirements/arm-api.md`, their tests and the CI FakeArm step.
+- Kept: `tests/fixtures` (with their DLL provenance), `tools/usbc_fake/pipe_server.py` (stream soak and its test), `tools/usbc_capture/hook_io.js` (read by `tools/fixtures/hook_log_to_rows.py`; the Home tool it hooks is in the stack1 repo), the evidence under `docs/protocol`. `docs/lab/RUN_THE_ARM.md` and `MONDAY.md` now cover Stack 2 only; the README and `LAB_CHECKLIST.md` point to the stack1 repo. R11: no code here loads `USBC.dll`.
+
 ## Unreleased (audit reads the record wrapper's clamp count, #298, 2026-12-10)
 
 - `python -m lerobot_robot_scorbot.record` now logs `scorbot: episode N: K clamped frames` (the episode index LeRobot records under), and `scripts/dataset_audit.py --record-log` judges the clamp share from that line when the dataset has no clamp column (a re-recorded episode's last line counts). Before, the audit always printed clamp `n/a` for our own recordings: a 10 s scripted sim episode had 30 of 100 frames clamped and the audit did not say so. Guard, thresholds and recorded data are unchanged. Simulator only.
