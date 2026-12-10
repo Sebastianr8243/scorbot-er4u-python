@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (restore the write-to-read gap after a CLEAR, #304, 2026-12-10)
+
+- `libdef.check` sleeps `sleep(0)` again and reads `TIME_OUT_R` per reply: without them the first Home on bb173a8 got partial reads right after a CLEAR (LEDGER PL135).
+
 ## Unreleased (Stack 1 moved to its own repository, #292, 2026-12-10)
 
 - Stack 1 (the vendor-DLL path) now lives in https://github.com/Sebastianr8243/scorbot-er4u-stack1, branch `stack1`, frozen at stack2 2ed4a41; `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. Removed here: `scorbot/bridge.py` (`Arm`, `FakeArm`, `python -m scorbot.bridge`), `scorbot/dll_policy_arm.py` and the LeRobot plugin's `backend="dll"` and `dll_step_deg` (the plugin always uses Stack 2 now), `tools/usbc_server`, `tools/usbc_home`, `tools/usbc_jog`, `tools/usbc_move`, the DLL-driving scripts in `tools/usbc_fake` (`fake_home`, `fake_jog`, `fake_move`, `fake_oracle`, `fake_xyz`), `examples/arm_characterise.py`, `arm_latency.py`, `pick_place.py`, `docs/API.md`, `docs/requirements/arm-api.md`, their tests and the CI FakeArm step.

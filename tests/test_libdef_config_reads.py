@@ -1,8 +1,8 @@
 """The per-message helpers in libdef must not re-parse data.json.
 
 Each USB message used to cost several json parses (about 0.3 ms each, measured) on top of the 8 to 19 ms
-sleeps. TIME_OUT_R is read once at import too (#304): a file read on every reply sat on the sender thread
-inside the write-to-read gap. No USB is opened.
+sleeps. The one exception is TIME_OUT_R in set_msg: its read sits in the write-to-read gap, and caching it (with
+no sleep(0)) gave the first partial reads seen on the arm (#304, PL135), so it stays. No USB is opened.
 """
 
 import importlib.util
@@ -37,24 +37,25 @@ class LibdefConfigReads(unittest.TestCase):
         _, calls = self.reads(self.lib.get_encoder, buffer, [0] * 6)
         self.assertEqual(calls, [])
 
-    def test_set_msg_reads_no_config(self):
+    def test_set_msg_reads_only_the_read_timeout(self):
         epout, epin = mock.Mock(), mock.Mock()
         epin.read.return_value = 64
         with mock.patch.object(self.lib.time, "sleep"):
             _, calls = self.reads(self.lib.set_msg, "48", epout, epin, bytearray(64), 0.008, 0.012)
-        self.assertEqual(calls, [])
+        self.assertEqual(calls, [("general", "TIME_OUT_R")])
         self.assertEqual(epin.read.call_args.args[1], self.lib.conf.readData("general", "TIME_OUT_R"))
         sent = epout.write.call_args.args[0]
         self.assertEqual(len(sent) * 2, self.lib.conf.readData("general", "MSG_LEN"))  # MSG_LEN counts hex characters
         self.assertEqual(epout.write.call_args.args[1], self.lib.conf.readData("general", "TIME_OUT_W"))
 
-    def test_a_zero_delay_does_not_sleep(self):
-        # The CLEAR's write and read delays are 0 during Home (HP11): no sleep(0) yield there (#304).
+    def test_a_zero_delay_still_yields(self):
+        # #304: dropping the sleep(0) after a CLEAR's write and read gave the first partial reads ever seen on the
+        # arm (42 and 30 of 64 bytes, 2026-12-10T235051, right after the CLEAR); every passing Home had the yield.
         epout, epin = mock.Mock(), mock.Mock()
         epin.read.return_value = 64
         with mock.patch.object(self.lib.time, "sleep") as sleep:
             self.lib.set_msg("48", epout, epin, bytearray(64), 0, 0)
-        sleep.assert_not_called()
+        self.assertEqual(sleep.call_args_list, [mock.call(0), mock.call(0)])
 
     def test_the_link_clock_is_fine_grained(self):
         # #304: time.monotonic steps in 15.6 ms ticks on Windows before Python 3.13, so 30 and 40 ms gaps ran 31-47 ms.
