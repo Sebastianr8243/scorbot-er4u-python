@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (audit reads the record wrapper's clamp count, #298, 2026-12-10)
+
+- `python -m lerobot_robot_scorbot.record` now logs `scorbot: episode N: K clamped frames` (the episode index LeRobot records under), and `scripts/dataset_audit.py --record-log` judges the clamp share from that line when the dataset has no clamp column (a re-recorded episode's last line counts). Before, the audit always printed clamp `n/a` for our own recordings: a 10 s scripted sim episode had 30 of 100 frames clamped and the audit did not say so. Guard, thresholds and recorded data are unchanged. Simulator only.
+
 ## Unreleased (cleanup wave 1, #290, 2026-12-10)
 
 - Removed the MCAP session recorder `scorbot/session/` and the `mcap` dependency (with `lz4` and `zstandard` from the lock). `examples/record_raw_state.py` writes its JSONL only and no longer takes `--session-root`; it now holds its own LED prompts, `reject_example_values` and `termination_as_interrupt`. `scripts/review_lab_logs.py` still flags `recorder_failed` rows in old logs.
