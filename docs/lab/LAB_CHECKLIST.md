@@ -99,11 +99,12 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 
 ## 3d. Next visit
 
-Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 14).
+Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 15).
 
-1. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
-2. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
-3. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
+1. Shoulder angle check with Intelitek's own software (first because it decides whether our angle model is usable): after our Home, close our tools and open Scorbase (the vendor software). Read the shoulder angle it shows at home, then jog the shoulder up 5 degrees and down 5 degrees with Scorbase and note the angle and direction each time. Our vendor model says home is shoulder -120 degrees and that up (+counts) moves toward the -124 degree limit, which would allow only about 3.6 degrees of travel. This check tells us whether that is right.
+2. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
+3. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
+4. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 
