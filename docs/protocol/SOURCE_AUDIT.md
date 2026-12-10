@@ -76,6 +76,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `pacing.HOMING_BUFFERS` | 20 | vendor | `HomingBuffers`: the queue limit while homing | PL03, PL116 |
 | `pacing.MOTION_BUFFERS` | 4 | vendor | `ManualBuffers`: the queue kept during a vendor joint move (not `Buffers` 45: the backlog dropped at about 51) | PL130 |
 | `pacing.PC_PERIOD_S` | 0.016 | vendor | `PCPeriod`; the slow wait is half of it | PL05 |
+| `pacing.PLANNER_PERIOD_S` | 0.024 s | vendor | the planner tick `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms; the one source of `streaming.DEFAULT_PERIOD_S`, `vendor_home.PLANNER_TICK_S`, `vendor_move.TICK_SECONDS`, `vendor_gripper.TICK_SECONDS` and `vendor_manual.TICK_S` (#290) | `VENDOR_DLL_PROTOCOL.md` section 11.6 |
 | `pacing.FAST_DELAY_S` | 0.001 | vendor | the DLL waits 1 ms below the queue limit | `VENDOR_DLL_PROTOCOL.md` section 2 |
 | `packet.MAX_TRACE_PACKETS` | 4000 | ours | size of the in-memory packet log | n/a |
 | `packet.PENDANT_ABORT` | 0x21, 0xA1 | vendor | reply byte 3 with the pendant's Abort key pressed; the DLL calls `Stop('&')` on it (`0x1002cfa7`) | `LEDGER.md` PL63, PL64 |
@@ -120,7 +121,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_home.ERR_EMERGENCY`, `vendor_home.ERR_IMPACT`, `vendor_home.ERR_TIMEOUT` | 300, 201, 561 | vendor | the per-axis routine's errors | `VENDOR_HOMING_TRACE.md` section 3 |
 | `vendor_home.ERR_TRAVEL`, `vendor_home.ERR_BAD_REPLY`, `vendor_home.ERR_USB` | 572, 575, 577 | ours | our fault codes, in 570 to 579, a block the vendor's own list leaves unused | PL60 |
 | `vendor_home.ERR_STOPPED` | 14 | ours | the worker's `STOPPED`, added to `openScorbot/libcomm.py` in `2612bd1`; not a vendor number (the vendor's aborted Home is 569) | PL60 |
-| `vendor_home.PLANNER_FACTOR`, `vendor_home.PLANNER_TICK_S`, `vendor_home.PLANNER_SETTLE_CYCLES` | 0.2, 24 ms, 3 | vendor | `OffsetAx` speed factor, planner tick, cycles after the drain (`VENDOR_PLANNER_MOVE.md` sections 2, 5, 6). The 3 is read, not recorded | every homing planner move's setpoints equal the lab DLL's on the fake (`tests/test_vendor_planner_move.py`); not on the arm |
+| `vendor_home.PLANNER_FACTOR`, `vendor_home.PLANNER_TICK_S`, `vendor_home.PLANNER_SETTLE_CYCLES` | 0.2, `pacing.PLANNER_PERIOD_S` (24 ms), 3 | vendor | `OffsetAx` speed factor, planner tick, cycles after the drain (`VENDOR_PLANNER_MOVE.md` sections 2, 5, 6). The 3 is read, not recorded | every homing planner move's setpoints equal the lab DLL's on the fake (`tests/test_vendor_planner_move.py`); not on the arm |
 | `vendor_home.MAX_SPEED`, `vendor_home.MAX_ACCEL` | 6500 / 15000, 11000 / 50000 | vendor | `ER4Ax1-6.ini` `MaxSpeed`, `MaxAccel` | n/a |
 | `vendor_home_source.VENDOR_HOME_ORDER` | 22 | ours | internal worker order code (`68fe9f1`), never on the wire | n/a |
 | `vendor_home_source.TOTAL_SECONDS` | 800 | ours | bound on the whole Home: every `MaxTime` in both passes adds to about 730 s | `VENDOR_HOMING_TRACE.md` section 3 table |
@@ -130,8 +131,8 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_gripper.MAX_SPEED_COUNTS_S`, `vendor_gripper.MAX_ACCEL_COUNTS_S2` | 15000, 50000 | vendor | `ER4Ax6.ini` `[Speed]` `MaxSpeed` and `MaxAccel`, the gripper motor; with them the joint-move duration routine gives every recorded gripper duration (1011 ms full stroke, 764, 662, 382) and every setpoint of nine recorded calls exactly. Replaces the fitted 40.1 ticks, 0.264, 0.11 | `LEDGER.md` PL100 |
 | `vendor_gripper.SPEED_FACTOR` | 1.0 | vendor | `JawMetric` (`0x10018ba0`) stores 1.0 as the speed factor before planning | `LEDGER.md` PL100 |
 | `vendor_gripper.CHECK_FACTOR`, `vendor_gripper.SCALE_NUMERATOR` | 1.5, 0x7FFFFFF5 | vendor | the same DLL constants as `vendor_move.ACCEL_CHECK_FACTOR` and `vendor_move.SCALE_NUMERATOR` (copied: `vendor_move` is opt-in) | `LEDGER.md` PL97, PL100 |
-| `vendor_gripper.TICK_SECONDS` | 0.024 | vendor | the DLL planner tick, `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms, a running sum from 0 at the `4F 20 53` message: a full stroke is 1011 ms on the vendor. Not used to pace: Stack 2 sends one setpoint per message at its own pace | `VENDOR_DLL_PROTOCOL.md` section 11, PL100 |
-| `vendor_move.TICK_SECONDS` | 24.0 / 1000 | vendor | the DLL planner tick added to the move clock once per message (`PCPeriod` x `USBCPeriod`); a running sum from 0 reproduces the recorded moves, `k` x tick does not (one count off on one message) | this PR's fixture |
+| `vendor_gripper.TICK_SECONDS` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | the DLL planner tick, `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms, a running sum from 0 at the `4F 20 53` message: a full stroke is 1011 ms on the vendor. Not used to pace: Stack 2 sends one setpoint per message at its own pace | `VENDOR_DLL_PROTOCOL.md` section 11, PL100 |
+| `vendor_move.TICK_SECONDS` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | the DLL planner tick added to the move clock once per message (`PCPeriod` x `USBCPeriod`); a running sum from 0 reproduces the recorded moves, `k` x tick does not (one count off on one message) | this PR's fixture |
 | `vendor_move.MILLIDEGREE_RADIANS` | 1.7453292519943296e-05 | vendor | the constant `SetJoints` multiplies its millidegree values by (lab DLL `0x10066098`) | `VENDOR_DLL_PROTOCOL.md` section 11 |
 | `vendor_move.MAX_ACCEL_COUNTS_S2` | 11000 | vendor | `ER4AxN.ini` `MaxAccel`, the five arm motors | PL56 |
 | `vendor_move.ACCEL_CHECK_FACTOR` | 1.5 | vendor | the DLL's constant at `0x10065d30` in its duration routine | PL55, PL56 |
@@ -150,7 +151,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_torque.RESULT_OFFSET` | 244 | vendor | the comm thread's `57` case subtracts `0xF4` from reply bytes 11-14 before storing the reading at `+0xbc` (`0x1003ccc8`); desk run 2026-11-02: replies of 1001, 1004 and 1063 reached the callback as 757, 760 and 819. What the number means on the arm (units, sign) is unverified | `LEDGER.md` PL74 |
 | `vendor_torque.TORQUE_ORDER` | 25 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire (24 is the outputs, PR #86) | n/a |
 | `vendor_manual.MANUAL`, `vendor_manual.HALF_PI` | base -145/145, shoulder 145/-145, elbow 160/-160; 1.5708 | vendor | lab `ER4Ax1.ini` to `ER4Ax3.ini` `Manual_1`/`Manual_2`; stored float32 divide, then multiply by `vendor_home.AXES[i].noenc90` / 1.5708 and truncate | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
-| `vendor_manual._PROFILE`, `vendor_manual.TICK_S`, `vendor_manual.KEEP_ALIVE_MESSAGES` | T = 0.6 s, p = 0.5, j = 0.05; 0.024 s; 300 messages | vendor | shared `VendorProfile` acceleration, then open cruise at 10/3 per second; reflected close during acceleration, otherwise 0.3 s ramp down; `PCPeriod` 16 x `USBCPeriod` 1.5 x 0.001; same-axis calls re-arm the keep-alive | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/test_vendor_manual.py` |
+| `vendor_manual._PROFILE`, `vendor_manual.TICK_S`, `vendor_manual.KEEP_ALIVE_MESSAGES` | T = 0.6 s, p = 0.5, j = 0.05; `pacing.PLANNER_PERIOD_S` (0.024 s); 300 messages | vendor | shared `VendorProfile` acceleration, then open cruise at 10/3 per second; reflected close during acceleration, otherwise 0.3 s ramp down; `PCPeriod` 16 x `USBCPeriod` 1.5 x 0.001; same-axis calls re-arm the keep-alive | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/test_vendor_manual.py` |
 | `vendor_manual.AXES` | base 0, shoulder 1, elbow 2 | vendor | `MoveManual`'s axis numbers are the setpoint slots; joint mode only, wrist and gripper paths not modelled | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
 | `vendor_manual.ERR_LEAD`, `manual_jog.WINDOW_MARGIN_COUNTS` | 579, 2 | ours | the lead fault's code (570 to 579 are unused by the vendor, PL60); the window cut short of the cap and limits | n/a |
 | `vendor_manual.MANUAL_ORDER` | 26 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire | n/a |
@@ -162,7 +163,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 
 | Constant | Value | Tag | Source, or why it is ours | Backed by |
 |---|---|---|---|---|
-| `streaming.DEFAULT_PERIOD_S` | 0.024 | vendor | `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms (`0x10014eff`, tick `0x10025c6c`) | `VENDOR_DLL_PROTOCOL.md` section 11.6 |
+| `streaming.DEFAULT_PERIOD_S` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms (`0x10014eff`, tick `0x10025c6c`) | `VENDOR_DLL_PROTOCOL.md` section 11.6 |
 | `streaming.VENDOR_MAX_SPEED_COUNTS_S` | 6500 | vendor | `ER4AxN.ini MaxSpeed`; counts/s is inferred | `VENDOR_DLL_PROTOCOL.md` sections 11.5, 11.6 |
 | `streaming.STREAM_ORDER` | 21 | ours | internal worker order code, added to `openScorbot/libcomm.py` in `f4b0613` (2026-10-04); never on the wire | n/a |
 | `streaming.DEFAULT_HOLD_TIMEOUT_S`, `streaming.PERIOD_RANGE_S`, `streaming.HOLD_TIMEOUT_RANGE_S` | 0.5, 0.01-0.05, 0.05-2.0 | ours | stream safety: hold when targets stop; the accepted range | n/a |

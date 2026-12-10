@@ -75,14 +75,14 @@ def run_checks() -> list[Check]:
         usb_core = import_module("usb.core")
         device = usb_core.find(idVendor=VID, idProduct=PID, backend=backend)
     except Exception as exc:
-        checks.append(Check("USB 09F1:0007", False,
+        checks.append(Check(f"USB {VID:04X}:{PID:04X}", False,
                             f"Enumeration failed: {type(exc).__name__}: {exc}. Check the Windows USB driver binding and device access."))
     else:
         if device is None:
-            checks.append(Check("USB 09F1:0007", False,
+            checks.append(Check(f"USB {VID:04X}:{PID:04X}", False,
                                 "Not visible to libusb. Confirm the controller appears in Windows Device Manager; its current driver may not allow libusb access."))
         else:
-            checks.append(Check("USB 09F1:0007", True,
+            checks.append(Check(f"USB {VID:04X}:{PID:04X}", True,
                                 "Controller enumerated; no connection, reset, configuration, or application packets were sent."))
     return checks
 

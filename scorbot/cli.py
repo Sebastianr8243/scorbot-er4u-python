@@ -131,11 +131,15 @@ def check_lock():
     return _check("Locked deps", "ok", "installed versions match uv.lock")
 
 
+def _usb_id():
+    return f"{preflight.VID:04X}:{preflight.PID:04X}"
+
+
 def check_driver(usb_rows=None):
     """``usb_rows``: preflight rows doctor already has, so it enumerates USB once, not twice."""
     if sys.platform != "win32" or winreg is None:
         return _check("Controller", "skip", "Windows registry driver check unavailable")
-    path = r"SYSTEM\CurrentControlSet\Enum\USB\VID_09F1&PID_0007"
+    path = rf"SYSTEM\CurrentControlSet\Enum\USB\VID_{preflight.VID:04X}&PID_{preflight.PID:04X}"
     services = []
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
@@ -149,13 +153,13 @@ def check_driver(usb_rows=None):
                 with winreg.OpenKey(key, instance) as device:
                     services.append(str(winreg.QueryValueEx(device, "Service")[0]))
     except FileNotFoundError:
-        return _check("Controller", "warn", "09F1:0007 has no registered driver",
+        return _check("Controller", "warn", f"{_usb_id()} has no registered driver",
                       "plug in the controller, power it, run scorbot doctor again")
     except OSError as exc:
         return _check("Controller", "warn", f"Cannot read driver: {exc}", DRIVER_FIX)
     rows = preflight.run_checks() if usb_rows is None else usb_rows
-    visible = any(row.name == "USB 09F1:0007" and row.passed for row in rows)
-    detail = f"09F1:0007 registered driver: {', '.join(services) or 'unknown'}"
+    visible = any(row.name == f"USB {_usb_id()}" and row.passed for row in rows)
+    detail = f"{_usb_id()} registered driver: {', '.join(services) or 'unknown'}"
     if not visible and not any(_driver_started(service) for service in services):
         return _check("Controller", "warn", detail + " (not connected now)",
                       "plug in the controller, power it, run scorbot doctor again")

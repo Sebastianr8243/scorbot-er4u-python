@@ -23,6 +23,9 @@ MOTION_BUFFERS = 4
 PC_PERIOD_S = 0.016
 """The vendor's ``PCPeriod``: the controller takes one message about every 16 ms (LEDGER PL05)."""
 FAST_DELAY_S = 0.001
+PLANNER_PERIOD_S = 0.024
+"""The vendor planner tick, ``PCPeriod`` x ``USBCPeriod`` = 16 x 1.5 ms: the stream period and the clock step of the
+vendor Home, move, gripper and manual planners. The one place this number lives; the others are aliases."""
 CONTROLLER_PERIOD_S = 0.030
 """Minimum time between write starts in ``libdef.check`` while no stop is pending (PL126)."""
 HOME_START_MAX_LAG = 3

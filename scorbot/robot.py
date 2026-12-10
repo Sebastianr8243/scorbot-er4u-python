@@ -27,6 +27,7 @@ from .stream_control import StreamMixin
 from .streaming import Stream
 from .nominal import vendor_limit_report
 from .packet import PacketTrace, TrackedInputEndpoint, TrackedOutputEndpoint
+from .preflight import PID, VID
 from .state import ERROR_OFFSETS, JOINTS, RobotState, decode_state, impact_motors, signed_error_word
 
 
@@ -289,9 +290,9 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                         pass
                     else:
                         finder = libusb_package.find
-                device = finder(idVendor=0x09F1, idProduct=0x0007)
+                device = finder(idVendor=VID, idProduct=PID)
                 if device is None:
-                    raise ScorbotError("ER-4U USB controller 09F1:0007 was not found")
+                    raise ScorbotError(f"ER-4U USB controller {VID:04X}:{PID:04X} was not found")
                 self._device = device
                 self.transport_used = "pyusb"
                 # Kept on purpose: ERUSB.sys never resets, but a reset may also clear a stale reply that the
