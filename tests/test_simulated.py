@@ -298,9 +298,6 @@ def run_script(path, *args, stdin="", real_process=False):
     return SimpleNamespace(returncode=code or 0, stdout=out.getvalue(), stderr=err.getvalue())
 
 
-def sessions_in(folder):
-    return sorted(p for p in Path(folder).iterdir() if (p / "session.mcap").exists())
-
 
 class SimulatedG1RehearsalTests(unittest.TestCase):
     real_process = False
@@ -322,7 +319,6 @@ class SimulatedG1RehearsalTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from examples import record_raw_state
-        from scorbot.session import load_session
         for seconds, hz, expected in (("1", "0.2", 1), ("1.05", "10", 11)):
             with self.subTest(seconds=seconds, hz=hz):
                 name = f"idle-{hz}.jsonl"
@@ -338,9 +334,6 @@ class SimulatedG1RehearsalTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 rows = [json.loads(line) for line in (self.logs / name).read_text().splitlines()]
                 self.assertEqual(sum(r["type"] == "sample" for r in rows), expected)
-                session = load_session(self.logs / "sessions" / rows[0]["mcap_session"])
-                self.assertEqual(sum(e["topic"] == "/robot/state" for e in session.events),
-                                 expected)
 
     def test_idle_without_led_answers_stops_before_sampling(self):
         result = self.idle(stdin="")

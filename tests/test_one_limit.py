@@ -1,13 +1,11 @@
-"""Vendor travel bounds, desk only: simulator and pure argument parsing."""
+"""Vendor travel bounds, desk only: simulator only."""
 
-import argparse
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
-from examples import policy_loop
 from scorbot import Scorbot, ScorbotError, SimulatedScorbot
 from scorbot import limits, nominal, vendor_model, vendor_move
 
@@ -118,32 +116,6 @@ def test_vendor_move_setpoint_enclimit():
         with pytest.raises(vendor_move.vh.HomeError, match="vendor limit"):
             list(vendor_move.run_move(first, [counts], lead_limit_deg=5))
     run.cycle.assert_not_called()
-
-
-@pytest.mark.parametrize("module, required", [
-    (policy_loop, ["--policy", "reach:base=5"]),
-])
-@pytest.mark.parametrize("extra, expected", [([], None), (["--travel-cap-deg", "1000"], 1000)])
-def test_example_parsing_no_cap(module, required, extra, expected):
-    # Stop immediately after parse: no preflight, files, prompts or device access.
-    parse = argparse.ArgumentParser.parse_args
-    parsed = []
-
-    class Parsed(Exception):
-        pass
-
-    def capture(parser, *args, **kwargs):
-        parsed.append(parse(parser, *args, **kwargs))
-        raise Parsed
-
-    labels = ["--output", "unused.jsonl", "--robot-id", "desk", "--arm-label", "desk",
-              "--controller-label", "desk", "--driver", "simulated", "--operator", "test",
-              "--start-pose-note", "desk only"]
-    with mock.patch("sys.argv", [module.__name__, *labels, *required, *extra]), \
-            mock.patch.object(argparse.ArgumentParser, "parse_args", capture):
-        with pytest.raises(Parsed):
-            module.main()
-    assert parsed[0].travel_cap_deg == expected
 
 
 def test_default_cap_is_none():

@@ -21,7 +21,7 @@ Run from the repo root. Tests import `scripts.<name>` and `examples.<name>` as n
 | `SimulatedScorbot` through the real facade (gates, fault latch, event log) | `test_simulated.py`, `ready_robot()` helper |
 | `Scorbot()` with `_device = object()`, fake `_commands`/`_results` queues and a worker thread, no `connect()` | `test_python_api.py`, `test_arm_control.py` |
 | Fake input endpoint with `snapshot()` returning built packets | `test_arm_control.py` (`class Input`) |
-| Patch `run_checks` and replace the `Scorbot` class in the script module, patch `builtins.input` with scripted answers | `tests_extra/test_bench_gripper.py`, `test_calibration_capture.py`. A new script test that skips these patches would reach real USB. Use `--simulate` or the patches |
+| Patch `run_checks` and replace the `Scorbot` class in the script module, patch `builtins.input` with scripted answers | `test_calibration_capture.py`. A new script test that skips these patches would reach real USB. Use `--simulate` or the patches |
 | `preflight.import_module` and `platform` patched; `find` is a fake | `test_preflight.py` |
 | Synthetic packets and pcap bytes built in the test | `test_usb_trace.py`, `test_legacy_properties.py`, `test_lab_log_review.py`, `test_watch_lab_log.py` |
 | Temp directories for every file written | all; never write into the repo or `logs/` |
@@ -38,11 +38,8 @@ Legacy modules are loaded through `Scorbot()._legacy("libdef")` for pure functio
 | `test_python_api.py` | State decode, command/result queues, timeouts, worker crashes, home refusal, disconnect edge cases, legacy arithmetic integers |
 | `test_arm_control.py` | Fresh-packet tracking, fit/load calibration, vendor-display refusal, wrap, calibrated move, soft limits, wrist gate, jog ceiling, stale feedback |
 | `test_simulated.py` | Simulator fidelity to the facade, every fault kind latches, full G1 rehearsal, LED mismatch, recorder failure, interrupts |
-| `test_session.py`, `test_schemas.py` | Recorder, replay integrity and crash tails, schemas, source mixing |
-| `test_session_robustness.py` | Session creation and close fault injection, periodic fsync durability notes, reserved recorder fields, concurrent best-effort failures and cached code identity; pytest fixtures, no hardware |
-| `test_bench_joint.py` | `examples/bench_common.py` (the name predates the removal of `bench_joint.py`): LED prompt keys and words, re-asks, end of input recorded unsure, mismatch rules, termination signals as Ctrl+C |
+| `test_record_raw_state_prompts.py` | The LED prompts and signal handling in `examples/record_raw_state.py`: prompt keys and words, re-asks, end of input recorded unsure, mismatch rules, termination signals as Ctrl+C |
 | `test_calibration_capture.py` | Prompt gates and exit codes of the lab scripts |
-| `test_bench_transport.py` | `--transport` on `bench_gripper` and `policy_loop`: `auto` by default, passed to the robot, the libusb preflight only for `pyusb`, the acknowledgement still required; a stand-in robot stops before any connection |
 | `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | Offline analysis scripts |
 | `test_nominal.py`, `test_motion_profile.py` | Manual values and span bound, jog planning |
 | `test_legacy_properties.py` | Hypothesis properties of encoder and packet arithmetic; known bugs are pinned as `test_known_bug_*` with `expectedFailure`; none is open since 2026-10-06 (the two for `suma`/`resta` were fixed and flipped), and an equivalence test pins that real steps are unchanged |

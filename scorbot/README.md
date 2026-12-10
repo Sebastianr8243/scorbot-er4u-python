@@ -58,15 +58,6 @@ Facade and pure helpers over the legacy USB code. Read the root [CONTRIBUTING.md
 | `transport/device_file.py` | The link through Intelitek's driver the way `USBC.dll` does it (`docs/protocol/VENDOR_DLL_PROTOCOL.md` section 14): exclusive `CreateFile` on `\\.\ERUSBDevice0`, blocking 64-byte `WriteFile`/`ReadFile`, zero-byte reads retried ten times, a `CancelSynchronousIo` watchdog for the timeout. `DeviceLink(path, api=None)` gives `endpoint_out.write(data, timeout_ms)` and `endpoint_in.read(buffer, timeout_ms)` shaped like pyusb's, so the legacy loops could run on it. Stdlib only; the real `Win32Api` is built only when no fake is passed. Tested against a fake kernel32 (`tests/test_transport_device_file.py`); **never opened a device. `Scorbot(transport="device_file"|"auto")` uses it (default `"pyusb"`; `auto` falls back to pyusb only on `DeviceNotFoundError`, any other error is a failed connect); in the motion fingerprint.** The first real open is a lab step. Needs Intelitek's driver bound (not WinUSB) and nothing else holding the device |
 | `transport/codec.py` | Pure OUT-packet codec, stdlib only (never `usb`, `openScorbot`, `numpy`). Golden tests prove it byte-identical to the legacy code; not used by `Scorbot` yet (USB upgrade phase A). Unverified against the controller |
 
-## scorbot/session/
-
-- `record.py:SessionWriter._emit` is the single write path: validates required keys (`schemas.REQUIRED`), strict JSON, splices a `_rec` block (seq, logged/observed monotonic ns), flushes per message. A write failure sets `_broken`; later calls raise `SessionError` and `close()` does not append a summary.
-- `create()` uses `open(..., "xb")`: sessions are never overwritten. `data_source` is `real`, `simulated` or `synthetic`; `log_state` rejects a state whose `simulated` key is missing or whose flag disagrees.
-- `BestEffortRecorder` swallows recorder errors after the first warning. Lab scripts write JSONL first, then call the recorder.
-- `replay.py:load_session` streams records, so crashed sessions load; damaged tail is a warning, earlier corruption an error.
-- `notes.py`: the operator's hand-filled observation sheet, `notes.md`, in each session folder. Plain Markdown (one `Label: answer` line per question, then free text under `## Free notes`), parsed with the standard library only; YAML is avoided on purpose because YAML 1.1 reads `14:30` as 870 and `no` as False.
-- Adding a topic or field: edit `schemas.py` (`TOPICS`, `REQUIRED`, `PROPERTIES`), keep properties permissive (`additionalProperties` true) so old sessions load, and cover it in `tests/test_schemas.py` and `tests/test_session.py`.
-
 ## Rules
 
 - Gates live only in `Scorbot`. Add a check to the facade, not to a script; the simulator then exercises it for free. If you override a method in `SimulatedScorbot`, mirror the real cleanup and fault behavior (its `connect` sets `_fault` directly instead of calling `_latch_fault`).

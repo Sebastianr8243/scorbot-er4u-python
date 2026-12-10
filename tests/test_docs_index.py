@@ -15,7 +15,6 @@ SKIP = {"__init__.py", "__main__.py"}
 # (folder, the index that must describe its files, which files count)
 INDEXES = (
     ("scorbot", "scorbot/README.md", "*.py"),
-    ("scorbot/session", "scorbot/README.md", "*.py"),
     ("scorbot/transport", "scorbot/README.md", "*.py"),
     ("tests", "tests/README.md", "test_*.py"),
     ("tests_extra", "tests_extra/README.md", "test_*.py"),

@@ -156,7 +156,7 @@ class ForwardingTests(unittest.TestCase):
 
     def test_developer_and_bench_scripts_are_unreachable(self):
         excluded = {"build_bench_kit.py", "check_docs.py", "arm.py",
-                    "bench_gripper.py", "policy_loop.py", "pick_place.py", "arm_characterise.py"}
+                    "pick_place.py", "arm_characterise.py"}
         for target in cli.TARGETS.values():
             with self.subTest(target=target):
                 name = Path(target[1]).name
@@ -455,8 +455,8 @@ class LockCheckTests(unittest.TestCase):
     def test_missing_required_dependency_fails(self):
         locked = ('version = 1\n'
                   '[[package]]\nname = "scorbot-er4u"\nversion = "0.1.0"\n'
-                  'dependencies = [{ name = "mcap" }, { name = "numpy" }]\n'
-                  '[[package]]\nname = "mcap"\nversion = "1.5"\n'
+                  'dependencies = [{ name = "pyusb" }, { name = "numpy" }]\n'
+                  '[[package]]\nname = "pyusb"\nversion = "1.2"\n'
                   '[[package]]\nname = "numpy"\nversion = "2.0"\n'
                   '[[package]]\nname = "extra-only"\nversion = "1.0"\n')
 
@@ -471,7 +471,7 @@ class LockCheckTests(unittest.TestCase):
                     mock.patch.object(importlib.metadata, "version", side_effect=version):
                 result = cli.check_lock()
         self.assertEqual(result.level, "fail", result.detail)
-        self.assertIn("mcap", result.detail)
+        self.assertIn("pyusb", result.detail)
         self.assertNotIn("extra-only", result.detail)
 
 
