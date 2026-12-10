@@ -4,7 +4,7 @@
 drawings share one set of numbers (manual, vendor INI and community CAD placements; none measured
 on our arm). It imports nothing beyond the standard library; only ``load()`` needs ``mujoco``
 (``pip install mujoco``, not a dependency of this package). Wired into no motion command: the
-LeRobot plugin's twin cameras pose it to follow the simulator (``chain_angles``, ``set_pose``, ``set_jaw``).
+LeRobot plugin's twin cameras pose it with the observed joint angles (``set_pose``, ``set_jaw``; ``chain_angles`` gives them from counts).
 Joint angles are ``arm_chain``'s convention (degrees, zero = arm stretched out level), not
 degrees from home. Two sliding jaw plates follow the observed gripper percent (nominal travel, unmeasured).
 """

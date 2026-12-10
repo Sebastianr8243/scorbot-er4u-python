@@ -8,30 +8,35 @@ from unittest import mock
 
 import pytest
 
-from scorbot import ScorbotError, SimulatedScorbot, nominal, policy_arm, vendor_model
+from scorbot import ScorbotError, SimulatedScorbot, nominal, policy_arm, source_model, vendor_model
 from scorbot.calibration import signed_count_delta
-from scorbot.policy_arm import JOINTS, PolicyArm, clamp, wrist_counts
+from scorbot.policy_arm import JOINTS, PolicyArm, clamp, joint_angles, motor_counts
+
+HOME = source_model.HOME_ANGLES
 
 
 def arm_frames(home=None):
-    # Same policy signs/scales as preview_jog; no worker, USB or arm.
+    # Absolute toolbox degrees (issue #291); no worker, USB or arm. The arm follows every target at once.
     arm = PolicyArm(SimpleNamespace(_fault=None, _homed=True, _gripper_homed=True))
     arm._stack = ExitStack()
     arm._home = dict.fromkeys((*vendor_model.MOTORS, "gripper"), 0)
     arm._home.update({m: v % 65535 for m, v in (home or {}).items()})
-    arm._per_degree = {"base": 142, "shoulder": 115, "elbow": -113}
+    arm._home_abs = {m: signed_count_delta(arm._home[m], 0) for m in vendor_model.MOTORS}
+    arm._streamed = vendor_model.MOTORS
     arm.joints = JOINTS
     arm.wrist = True
-    arm.target = dict.fromkeys(JOINTS, 0.0)
+    angles = joint_angles(arm._home_abs)
+    arm.target = {j: angles[j] for j in JOINTS}
     arm._stream = mock.Mock()
-    arm.observe = lambda: setattr(arm, "_seen", dict(arm.target))
+
+    def observe():
+        arm._seen, arm.counts_seen = dict(arm.target), arm._target_counts(arm.target)
+    arm.observe = observe
     return arm
 
 
 def counts(arm):
-    out = {m: round(arm.target[m] * arm._per_degree[m]) for m in policy_arm.MOTORS}
-    out.update(wrist_counts(arm.target["pitch"], arm.target["roll"]))
-    return {m: signed_count_delta(arm._home[m], 0) + out[m] for m in vendor_model.MOTORS}
+    return motor_counts(arm.target)
 
 
 def vendor_degrees(arm):
@@ -43,24 +48,23 @@ def walk(arm, goal, frames=1200):
     for _ in range(frames):
         before = dict(arm.target)
         arm.act(goal)
-        assert all(abs(arm.target[j] - before[j]) <= policy_arm.STEP_MAX_DEG for j in JOINTS)
+        assert all(abs(arm.target[j] - before[j]) <= policy_arm.STEP_MAX_DEG + 1e-9 for j in JOINTS)
     return arm.target
 
 
 def test_base_reaches_vendor_plus_170_beyond_two_degrees():
     arm = arm_frames()
-    # Policy's legacy positive base is negative in the vendor joint convention.
-    goal = -170 * abs(vendor_model.ER4U.counts_per_degree(0)) / arm._per_degree["base"]
-    assert walk(arm, {"base": goal})["base"] == goal
+    # Policy base is the vendor's, sign included.
+    assert walk(arm, {"base": 170.0})["base"] == 170.0
     assert vendor_degrees(arm)["base"] == pytest.approx(170, abs=0.01)
 
 
 def test_base_past_174_holds_only_the_base_at_the_last_allowed_step():
     arm = arm_frames()
-    walk(arm, {"base": -180})
+    walk(arm, {"base": 180})
     assert 173 < vendor_degrees(arm)["base"] <= 174
     before = dict(arm.target)
-    assert arm.act({"base": -180, "roll": 0.1}) == {**before, "roll": 0.1}
+    assert arm.act({"base": 180, "roll": 0.1}) == {**before, "roll": 0.1}
 
 
 def test_encoder_box_binds_even_when_joint_angles_allow_more():
@@ -72,7 +76,7 @@ def test_encoder_box_binds_even_when_joint_angles_allow_more():
 
 def test_roll_vendor_window_binds_independently_of_encoder_box():
     arm = arm_frames()
-    walk(arm, {"pitch": 45, "roll": 600}, frames=1300)
+    walk(arm, {"pitch": HOME["pitch"] + 45, "roll": 600}, frames=1300)
     assert 569 < vendor_degrees(arm)["roll"] <= 570
     assert counts(arm)["wrist_motor_1"] < 15000
     assert abs(vendor_degrees(arm)["pitch"]) < 113
@@ -80,25 +84,27 @@ def test_roll_vendor_window_binds_independently_of_encoder_box():
 
 def test_shoulder_upward_room_uses_vendor_window():
     arm = arm_frames()
-    walk(arm, {"shoulder": 20})
+    walk(arm, {"shoulder": 140})
     assert -124 <= vendor_degrees(arm)["shoulder"] < -123.5
-    assert arm.target["shoulder"] > 3
-    # The opposite side admits the vendor's +31, beyond the USNA +28.28.
+    assert 123.5 < arm.target["shoulder"] <= 124
+    # The opposite side admits the vendor's +31 (toolbox -31), beyond the USNA -28.28. The elbow turns
+    # back as the shoulder goes, so the forearm keeps its angle to the floor and only the shoulder binds.
     arm = arm_frames()
-    walk(arm, {"shoulder": -160})
+    walk(arm, {"shoulder": -40, "elbow": HOME["elbow"] + HOME["shoulder"] + 40})
     assert 30.5 < vendor_degrees(arm)["shoulder"] <= 31
 
 
 def test_absolute_session_home_counts_are_included():
     arm = arm_frames({"base": -24000})
-    walk(arm, {"base": -20})
+    assert arm.target["base"] == pytest.approx(169.15, abs=0.02)       # -24000 counts (one's complement) at the session home
+    walk(arm, {"base": 180})
     assert 173 < vendor_degrees(arm)["base"] <= 174
-    assert abs(arm.target["base"]) < 6
+    assert 173 < arm.target["base"] <= 174
 
 
 def test_elbow_at_its_window_holds_alone_and_is_reported_clamped():
     arm = arm_frames()
-    walk(arm, {"elbow": -100})
+    walk(arm, {"elbow": -170})
     assert 159 < vendor_degrees(arm)["elbow"] <= 160
     before = dict(arm.target)
     new, held = clamp({"elbow": -0.5, "base": 0.1}, before, before,

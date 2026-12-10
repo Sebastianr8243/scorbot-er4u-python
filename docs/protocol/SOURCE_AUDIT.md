@@ -180,7 +180,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `policy_arm.LEAD_LIMIT_DEG`, `policy_arm.LEAD_MARGIN_DEG`, `policy_arm.STEP_MAX_DEG` | 2.0, 1.5, 0.5 | ours | the PolicyArm step and lead clamp; travel uses both nominal vendor windows after vendor Home | `VENDOR_DLL_PROTOCOL.md` section 11.5 |
 | `policy_arm.MAX_REUSE_AGE_S` | 2 x `streaming.DEFAULT_PERIOD_S` (0.048 s) | ours | how old the preceding `observe()` reading may be for `act()` to clamp against it instead of reading fresh | n/a |
 | `policy_arm.STEP_LIMITS` | ("fixed", "speed") | ours | step limit modes: "fixed" is `STEP_MAX_DEG` per call (the default); "speed" (opt-in) is what the vendor `MaxSpeed` (`streaming.VENDOR_MAX_SPEED_COUNTS_S`) at `speed_pct` covers since the last call, never above `LEAD_MARGIN_DEG` | n/a |
-| `policy_arm.WRIST_JOINTS` | ("pitch", "roll") | ours | `PolicyArm(wrist=True)` joint names, from `source_model.JOINTS`; pitch is the gripper's angle to the floor, from the two wrist motors alone | n/a |
+| `policy_arm.WRIST_JOINTS` | ("pitch", "roll") | ours | `PolicyArm(wrist=True)` joint names, from `source_model.JOINTS`; pitch is relative to the forearm (toolbox), from the two wrist motors and the forearm's angle (#291) | n/a |
 | `policy_arm.JOINTS` | `MOTORS` + `WRIST_JOINTS` | ours | every joint `clamp` knows | n/a |
 | `vendor_profile.MIN_TOTAL_TIME` | 0.001 | vendor | the profile set-up rejects T below 1 ms (`0x1001295d`) | `VENDOR_DLL_PROTOCOL.md` section 11.1 |
 | `vendor_profile.DEFAULT_TOTAL_TIME`, `vendor_profile.DEFAULT_ACCEL_FRACTION`, `vendor_profile.DEFAULT_JERK_FRACTION` | 3.0, 0.3, 0.3 | vendor | `ROB_4u.INI [Motion] TotalTimeA`, `AccelA`, `AccelAccelA` | `VENDOR_DLL_PROTOCOL.md` section 11.1 |

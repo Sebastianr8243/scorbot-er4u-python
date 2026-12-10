@@ -161,14 +161,9 @@ class InverseTests(unittest.TestCase):
             ((-0.5, -2.0, 1.6, 1.5, 1.0), (4065, -646, 266, 1584, 1614)),
             ((1e-4, -1e-4, 1e-4, -1e-4, 1e-4), (-1, -13652, 2867, -1773, 1773)),
         )
-        truncate = vm._truncate
-        vm._truncate = round
-        try:
-            for joints, expected in emulated:
-                counts = vm.joints_to_counts(dict(zip(vm.JOINTS, joints)))
-                self.assertEqual(tuple(counts[name] for name in vm.MOTORS), expected)
-        finally:
-            vm._truncate = truncate
+        for joints, expected in emulated:
+            counts = vm.joints_to_counts(dict(zip(vm.JOINTS, joints)), whole=round)
+            self.assertEqual(tuple(counts[name] for name in vm.MOTORS), expected)
 
     def test_round_trip_stays_within_three_counts(self):
         # Truncation of each term and of the wrist half-difference costs up to

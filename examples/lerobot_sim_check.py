@@ -22,16 +22,21 @@ import sys
 import tempfile
 import time
 from importlib import metadata
+
+from scorbot.source_model import HOME_ANGLES
 from pathlib import Path
 
 REPO_ID = "local/scorbot_sim_check"
 EPISODES, SECONDS, FPS = 2, 3, 10
-SCRIPT = "1,0,0,0,0;1,1,0,1,0;0,1,-1,1,-1;0,0,0,0,0"     # absolute degrees (base..roll), ends at home
 STEP_DEG = 0.5
 JOINT_NAMES = ["base.pos", "shoulder.pos", "elbow.pos", "pitch.pos", "roll.pos"]
 NAMES = [*JOINT_NAMES, "gripper.pos"]    # gripper 0 closed .. 100 open; the scripted record keeps it closed
-ACTION = {"base.pos": 1.0, "shoulder.pos": -0.5, "elbow.pos": 0.5, "pitch.pos": -1.0, "roll.pos": 0.5,
-          "gripper.pos": 0.0}
+# Observations and actions are absolute joint degrees (scorbot.policy_arm): at home shoulder is about +120.28.
+HOME = {**{n: HOME_ANGLES[n.removesuffix(".pos")] for n in JOINT_NAMES}, "gripper.pos": 0.0}
+OFFSETS = ((1, 0, 0, 0, 0), (1, -1, 0, 1, 0), (0, -1, -1, 1, -1), (0, 0, 0, 0, 0))     # degrees from home
+SCRIPT = ";".join(",".join(repr(HOME[n] + d) for n, d in zip(JOINT_NAMES, step)) for step in OFFSETS)   # ends at home
+ACTION = {n: HOME[n] + d for n, d in zip(NAMES, (1.0, -0.5, 0.5, -1.0, 0.5, 0.0))}
+HOME_TOL_DEG = 1e-3         # the dataset stores float32
 GRIPPER_TOL_PCT = 1.0       # measured jaw vs the applied 0 or 100
 TRACK_TOL_DEG = 1.5         # observation vs the target it was asked for: PolicyArm's lead margin
 CAMERAS = {}                # --cameras: name -> (height, width) of a scorbot_twin camera
@@ -102,11 +107,12 @@ def check_drive(scratch):
     try:
         first = robot.get_observation()
         images = {n: first.pop(n) for n in CAMERAS}
-        assert first == dict.fromkeys(NAMES, 0.0), f"first observation {first}"
+        assert first.keys() == HOME.keys() and all(abs(first[k] - HOME[k]) < 1e-9 for k in NAMES), \
+            f"first observation {first}"
         for n, (h, w) in CAMERAS.items():
             assert images[n].shape == (h, w, 3) and str(images[n].dtype) == "uint8", f"{n} {images[n].shape}"
         for _ in range(8):
-            sent = robot.send_action(ACTION)
+            sent = robot.send_action(dict(ACTION))     # send_action writes what it sent into the dict (#280)
             time.sleep(1 / FPS)
         time.sleep(0.5)
         last = robot.get_observation()
@@ -122,7 +128,7 @@ def check_drive(scratch):
     finally:
         robot.disconnect()
     assert not robot.is_connected, "still connected after disconnect"
-    assert sent == ACTION, f"last target {sent}"
+    assert all(abs(sent[k] - ACTION[k]) < 1e-9 for k in NAMES), f"last target {sent}"
     assert all(abs(last[k] - sent[k]) < 0.1 for k in NAMES), f"arm at {last}, asked {sent}"
     seen = f"; images {', '.join(f'{n} {h}x{w}' for n, (h, w) in CAMERAS.items())}" if CAMERAS else ""
     return (f"{type(robot).__name__} connect, 8 actions, reached {', '.join(f'{k} {last[k]:.2f}' for k in NAMES)}; "
@@ -153,7 +159,7 @@ def check_dataset(dataset):
     for episode in range(EPISODES):
         frames = sum(1 for row in data if row[0] == episode)
         assert 0.8 * SECONDS * FPS <= frames <= 1.2 * SECONDS * FPS + 1, f"episode {episode} has {frames} frames"
-    assert data[0][1] == [0.0] * len(NAMES), f"first state {data[0][1]}"
+    assert all(abs(a - HOME[n]) <= HOME_TOL_DEG for a, n in zip(data[0][1], NAMES)), f"first state {data[0][1]}"
     joints = len(JOINT_NAMES)       # step and tracking are joint checks; the gripper column is its own
     assert all(row[1][joints] == 0.0 and row[2][joints] == 0.0 for row in data), "the gripper left closed"
     worst = 0.0
@@ -163,7 +169,7 @@ def check_dataset(dataset):
             assert all(abs(a - b) <= STEP_DEG + 1e-6 for a, b in zip(action, nxt)), f"step {action} -> {nxt}"
             worst = max(worst, *(abs(a - b) for a, b in zip(after, action)))
     assert worst <= TRACK_TOL_DEG, f"observation lags its action by {worst:.3f} degrees"
-    moved = max(abs(v) for _, _, action in data for v in action[:joints])
+    moved = max(abs(v - HOME[n]) for _, _, action in data for v, n in zip(action[:joints], JOINT_NAMES))
     assert moved >= 0.99, f"the actions never left home (largest {moved})"
     images = ""
     for n, (h, w) in CAMERAS.items():

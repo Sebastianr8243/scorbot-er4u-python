@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from scorbot import SimulatedScorbot, policy_arm
+from scorbot import SimulatedScorbot, policy_arm, source_model
 from scorbot.policy_arm import LEAD_MARGIN_DEG, MOTORS, STEP_MAX_DEG, PolicyArm, clamp, speed_step_deg
 from scorbot.streaming import DEFAULT_HOLD_TIMEOUT_S, VENDOR_MAX_SPEED_COUNTS_S
 
@@ -154,7 +154,7 @@ class PolicyArmStepLimitTests(unittest.TestCase):
             arm = self.arm(step_limit="speed")
             now[0] += 0.05
             first = arm.act({"base": 90.0})["base"]
-        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.25 * 0.05 / abs(arm._per_degree["base"]))
+        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.25 * 0.05 / source_model.COUNTS_PER_DEGREE["base"])
         self.assertGreater(first, 0.0)
 
     def test_speed_mode_follows_a_live_speed_change(self):
@@ -164,7 +164,7 @@ class PolicyArmStepLimitTests(unittest.TestCase):
             arm.set_speed(20)
             now[0] += 0.05
             first = arm.act({"base": 90.0})["base"]
-        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.20 * 0.05 / abs(arm._per_degree["base"]))
+        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.20 * 0.05 / source_model.COUNTS_PER_DEGREE["base"])
 
     def test_a_speed_raise_never_counts_the_time_before_it(self):
         now = [100.0]
@@ -174,7 +174,7 @@ class PolicyArmStepLimitTests(unittest.TestCase):
             arm.set_speed(100)
             now[0] += 0.001
             first = arm.act({"base": 90.0})["base"]
-        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.001 / abs(arm._per_degree["base"]))
+        self.assertAlmostEqual(first, VENDOR_MAX_SPEED_COUNTS_S * 0.001 / source_model.COUNTS_PER_DEGREE["base"])
 
     def test_an_unknown_step_limit_is_refused(self):
         for bad in ("Speed", "", None, 1, "vendor"):
