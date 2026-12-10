@@ -35,6 +35,9 @@ AXIS_STRIDE = 5
 AXES = 8
 ZERO = COUNT_ZERO      # raw 24-bit reading of count zero (scorbot.state, the one definition)
 ECHO_WINDOW = 256      # how many earlier OUT messages an IN may refer to
+# A misread 24-bit number jumps by whole bytes (65536 or more); real motion between replies stays far below
+# this (2026-12-10 Home: the gripper crossed zero in a 320-count step).
+MAX_ZERO_STEP = 4096
 MATCHES, CONTRADICTED, NOT_SEEN = "matches", "CONTRADICTED", "not seen"
 
 
@@ -159,7 +162,7 @@ def check_position(packets):
     if not crossings:
         return _check(name, NOT_SEEN, "no joint crossed 0x7FFFFF in this trace")
     detail = f"{crossings} crossings, largest step across the zero {worst} counts"
-    return _check(name, MATCHES if worst < 256 else CONTRADICTED, detail)
+    return _check(name, MATCHES if worst < MAX_ZERO_STEP else CONTRADICTED, detail)
 
 
 CHECKS = (check_sizes, check_commands, check_echo, check_emergency, check_id_wrap, check_position)
