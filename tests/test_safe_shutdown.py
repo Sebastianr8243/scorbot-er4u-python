@@ -17,6 +17,7 @@ from unittest import mock
 from scorbot import Scorbot
 from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.transport.device_file import DeviceLinkError
+from tests.link_waits import skip_link_waits
 from tests.test_stream_usb_error import FailWritesWire, Source, answer
 
 
@@ -140,6 +141,9 @@ class OffGroupTests(LegacyCase):
 
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class SessionFaultTests(unittest.TestCase):
+    def setUp(self):
+        skip_link_waits(self, DryScorbot()._legacy("libdef"))   # the subject is the off order, not pacing
+
     def queued_offs(self, spy):
         return [c for c in spy.call_args_list if c.args[0] == [16, 1, 1]]
 
@@ -176,6 +180,9 @@ class SessionFaultTests(unittest.TestCase):
 
 
 class ConnectInterruptTests(unittest.TestCase):
+    def setUp(self):
+        skip_link_waits(self, DryScorbot()._legacy("libdef"))   # the subject is the off order, not pacing
+
     def test_ctrl_c_after_motors_on_attempts_motors_off_and_cleans_up(self):
         link = DryLink()
         robot = DryScorbot(link=link)
@@ -431,6 +438,9 @@ class ReseatTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class ShortWriteTests(unittest.TestCase):
+    def setUp(self):
+        skip_link_waits(self, DryScorbot()._legacy("libdef"))   # the subject is the off order, not pacing
+
     def test_a_short_motors_off_write_is_not_confirmation(self):
         robot = DryScorbot(command_timeout=30)
         robot.connect()

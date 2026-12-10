@@ -1,6 +1,6 @@
 """The velocity jog against the lab USBC.dll's own EnterManual / MoveManual / CloseManual (desk recording).
 
-The golden fixture (``fixtures/dll_lab_manual.json``, made by ``scripts/make_manual_fixture.py``) holds what the lab
+The golden fixture (``fixtures/dll_lab_manual.json``, made by ``tools/fixtures/make_manual_fixture.py``) holds what the lab
 DLL wrote to a fake controller. Stack 2's side is the pure generator (``scorbot/vendor_manual.py``), the real
 ``Scorbot`` on the desk fake (``desk_wire.py``) and the simulator. The fake arm is our model: this compares messages
 and setpoints and says nothing about how the arm moves.

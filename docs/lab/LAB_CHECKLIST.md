@@ -50,22 +50,13 @@ Stack 2 start, Home, 1-degree jogs, and streaming (`scripts/arm.py`; confirms MO
 
 ```powershell
 & $vpy scripts\arm.py --transport device_file                  # Home (real arm, Intelitek's driver)
-& $vpy scripts\arm.py --report logs\<run>.jsonl                # PASS/FAIL, lag max (45-50 warning), and jog_step rows
+& $vpy scripts\arm.py --report logs\<run>.jsonl                # Home PASS/FAIL and lag max (45-50 warning); jog_step rows are in the log
 & $vpy scripts\arm.py --transport device_file --jog            # Home, then base, shoulder, elbow +1 degree and back (one Enter each)
 & $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion   # Home, then streaming check (HOME_OK, STREAM)
 & $vpy scripts\arm.py --simulate --jog --stream                # no arm
 ```
 
-Other bench trials (`bench_gripper.py` and `policy_loop.py` still use the eight session labels):
-
-```powershell
-$L = "--robot-id er4u-lab --arm-label <arm sticker> --controller-label <box sticker> --driver intelitek --operator <initials> --start-pose-note <where it is>".Split(" ")
-& $vpy examples\bench_gripper.py --output logs\gripper.jsonl @L --moves open close --acknowledge-supervised-motion
-& $vpy examples\policy_loop.py   --output logs\policy.jsonl  @L --policy reach:base=2 --steps 20 --acknowledge-supervised-motion
-& $vpy examples\policy_loop.py   --output logs\grip.jsonl    @L --policy reach:base=2 --steps 20 --grip-at 10 --acknowledge-supervised-motion   # stop, jaw open, resume (#209)
-```
-
-Labels with spaces need quotes, so for those type the flags out instead of using `$L`.
+The separate gripper and policy bench trials (`examples/bench_gripper.py`, `examples/policy_loop.py`) were removed in #290. Gripper and policy runs on the arm go through LeRobot with the plugin (below), which uses the same `PolicyArm` clamp and gripper handoff.
 
 For recording, datasets, cameras, and teleop, use LeRobot (`lerobot-record` / `lerobot-teleoperate`) with our plugin: [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md).
 
@@ -97,18 +88,23 @@ These fill the priors in `docs/LEROBOT_CHAIN.md` section 5. Each comes from a st
 | Gripper move time and travel | From the `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): time from first setpoint to stall, and counts travelled |
 | Stack 1 action rate | After H: `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 
-## 3d. Next visit
+## 3d. Next visit (2026-12-10 run sheet)
 
-Write these results on the [record sheet](LAB_RECORD_SHEET.md) (rows 12 to 16).
+One step at a time, in this order. The operator is at the red stop and runs every command; **STOP** after each step, write the result on the [record sheet](LAB_RECORD_SHEET.md), and go on only if it passed. Keep per step: the `arm.py` log it prints (`Log: logs\arm-real-<time>.jsonl`, the controller JSONL), the console output, USBPcap only if asked. Stack 1 (the vendor DLL) stays the fallback.
 
-1. Scorbase joint-angle and count check (first because it decides whether our angle model is usable): after our Home, with the arm at rest, close our tools and open Scorbase (the vendor software); read in Scorbase:
-   - (a) shoulder joint angle at home, with the sign Scorbase shows (our model predicts -120.28, or +120.28 in the opposite sign convention; a reading near +-90 means our model is wrong).
-   - (b) shoulder encoder count at home (0 expected; anything else is an offset between our Home and the vendor's).
-   - (c) shoulder jogs of +5 and -5 deg: physical direction (up/back or down/forward) and change in encoder count with its sign for each (model predicts about -567 counts for +5 deg, and that the jog toward -124 deg stops after about 3.7 deg).
-   - (d) base jog of +5 deg: change in encoder count with its sign (model predicts about -709).
-2. Reconnect test: after Home, disconnect and reconnect, then read the counts. Do they match? This decides whether we can skip re-homing.
-3. A 20-minute timed teleop record session. Write down the minutes spent homing, encoding, resetting, redoing and recording.
-4. `lerobot-replay` of 3 episodes; save the log so the encoder counts can be compared with the recording.
+0. Pin the build: `git rev-parse --short HEAD` and `git status --short` (must be empty). Write the commit on the sheet (row 17).
+1. **Scorbase angle and count check** (confirms the angle model, #296). After our Home, close our tools, open Scorbase and read (rows 15, 16):
+   - (a) shoulder angle at Home with its sign: model about +120.28 in our sign (Scorbase may show -120.28). Near +-90 means the model is wrong.
+   - (b) shoulder count at Home: 0 expected; anything else is an offset between our Home and the vendor's.
+   - (c) shoulder +5 and -5 deg: physical direction and signed count change each (model: +5 deg about -567 counts; the jog toward -124 deg stops after about 3.7 deg).
+   - (d) base +5 deg: signed count change (model about -709).
+   Pass: all four within a few percent of the model. Close Scorbase before step 2. **STOP.**
+2. **Home x3.** `& $vpy scripts\arm.py --transport device_file` (LED check, type `HOME`), then `& $vpy scripts\arm.py --report logs\arm-real-<time>.jsonl`. Pass: `Verdict: PASS`; write the `Lag max N of 51` line (45 to 50 is a warning: little margin). Repeat for 3 Homes in all (row 18). Only success so far: lag max 48 of 51, `arm-real-20261210T030026.jsonl`. **STOP** after each.
+3. **Jog 1 deg.** `& $vpy scripts\arm.py --transport device_file --jog` (Home, then base, shoulder, elbow +1 deg and back, one Enter each), then `--report` on its log. `--report` checks the Home only; read the legs with `Select-String '"jog_step"' logs\arm-real-<time>.jsonl`: per leg `total_ms`, `expected` and `measured` counts per motor, `ok`. Pass: Home PASS, every `jog_step` `ok` true, measured sign matches expected (base +1 deg about -141 counts). Rows 11, 19. **STOP.**
+4. **Short SDK stream.** `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion` (type `HOME`, `HOME_OK`, `STREAM`; default base +1 deg out and back), then `& $vpy scripts\follow_report.py logs\arm-real-<time>.jsonl`. Pass: `Trial result: PASSED`; the follow line shows `fault none` and lag under the lead limit (row 20). **STOP.**
+5. **LeRobot smoke, jaw held.** Close every other Stack 2 tool first: the plugin runs the vendor Home and starts its stream on connect. Command: **placeholder until the simulation rehearsal (#298) posts the exact one.** Its shape, from the plugin README: `python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true --robot.log_dir=logs/lerobot-real ... --dataset.root=logs/<smoke> --dataset.num_episodes=1 ... 2>&1 | Tee-Object logs\<smoke>.record.log`. Then `& $vpy scripts\dataset_audit.py logs\<smoke> --record-log logs\<smoke>.record.log`. Keep the controller log in `logs\lerobot-real`, the record log and the dataset folder. Pass: the episode ends without a fault and the audit report has no FAIL (row 21). **STOP.**
+
+Later visits, not today: reconnect count match, a 20-minute timed teleop session, `lerobot-replay` of 3 episodes (rows 12 to 14).
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 

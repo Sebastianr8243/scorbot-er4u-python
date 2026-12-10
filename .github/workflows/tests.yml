@@ -93,7 +93,7 @@ jobs:
           python -m pip install uv
           uv lock --check
       - if: env.CODE == 'true'
-        run: python -m compileall -q scorbot openScorbot scripts examples tests tests_extra
+        run: python -m compileall -q scorbot openScorbot scripts tools/fixtures examples tests tests_extra
       # tests/ is the lab-visit gate; tests_extra/ is everything off the first-trial path.
       # CI runs both so the extras do not rot.
       - name: Tests in parallel with coverage (pytest runs the unittest suite)

@@ -1,6 +1,6 @@
 """Turn the capture hook's log into the rows ``replay_vendor_home.py`` reads. Offline; opens no USB.
 
-  python scripts/hook_log_to_rows.py frida_io.jsonl rows.jsonl
+  python tools/fixtures/hook_log_to_rows.py frida_io.jsonl rows.jsonl
 
 The hook (``tools/usbc_capture/hook_io.js``) logs one line per ``WriteFile`` and ``ReadFile`` the vendor DLL
 makes. A write becomes an OUT row and a read becomes an IN row. The open line, a failed write and a read that

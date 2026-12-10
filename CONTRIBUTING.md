@@ -52,7 +52,6 @@ Stack 2:
 ```mermaid
 flowchart TD
   A["examples/, scripts/ (lab and offline tools)"] --> B["scorbot.Scorbot / SimulatedScorbot (gates, fault latch, JSONL log)"]
-  A --> S["scorbot.session (MCAP record, replay, analysis)"]
   B --> L["openScorbot (legacy workers via Scorbot._legacy)"]
   B -. "SimulatedScorbot swaps this out" .-> M["SimulatedController (no USB)"]
   L --> U["pyusb -> ER-4U controller"]
@@ -63,16 +62,16 @@ flowchart TD
 | Path | Responsibility |
 |---|---|
 | `scorbot/` | Public SDK: facade, state decode, calibration, the shared limits (`limits.py`), the source-based joint model (`source_model.py`), nominal manual values, the streaming follower (`streaming.py`), offline kinematics, the vendor's formulas read from the DLL (`vendor_model.py`, `vendor_profile.py`), the viewer's link chain `arm_chain.py`, simulator, preflight |
-| `scorbot/session/` | MCAP session recorder and the replay reader. Never imports USB |
 | `scorbot/transport/` | Pure packet codec (`codec.py`), proven byte-identical to the legacy code by golden tests (`tests/test_transport_codec.py`). Not wired into `Scorbot`. Phase A of the USB upgrade. Also `device_file.py` (Intelitek-driver link, used by `Scorbot(transport=...)`) and `probe.py` |
-| `openScorbot/` | Original GPL OpenScorbot protocol code plus `motion_profile.py`; frozen legacy backend, PyQt GUI kept as reference |
-| `examples/` | Supervised bench procedures (`--simulate` capable), synthetic session, offline preview and kinematics check |
-| `scripts/` | Offline analysis (fit, lab log to calibration CSV, review, live view, USB trace), kit and Windows setup |
+| `openScorbot/` | Original GPL OpenScorbot protocol code plus `motion_profile.py`; frozen legacy backend (the PyQt GUI was removed in #290) |
+| `examples/` | The supervised idle capture (`record_raw_state.py`, `--simulate` capable), the LeRobot simulator check, the twin viewer and the arm-server clients |
+| `scripts/` | `arm.py`, offline analysis (fit, lab log to calibration CSV, review, live view, USB trace), kit and Windows setup |
+| `tools/fixtures/` | The generators of the golden fixtures in `tests/fixtures/` and two capture-replay tools; run once per recording |
 | `tests/` | `unittest` suite, no hardware: the lab-visit gate |
 | `tests_extra/` | Tests for code off the first-trial path (streaming, gripper, cameras, viewers, offline tools). Same rules, run by CI, not part of the gate |
 | `docs/` | `lab/RUN_THE_ARM.md` (run the arm), protocol and manual reference, architecture. `archive/` holds old specs, plans, checklists and evidence |
 | `models/er4u_meshes/` | Optional community link meshes for the 3D view. Only the README is tracked; never commit the STL files (licence unclear) |
-| `tools/foxglove/` | Foxglove layouts for recorded sessions |
+| `tools/foxglove/` | Foxglove layouts for MCAP sessions recorded before the recorder was removed in #290 |
 | `tools/usbc_home/`, `usbc_jog/`, `usbc_move/`, `usbc_server/` | The vendor-DLL lab tools (32-bit, stdlib). `usbc_server` keeps one homed session and serves the Python API `scorbot/bridge.py` over 127.0.0.1 (`docs/requirements/arm-api.md`) |
 | `tools/usbc_fake/` | The vendor DLL's Home against a fake controller on a named pipe (no USB, no arm), with switch widths you choose; guards against a real device |
 | `tools/usbc_analysis/` | Ghidra export script and query tool for static analysis of the vendor `USBC.dll`. Never commit the DLL or its decompiled output |
@@ -84,7 +83,7 @@ flowchart TD
 **Verify before saying done** (about 5 min with `-n 2` on a laptop, no USB, never moves the arm): `ruff check . && python -m compileall -q scorbot openScorbot scripts examples tests && python -m pytest -n 2 -q tests`. Last run 2026-11-04 (stack2 67ed59a, Windows laptop): `tests` 1374 passed in 5 min 27 s; `tests tests_extra` 2006 tests, 1988 passed and 18 skipped in about 8 min.
 
 ```powershell
-python -m pip install -e ".[dev]"              # add ,kinematics for the Robotics Toolbox cross-check; windows extra adds libusb-package; gui adds PyQt5
+python -m pip install -e ".[dev]"              # add ,kinematics for the Robotics Toolbox cross-check; windows extra adds libusb-package
 uv sync --locked --extra windows --extra test --extra planning  # lab PC: Python 3.13 + exact versions from uv.lock (planning = Ruckig, needed by start_stream); after editing deps run `uv lock` (CI checks it)
 python -m compileall -q scorbot openScorbot scripts examples tests
 python -m pytest -n 2 tests                    # the lab-visit gate: about 1370 tests, about 5 min, no expected failures
@@ -107,9 +106,9 @@ CI (`.github/workflows/tests.yml`): Windows with Python 3.13 and Ubuntu with Pyt
 
 ## Conventions
 
-- Target is a Windows lab PC with only Python and VS Code. Keep lab-PC tools standard-library-first (`scripts/usb_trace.py`, `watch_lab_log.py` and `scorbot/nominal.py` are stdlib only). Runtime deps: `mcap`, `numpy`, `pyusb`. Python >= 3.12.
+- Target is a Windows lab PC with only Python and VS Code. Keep lab-PC tools standard-library-first (`scripts/usb_trace.py`, `watch_lab_log.py` and `scorbot/nominal.py` are stdlib only). Runtime deps: `numpy`, `pyusb`. Python >= 3.12.
 - Docs show PowerShell with `.\.venv\Scripts\python.exe`. Open files with `encoding="utf-8"`; console output on Windows may be cp1252.
-- Primary evidence is append-only JSONL (`open("x")`, never overwrite) plus an MCAP session (`scorbot/session`). MCAP is best-effort secondary; JSONL is written first. Payloads are strict JSON (`allow_nan=False`).
+- Evidence is append-only JSONL (`open("x")`, never overwrite); the MCAP session recorder was removed in #290. Payloads are strict JSON (`allow_nan=False`).
 - Encoder counts are unsigned 16-bit with a 65535 (one's complement) wrap. Take differences with `scorbot.calibration.signed_count_delta`, never subtract raw or signed counts.
 - Claims about hardware must say "unverified" unless a bench trace exists. Say so in code comments and docs too.
 - Tests use `unittest`. Optional deps skip (`hypothesis`, `roboticstoolbox`, `usb`).
@@ -137,6 +136,5 @@ CI (`.github/workflows/tests.yml`): Windows with Python 3.13 and Ubuntu with Pyt
 |---|---|
 | `scorbot/robot.py` and `scorbot/homing.py` gates, faults, threading, homing | `tests/test_python_api.py`, `tests/test_simulated.py`, `docs/design/ARCHITECTURE.md` sections 8, 11 |
 | `openScorbot/*` | `openScorbot/README.md`, `docs/lab/USB_CAPTURE.md` |
-| Session schema or topics | `scorbot/session/schemas.py`, `docs/archive/design/EXPERIMENT_RECORDING.md` (removed in #49, in git history before dab41a0); bump `SCHEMA_VERSION` only with a reader migration |
 | Calibration fields | `scorbot/calibration.py`, `scripts/fit_calibration.py`, `docs/lab/PHYSICAL_CALIBRATION.md` (loader and fitter must agree) |
 | Log event names | `scripts/watch_lab_log.py:ALARM_EVENTS`, `scripts/review_lab_logs.py` (both parse them) |

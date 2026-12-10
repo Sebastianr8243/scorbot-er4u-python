@@ -10,7 +10,7 @@ This is the same recording [USB_CAPTURE.md](USB_CAPTURE.md) makes with USBPcap, 
 |---|---|---|
 | 1. Start the hook and the vendor Home | **Yes**: the vendor Home energises the motors and homes the arm | **Yes** |
 | 2. Convert the log | No, reads a file | No |
-| 3. Compare with the port (`replay_vendor_home.py`) | No, offline, opens no USB | No |
+| 3. Compare with the port (`tools/fixtures/replay_vendor_home.py`) | No, offline, opens no USB | No |
 
 The hook only watches. The arm moves because the vendor tool is told to home.
 
@@ -38,8 +38,8 @@ The hook only watches. The arm moves because the vendor tool is told to home.
 ## Compare (desk, any time later)
 
 ```powershell
-python scripts\hook_log_to_rows.py frida_io.jsonl rows.jsonl
-python scripts\replay_vendor_home.py rows.jsonl
+python tools\fixtures\hook_log_to_rows.py frida_io.jsonl rows.jsonl
+python tools\fixtures\replay_vendor_home.py rows.jsonl
 ```
 
 The replay hands each real reply to the port and reports the first message where the port's command differs from the vendor's. Read the neighbours before deciding which side is wrong; the replay's own output says why.

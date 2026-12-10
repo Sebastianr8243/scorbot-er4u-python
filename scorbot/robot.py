@@ -30,6 +30,11 @@ from .packet import PacketTrace, TrackedInputEndpoint, TrackedOutputEndpoint
 from .state import ERROR_OFFSETS, JOINTS, RobotState, decode_state, impact_motors, signed_error_word
 
 
+# The controller's USB ids (Intelitek ERUSB); scorbot.preflight and cli read them from here.
+VID = 0x09F1
+PID = 0x0007
+
+
 def _loggable(payload):
     """A queued command for the JSON log: numbers and text as they are, anything else (the stream's and
     the vendor home's ``source``) by its type name, so a callable never reaches ``json.dumps``."""
@@ -289,9 +294,9 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                         pass
                     else:
                         finder = libusb_package.find
-                device = finder(idVendor=0x09F1, idProduct=0x0007)
+                device = finder(idVendor=VID, idProduct=PID)
                 if device is None:
-                    raise ScorbotError("ER-4U USB controller 09F1:0007 was not found")
+                    raise ScorbotError(f"ER-4U USB controller {VID:04X}:{PID:04X} was not found")
                 self._device = device
                 self.transport_used = "pyusb"
                 # Kept on purpose: ERUSB.sys never resets, but a reset may also clear a stale reply that the

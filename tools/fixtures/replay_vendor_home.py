@@ -3,7 +3,7 @@
 Offline only: it reads rows already exported from a USBPcap capture (``scripts/usb_trace.py export``),
 never opens USB and never commands the arm.
 
-  python scripts/replay_vendor_home.py capture.jsonl [--first N]
+  python tools/fixtures/replay_vendor_home.py capture.jsonl [--first N]
 
 The rows alternate OUT, IN: the OUT is what the vendor's ``USBC.dll`` sent, the IN is what the real
 controller answered. Each real IN is handed to ``scorbot.vendor_home.vendor_home`` as the reply to the
@@ -24,8 +24,8 @@ import sys
 
 try:
     from scorbot import vendor_home as vh
-except ImportError:  # Run as a script from scripts/.
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+except ImportError:  # Run as a script from tools/fixtures/.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from scorbot import vendor_home as vh
 
 FIELDS = ("cmd", "mask", "arg16", "arg32")

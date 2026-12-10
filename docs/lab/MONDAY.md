@@ -46,15 +46,8 @@ Which moves have been compared with Intelitek's DLL: [LAB_COVERAGE.md](../protoc
    **Pass:** Probe reads 200 of 200 replies (gap median 14 to 25 ms, no `None` echo, worst lag at most 60, repeats at most 4); Home completes and every joint lines up with its tape mark within about 2 degrees; `--jog` and `--stream` finish cleanly.
    **Stop if:** Error 574 (gripper too slow; do not raise the limit), or a joint off its mark.
 
-3. **Other bench trials and LeRobot (moves the arm)**: Gripper and policy trials, or LeRobot teleop/recording via [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md).
-   ```powershell
-   $L = "--robot-id er4u-lab --arm-label <arm sticker> --controller-label <box sticker> --driver intelitek --operator <initials> --start-pose-note <where it is>".Split(" ")
-   & $vpy examples\bench_gripper.py --output logs\gripper.jsonl @L --moves open close --acknowledge-supervised-motion
-   & $vpy examples\policy_loop.py   --output logs\policy.jsonl  @L --policy reach:base=2 --steps 20 --acknowledge-supervised-motion
-   & $vpy examples\policy_loop.py   --output logs\grip.jsonl    @L --policy reach:base=2 --steps 20 --grip-at 10 --acknowledge-supervised-motion   # stop, jaw open, resume (#209)
-   ```
-   **Pass:** Each trial completes, stays inside travel bounds, and creates its log. For the last one, the
-   `gripper_resume` row in `logs\grip.jsonl` has `within_drift: true`.
+3. **LeRobot (moves the arm)**: gripper and policy runs go through LeRobot teleop/recording via [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md). The separate `bench_gripper.py` and `policy_loop.py` trials were removed in #290.
+   **Pass:** Each run completes, stays inside travel bounds, and creates its log.
    **Stop if:** Unexpected motion, drift, or following error trips.
 
 ## After

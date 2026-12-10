@@ -1,6 +1,6 @@
 """``vendor_move.setpoints`` against the lab USBC.dll's own ``MoveJoint`` setpoints on the pipe fake.
 
-The golden fixture (``fixtures/dll_lab_move_joint.json``, made by ``scripts/make_move_joint_fixture.py``) holds
+The golden fixture (``fixtures/dll_lab_move_joint.json``, made by ``tools/fixtures/make_move_joint_fixture.py``) holds
 slots 0-4 of every message of 26 recorded moves: base alone at speeds 1 to 100, shoulder, elbow, pitch and roll,
 all five joints at once, and a ``Time(3000)`` move. Each must come out of the pure function message for message from the first change to the last. The lead
 (messages that still hold the start counts) and the total message count are the model's own and cannot be
@@ -172,7 +172,8 @@ class Wiring(unittest.TestCase):
         with mock.patch.object(VendorHomeSource, "_send", new=staticmethod(record)):
             result = self.robot.move_joint_vendor(target, total_ms=total_ms)
         wire = self.robot.dry_link.sent[begin:]
-        index = wire.index(packets[0])
+        # The 8-bit message ID wraps, so an earlier idle poll can equal packets[0]: find the whole run.
+        index = next((i for i in range(len(wire)) if wire[i:i + len(packets)] == packets), wire.index(packets[0]))
         self.assertEqual(wire[index:index + len(packets)], packets)
         return packets, result
 

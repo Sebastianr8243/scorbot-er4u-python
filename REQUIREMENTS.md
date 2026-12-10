@@ -52,7 +52,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 - Cartesian or millimetre-target motion on the arm (removed 2026-10-08).
 - Autonomous or unattended operation; a controller-independent emergency stop in software.
 - Any claim that `disable()` or `request_stop()` stops the arm.
-- A GUI front end (the PyQt GUI is kept as reference code only).
+- A GUI front end (the original PyQt GUI was removed in #290).
 - A certification claim (ISO 10218, IEC 61508 and similar); `SAFETY_CASE.md` says it is not one.
 - Calibrated absolute moves before a validated physical calibration exists.
 

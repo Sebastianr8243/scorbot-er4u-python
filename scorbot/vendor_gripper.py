@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from math import sqrt, trunc
 
 from . import vendor_home as vh
+from .pacing import PLANNER_PERIOD_S
 from .vendor_profile import DEFAULT_ACCEL_FRACTION, DEFAULT_JERK_FRACTION, VendorProfile
 
 GRIPPER_ORDER = 23
@@ -41,7 +42,7 @@ CHECK_FACTOR = 1.5
 """The DLL's 1.5 in its duration terms and acceleration check (PL55, PL56), as in ``vendor_move``."""
 SCALE_NUMERATOR = 0x7FFFFFF5
 """The DLL scales its integer speed term by trunc(this / term) before dividing by MaxSpeed (PL97)."""
-TICK_SECONDS = 0.024
+TICK_SECONDS = PLANNER_PERIOD_S
 """The DLL planner's tick, ``PCPeriod`` x ``USBCPeriod``: a full stroke is 1011 ms, 43 ticks, on the vendor.
 Stack 2 sends one setpoint per message, so its own pacing sets the real duration."""
 AT_TARGET_COUNTS = 50

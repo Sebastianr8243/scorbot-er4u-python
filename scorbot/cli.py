@@ -30,7 +30,6 @@ TARGETS = {
     ("ai", "rollout"): ("script", "scripts/ai_commands.py"),
     ("sim", "check"): ("script", "examples/lerobot_sim_check.py"),
     ("sim", "view"): ("script", "examples/mujoco_twin_view.py"),
-    ("jog", "preview"): ("script", "examples/preview_jog.py"),
     ("lab", "watch"): ("script", "scripts/watch_lab_log.py"),
     ("lab", "summary"): ("script", "scripts/lab_summary.py"),
     ("analyze", "review-logs"): ("script", "scripts/review_lab_logs.py"),
@@ -46,7 +45,6 @@ DESCRIPTIONS = {
     "ai rollout": "Print a LeRobot rollout command for the lab PC",
     "sim check": "Check the LeRobot simulation pipeline",
     "sim view": "View the simulated arm",
-    "jog preview": "Preview a jog without moving the arm",
     "lab watch": "Watch a lab log",
     "lab summary": "Summarize lab measurements",
     "analyze review-logs": "Review lab logs",
@@ -133,11 +131,15 @@ def check_lock():
     return _check("Locked deps", "ok", "installed versions match uv.lock")
 
 
+def _usb_id():
+    return f"{preflight.VID:04X}:{preflight.PID:04X}"
+
+
 def check_driver(usb_rows=None):
     """``usb_rows``: preflight rows doctor already has, so it enumerates USB once, not twice."""
     if sys.platform != "win32" or winreg is None:
         return _check("Controller", "skip", "Windows registry driver check unavailable")
-    path = r"SYSTEM\CurrentControlSet\Enum\USB\VID_09F1&PID_0007"
+    path = rf"SYSTEM\CurrentControlSet\Enum\USB\VID_{preflight.VID:04X}&PID_{preflight.PID:04X}"
     services = []
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
@@ -151,13 +153,13 @@ def check_driver(usb_rows=None):
                 with winreg.OpenKey(key, instance) as device:
                     services.append(str(winreg.QueryValueEx(device, "Service")[0]))
     except FileNotFoundError:
-        return _check("Controller", "warn", "09F1:0007 has no registered driver",
+        return _check("Controller", "warn", f"{_usb_id()} has no registered driver",
                       "plug in the controller, power it, run scorbot doctor again")
     except OSError as exc:
         return _check("Controller", "warn", f"Cannot read driver: {exc}", DRIVER_FIX)
     rows = preflight.run_checks() if usb_rows is None else usb_rows
-    visible = any(row.name == "USB 09F1:0007" and row.passed for row in rows)
-    detail = f"09F1:0007 registered driver: {', '.join(services) or 'unknown'}"
+    visible = any(row.name == f"USB {_usb_id()}" and row.passed for row in rows)
+    detail = f"{_usb_id()} registered driver: {', '.join(services) or 'unknown'}"
     if not visible and not any(_driver_started(service) for service in services):
         return _check("Controller", "warn", detail + " (not connected now)",
                       "plug in the controller, power it, run scorbot doctor again")
@@ -277,7 +279,7 @@ def _help(group=None):
     else:
         print("Scorbot (Stack 2)")
         print("  scorbot doctor                         Check setup without opening the controller")
-        for command in ("sim check", "sim view", "jog preview", "setup lerobot"):
+        for command in ("sim check", "sim view", "setup lerobot"):
             print(f"  scorbot {command:<30} {DESCRIPTIONS[command]}")
         print("  scorbot record                         Print the LeRobot simulation record command")
         print("More tools: scorbot ai --help, scorbot lab --help, scorbot analyze --help")

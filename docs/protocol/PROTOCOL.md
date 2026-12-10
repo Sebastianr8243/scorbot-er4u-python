@@ -13,7 +13,7 @@ Conventions:
 
 | Item | Value | Status | Source |
 |---|---|---|---|
-| Device | VID:PID 09F1:0007 | K | `scorbot/robot.py:connect`, `openScorbot/gui.py` |
+| Device | VID:PID 09F1:0007 | K | `scorbot/robot.py:connect`, `scorbot/preflight.py:VID`, `PID` |
 | Interface / endpoints | Interface 0, alt 0 of the active configuration. Endpoints pinned by address to match `ERUSB.sys`: IN `0x83`, OUT `0x02` (LAB_BUILD_FINDINGS.md C3, C4); a device without both is refused. Transfer type is bulk and size 64, from the thesis dump and bring-up step 1, not from the code | K (selection), U (type, size) | `scorbot/robot.py:connect` |
 | Read buffer | `usb.util.create_buffer(wMaxPacketSize)`, zero-filled, reused for every read; one shared buffer for both worker threads | K | `scorbot/robot.py:connect` |
 | OUT message length | `MSG_LEN = 128` **hex characters**; `fill_msg` pads with `'0'` characters and `bytes.fromhex` gives **64 bytes** | K | `openScorbot/conf.py:setup`, `libdef.py:set_msg` |
@@ -246,7 +246,7 @@ Steps (K, `libcomm.py:move_hips/move_shoulder/move_elbow/move_wrist`, `libdef.py
 4. Settle loop: `while abs(target - media[joint]) > 20 and not libdef.impacto(error, joint)`; each iteration re-sends the last target. After a send, if the counter is 100 the loop breaks and puts result 2, so at most 101 messages. The comparison is not wrap-aware: a target near 0 with measured position near 65535 (or the reverse) cannot converge and ends with result 2 after 101 messages (K from code; the consequence is I).
 5. `closeMov`: three messages `mov_comm(3)`, `(4)`, `(5)`, each with the echo region (`media` refreshed between them) and the moving joint region replaced with the last target.
 
-Wrist (orders 10-13, `move_wrist`): two motors are stepped together, 16 bytes at region offset 24-31. Order 10: motor 1 `resta`, motor 2 `suma`. Order 11: motor 1 `suma`, motor 2 `resta`. Order 12: both `suma`. Order 13: both `resta`. The settle loop requires both motors within 20 counts. Per `libdef.info_text` and `gui.py`, 10/11 are pitch and 12/13 are roll (differential drive; joint-to-motor mapping I).
+Wrist (orders 10-13, `move_wrist`): two motors are stepped together, 16 bytes at region offset 24-31. Order 10: motor 1 `resta`, motor 2 `suma`. Order 11: motor 1 `suma`, motor 2 `resta`. Order 12: both `suma`. Order 13: both `resta`. The settle loop requires both motors within 20 counts. Per `libdef.info_text` and the removed `gui.py` (git history), 10/11 are pitch and 12/13 are roll (differential drive; joint-to-motor mapping I).
 
 Gripper (orders 14, 15, `libcomm.py:clamp`): `libhex.clamp(1..3)` with echo; 30 builder steps at fixed `vel` 150 (ramp 12 steps up, 12 down, `incremento`); 15 hold messages; a loop that runs while the target equals the measured gripper count (at most 101 sends, then result 1); then `clamp(4)`, `clamp(5)` carrying the last target. Order 14 uses `suma`, 15 uses `resta`.
 
