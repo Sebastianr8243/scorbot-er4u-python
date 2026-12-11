@@ -27,6 +27,7 @@ None of this is an emergency stop: it needs a live USB link and a responsive wor
 """
 
 import dataclasses
+import logging
 import time
 
 from . import vendor_home as vh
@@ -120,7 +121,9 @@ class VendorHomeSource:
                 return 0.0
             return next_read_delay(echo_lag(sent_id, bytes(reply_bytes)), self.queue_limit, PC_PERIOD_S)
         except Exception:
-            return 0.0
+            # Slow, not fast: an unexpected error here must not send Home's next message at full speed.
+            logging.getLogger(__name__).exception("Home pacing failed; using the slow delay")
+            return next_read_delay(None, self.queue_limit, PC_PERIOD_S)
 
     def _measure_lag(self, reply_bytes, sequence):
         """Sent ID minus the ID the reply echoes, on the 1..255 ring; ``None`` if the reply echoes nothing usable."""
