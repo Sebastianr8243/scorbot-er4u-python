@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (newcomer README, 2026-12-11)
+
+- Rewrote `README.md` for newcomers with real-arm status, comparison table, and `.venv` commands, and added a Mermaid architecture diagram to `docs/STACK2_SDK.md`.
+
 ## Unreleased (smaller offline log tools, 2026-12-11)
 
 - Moved shared `read_rows` into `scorbot.review` (re-exported by `vendor_check` and `usb_trace`) and simplified duplicate log-tool helpers with unchanged CLI flags and output.
