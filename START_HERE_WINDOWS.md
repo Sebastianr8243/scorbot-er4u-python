@@ -37,8 +37,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_windows.ps1
 
 This creates or reuses `.venv`, installs the packages (internet needed), and runs the offline tests. If Python is missing, it prints the download page and stops. If setup or tests fail, save the output and do not start a live controller session.
 
-The setup step (`uv sync` or the setup script) creates `.venv`, so `.\.venv\Scripts\python.exe` exists for the commands below.
-
 `.\.venv\Scripts\python.exe scripts\arm.py --simulate` needs no controller or USB (a safe rehearsal).
 
 ## 3. Check that Windows and Python see the controller
@@ -60,6 +58,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows_usb_check.
 This lists Windows devices matching `VID_09F1&PID_0007` and runs the read-only preflight (target: `PASS USB 09F1:0007`).
 
 - **No device listed:** check power, cable, USB port, and **Hardware Ids** in Device Manager.
-- **Device listed, preflight fails:** see [the bench USB driver section](docs/lab/WINDOWS_BENCH_RUN.md#2-usb-driver-and-read-only-preflight). The `device_file` path uses Intelitek's own driver and needs no driver swap. The WinUSB/Zadig admin step is only needed for the `pyusb` path; only use [official Zadig](https://zadig.akeo.ie/) for that exact device after recording the current driver, because swapping drivers can block Intelitek software.
+- **Device listed, preflight fails:** see [the bench USB driver section](docs/lab/WINDOWS_BENCH_RUN.md#2-usb-driver-and-read-only-preflight). Only use [official Zadig](https://zadig.akeo.ie/) for that exact device after recording the current driver, because swapping drivers can block Intelitek software.
 
 Once preflight passes, start the arm with `.\.venv\Scripts\python.exe scripts\arm.py --transport device_file` (rehearse first with `.\.venv\Scripts\python.exe scripts\arm.py --simulate`). It checks MOTORS and POWER LEDs before running vendor Home. Each prompt takes Enter to confirm; typing `n` cancels, and the old words like `HOME` still work. Add `--jog` (+1 degree and back on base, shoulder, elbow) or `--stream --acknowledge-supervised-motion`. Full guide: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md). LeRobot (`lerobot-record` / `lerobot-teleoperate`, not yet run on the real arm; simulation only so far): [plugins/lerobot_robot_scorbot/README.md](plugins/lerobot_robot_scorbot/README.md). Keep raw logs for review; [physical calibration](docs/lab/PHYSICAL_CALIBRATION.md) comes later.
