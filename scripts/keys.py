@@ -218,6 +218,7 @@ class KeyboardJog:
                 self.jog = self.robot.start_velocity_jog(joint, direction * speed, deadline_s=0.6)
             except ValueError as exc:
                 print(exc)
+                print(arm.format_guidance(arm.guidance_for(str(exc))))
                 return "refused"
             self.key = key, code
             return "started"
