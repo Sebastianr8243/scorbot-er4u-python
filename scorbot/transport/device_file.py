@@ -148,8 +148,8 @@ class _Watchdog:
     ``Thread.start()`` on the sender's path about 66 times a second). Several calls can be armed at once: a stop
     written from another thread waits behind a blocked read (PL32). The Win32 cancel runs outside the lock, so arming
     never waits for it; ``disarm`` waits only for its own job's cancel in flight, so a call that has returned is never
-    cancelled after it is disarmed, nor the next I/O on its thread. A failed cancel is logged and retried; the thread
-    exits only when closed with no call armed, and ``arm`` raises if it has died."""
+    cancelled after it is disarmed, nor the next I/O on its thread. A failed cancel is logged and retried. If the
+    watchdog crashes, timed calls report the failure when I/O returns and future calls fail before starting I/O."""
 
     def __init__(self, cancel_io):
         self._cancel_io = cancel_io
@@ -157,25 +157,35 @@ class _Watchdog:
         self._jobs = set()
         self._thread = None
         self._closed = False
+        self._failure = None
 
     def arm(self, timeout_ms):
-        job = _Job(time.perf_counter() + timeout_ms / 1000.0, threading.get_native_id())
         with self._cond:
+            if self._closed:
+                raise DeviceLinkError("the device link is closed")
+            self._raise_if_failed()
+            if timeout_ms is None or timeout_ms <= 0:
+                return None
+            job = _Job(time.perf_counter() + timeout_ms / 1000.0, threading.get_native_id())
             if self._thread is None:
-                self._thread = threading.Thread(target=self._run, daemon=True, name="device-link-watchdog")
-                self._thread.start()
-            elif not self._thread.is_alive() and not self._closed:
-                raise DeviceLinkError("the link's watchdog thread has stopped; USB timeouts no longer work")
+                thread = threading.Thread(target=self._run, daemon=True, name="device-link-watchdog")
+                thread.start()
+                self._thread = thread
             self._jobs.add(job)
             self._cond.notify_all()
-        return job
+            return job
 
     def disarm(self, job):
         with self._cond:
+            self._jobs.discard(job)
             while job.cancelling:
                 self._cond.wait()
-            self._jobs.discard(job)
             self._cond.notify_all()
+            self._raise_if_failed()
+
+    def _raise_if_failed(self):
+        if self._failure is not None:
+            raise DeviceLinkError("the link's watchdog thread has stopped; USB timeouts no longer work") from self._failure
 
     def close(self):
         with self._cond:
@@ -184,31 +194,31 @@ class _Watchdog:
 
     def _run(self):
         with self._cond:
-            while self._jobs or not self._closed:
-                if not self._jobs:
-                    self._cond.wait()
-                    continue
-                now = time.perf_counter()
-                due = [job for job in self._jobs if job.deadline <= now and not job.cancelling]
-                if not due:
-                    waiting = [job.deadline for job in self._jobs if not job.cancelling]
-                    self._cond.wait(max(0.0, min(waiting) - now) if waiting else None)
-                    continue
-                for job in due:
+            try:
+                while self._jobs or not self._closed:
+                    if not self._jobs:
+                        self._cond.wait()
+                        continue
+                    job = min(self._jobs, key=lambda job: job.deadline)
+                    remaining = job.deadline - time.perf_counter()
+                    if remaining > 0:
+                        self._cond.wait(min(remaining, threading.TIMEOUT_MAX))
+                        continue
                     job.fired = job.cancelling = True
-                self._cond.release()
-                try:
-                    for job in due:
-                        try:
-                            self._cancel_io(job.thread_id)
-                        except Exception:
-                            logging.exception("cancelling a timed-out USB call failed; retrying")
-                finally:
-                    self._cond.acquire()
-                    for job in due:
+                    self._cond.release()
+                    try:
+                        self._cancel_io(job.thread_id)
+                    except Exception:
+                        logging.exception("cancelling a timed-out USB call failed; retrying")
+                    finally:
+                        self._cond.acquire()
                         job.cancelling = False
-                        job.deadline = time.perf_counter() + CANCEL_RETRY_S   # a cancel sent too early is lost
-                    self._cond.notify_all()
+                        job.deadline = time.perf_counter() + CANCEL_RETRY_S
+                        self._cond.notify_all()
+            except BaseException as error:
+                self._failure = error
+                self._cond.notify_all()
+                raise
 
 
 class DeviceLink:
@@ -228,14 +238,15 @@ class DeviceLink:
         self.endpoint_in = _InEndpoint(self)
 
     def _live(self):
-        if self._handle is None:
+        handle = self._handle
+        if handle is None:
             raise DeviceLinkError("the device link is closed")
-        return self._handle
+        return handle
 
     def close(self):
         with self._lock:
+            self._watchdog.close()
             handle, self._handle = self._handle, None
-        self._watchdog.close()
         if handle is not None:
             self._api.close_handle(handle)
 
@@ -243,7 +254,7 @@ class DeviceLink:
         """Run a blocking call; past ``timeout_ms`` the link's watchdog cancels it and ``TimeoutError`` is raised."""
         if timeout_ms is not None and not math.isfinite(timeout_ms):
             raise ValueError(f"timeout_ms must be finite, got {timeout_ms!r}")
-        job = self._watchdog.arm(timeout_ms) if timeout_ms and timeout_ms > 0 else None
+        job = self._watchdog.arm(timeout_ms)
         try:
             return call()
         except Win32Error as error:

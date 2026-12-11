@@ -157,11 +157,14 @@ class TimeoutTests(unittest.TestCase):
 
     def test_a_cancel_that_arrives_too_early_is_repeated_until_the_read_ends(self):
         api = FakeApi(block=True, lose_cancels=2)
+        device = link(api)
+        self.addCleanup(device.close)
         started = time.monotonic()
         with self.assertRaises(TimeoutError):
-            link(api).endpoint_in.read(bytearray(64), 30)
+            device.endpoint_in.read(bytearray(64), 30)
         self.assertLess(time.monotonic() - started, 2.0)
-        self.assertEqual(len([c for c in api.calls if c[0] == "cancel"]), 3)
+        # The watchdog can retry again before the unblocked reader runs and disarms.
+        self.assertGreaterEqual(len([c for c in api.calls if c[0] == "cancel"]), 3)
 
     def test_an_empty_read_that_took_the_whole_timeout_is_the_drivers_timeout_not_a_retry(self):
         # ERUSB.sys waits 5 s for the controller itself, then completes the read with STATUS_TIMEOUT and no
@@ -258,15 +261,48 @@ class TimeoutTests(unittest.TestCase):
             device.endpoint_in.read(bytearray(64), 30)
         device.close()
 
-    def test_a_dead_watchdog_raises_instead_of_arming(self):
-        device = link(FakeApi([bytes(64)] * 2))
-        device.endpoint_in.read(bytearray(64), 1500)
-        dead = threading.Thread(target=lambda: None)
-        dead.start()
-        dead.join()
-        device._watchdog._thread = dead
-        with self.assertRaises(df.DeviceLinkError):
-            device.endpoint_in.read(bytearray(64), 1500)
+    def test_a_due_job_can_disarm_while_another_jobs_cancel_is_in_flight(self):
+        cancel_started = threading.Event()
+        release_cancel = threading.Event()
+
+        def cancel(_thread_id):
+            cancel_started.set()
+            release_cancel.wait(5)
+
+        watchdog = df._Watchdog(cancel)
+        self.addCleanup(watchdog.close)
+        with watchdog._cond:
+            first = watchdog.arm(1500)
+            second = watchdog.arm(1500)
+            now = time.perf_counter()
+            first.deadline, second.deadline = now - 2, now - 1
+        self.addCleanup(watchdog.disarm, first)
+        self.addCleanup(watchdog.disarm, second)
+        self.addCleanup(release_cancel.set)
+        self.assertTrue(cancel_started.wait(2.0))
+        with watchdog._cond:
+            self.assertTrue(first.cancelling)
+            self.assertFalse(second.cancelling)
+            watchdog.disarm(second)
+
+    def test_a_crashed_watchdog_fails_the_armed_call_and_later_calls(self):
+        api = FakeApi(block=True)
+
+        def cancel(_thread_id):
+            raise SystemExit("watchdog crashed")
+
+        api.cancel_io = cancel
+        device = link(api)
+        self.addCleanup(device.close)
+        with mock.patch.object(threading, "excepthook", side_effect=lambda _: api.unblock.set()):
+            with self.assertRaisesRegex(df.DeviceLinkError, "watchdog thread has stopped") as caught:
+                device.endpoint_in.read(bytearray(64), 30)
+        self.assertIsInstance(caught.exception.__cause__, SystemExit)
+        for timeout in (1500, None):
+            with self.subTest(timeout=timeout):
+                with self.assertRaisesRegex(df.DeviceLinkError, "watchdog thread has stopped"):
+                    device.endpoint_out.write(bytes(64), timeout)
+        self.assertEqual(api.sent, [])
 
     def test_a_timeout_that_is_not_finite_is_refused(self):
         device = link(FakeApi([bytes(64)] * 2))
@@ -346,6 +382,26 @@ class CloseTests(unittest.TestCase):
             device.endpoint_out.write(bytes(64), 1500)
         with self.assertRaises(df.DeviceLinkError):
             device.endpoint_in.read(bytearray(64), 1500)
+
+    def test_a_call_cannot_arm_after_close_even_if_it_already_has_the_handle(self):
+        api = FakeApi([bytes(64)])
+        device = link(api)
+        self.addCleanup(device.close)
+        device.endpoint_in.read(bytearray(64), 1500)
+        watchdog = device._watchdog._thread
+        live = device._live
+
+        def close_after_getting_handle():
+            handle = live()
+            device.close()
+            watchdog.join(2.0)
+            self.assertFalse(watchdog.is_alive())
+            return handle
+
+        with mock.patch.object(device, "_live", side_effect=close_after_getting_handle):
+            with self.assertRaisesRegex(df.DeviceLinkError, "device link is closed"):
+                device.endpoint_out.write(bytes(64), 1500)
+        self.assertEqual(api.sent, [])
 
 
 if __name__ == "__main__":
