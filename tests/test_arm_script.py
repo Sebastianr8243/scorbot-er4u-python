@@ -52,6 +52,8 @@ class ArmScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("Trial result: PASSED", out)
         self.assertIn("stream_trace", {row["event"] for row in events})
+        check = [row for row in events if row["event"] == "stream_pre_check"]
+        self.assertEqual([row["tolerance_counts"] for row in check], [limits.DRIFT_COUNTS])
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):
@@ -60,6 +62,27 @@ class ArmScriptTests(unittest.TestCase):
                 code, out, _ = run(lambda _prompt, answers=answers: next(answers), "--stream")
             start.assert_not_called()
             self.assertEqual(code, 3, out)
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_the_log_says_why_a_stream_session_ended(self):
+        # 2026-12-11: a stream run ended after Home with no reason in the log (011741).
+        answers = iter(["HOME", "home_ok"])
+        code, out, events = run(lambda _prompt: next(answers), "--stream")
+        self.assertEqual(code, 3, out)
+        self.assertIn({"answer": "home_ok", "confirmed": False},
+                      [{k: row[k] for k in ("answer", "confirmed")} for row in events if row["event"] == "stream_home_check"])
+        end = [row for row in events if row["event"] == "session_end"]
+        self.assertEqual(len(end), 1, events)
+        self.assertEqual(end[0]["outcome"], "declined")
+        self.assertIn("'home_ok', need HOME_OK", end[0]["error"])
+
+    def test_the_log_says_why_a_session_stopped_on_an_error(self):
+        with patch.object(arm.SimulatedScorbot, "vendor_home", side_effect=ScorbotError("command timed out")):
+            code, _, events = run(lambda _prompt: "HOME")
+        self.assertEqual(code, 1)
+        end = [row for row in events if row["event"] == "session_end"]
+        self.assertEqual([(row["outcome"], row["error"]) for row in end],
+                         [("stopped", "ScorbotError: command timed out")])
 
     def test_ctrl_c_at_the_prompt_homes_nothing(self):
         def interrupt(_prompt):
