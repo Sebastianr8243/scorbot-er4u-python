@@ -69,7 +69,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `transport.probe.CONNECT_WARNING` | text | ours | operator warning text | n/a |
 | `robot.VID`, `robot.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
-| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 35 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
+| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move lead check and jog close acknowledgement accept (the controller dropped its backlog at about 51; a controller slower than the 35 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
 | `pacing.CONTROLLER_PERIOD_S` | 0.035 s | ours | minimum gap for all writes from connect onward while no stop is pending, above the measured 23.8 to 23.9 ms controller cycle and the ~31 ms PL126 period (also `libdef.CONTROLLER_PERIOD`); 0.030 s until #304, which ran 31-47 ms on the coarse clock | PL117, PL126, PL134 |
 | `pacing.HOME_START_MAX_LAG` | 3 messages | ours | maximum lag accepted on the first reply the vendor Home worker sees | CQ04, PL126 |
@@ -152,9 +152,10 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_manual.MANUAL`, `vendor_manual.HALF_PI` | base -145/145, shoulder 145/-145, elbow 160/-160; 1.5708 | vendor | lab `ER4Ax1.ini` to `ER4Ax3.ini` `Manual_1`/`Manual_2`; stored float32 divide, then multiply by `vendor_home.AXES[i].noenc90` / 1.5708 and truncate | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
 | `vendor_manual._PROFILE`, `vendor_manual.TICK_S`, `vendor_manual.KEEP_ALIVE_MESSAGES` | T = 0.6 s, p = 0.5, j = 0.05; `pacing.PLANNER_PERIOD_S` (0.024 s); 300 messages | vendor | shared `VendorProfile` acceleration, then open cruise at 10/3 per second; reflected close during acceleration, otherwise 0.3 s ramp down; `PCPeriod` 16 x `USBCPeriod` 1.5 x 0.001; same-axis calls re-arm the keep-alive | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/test_vendor_manual.py` |
 | `vendor_manual.AXES` | base 0, shoulder 1, elbow 2 | vendor | `MoveManual`'s axis numbers are the setpoint slots; joint mode only, wrist and gripper paths not modelled | `VENDOR_MANUAL_MOVE_TRACE.md` section 4; `tests/fixtures/dll_lab_manual.json` |
-| `vendor_manual.ERR_LEAD`, `manual_jog.WINDOW_MARGIN_COUNTS` | 579, 2 | ours | the lead fault's code (570 to 579 are unused by the vendor, PL60); the window cut short of the cap and limits | n/a |
+| `manual_jog.WINDOW_MARGIN_COUNTS` | 0 | ours | zero added margin on the vendor limits and readable count range | PL139 |
 | `vendor_manual.MANUAL_ORDER` | 26 | ours | internal worker order code; `libcomm` runs it with the order 22 runner; never on the wire | n/a |
-| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S`, `vendor_manual.MAX_SECONDS`, `vendor_manual.LEAD_LIMIT_COUNTS`, `manual_jog.MAX_SPEED`, `vendor_manual.MAX_SPEED` | 1.0 s, 0.1 to 3 s, 30 s, 1000 counts, SDK 20, generator 100 | ours | wall-clock deadline in addition to the vendor's message keep-alive; total bound, lead check and speed caps for our callers. Lag-aware since PL124; drains and bounds lag since PL125. | n/a |
+| `vendor_manual.DEFAULT_DEADLINE_S`, `vendor_manual.DEADLINE_RANGE_S` | 1.0 s, 0.1 to 3 s | ours | wall-clock renew deadline in addition to the vendor's message keep-alive | PL139 |
+| `vendor_manual.MAX_SPEED` | 100 | vendor | maximum magnitude of the signed MoveManual speed percent, also used by the SDK | PL104, PL139 |
 | `vendor_torque.MAX_MESSAGES` | 80 | ours | `57` messages to send before giving up on an answer | n/a |
 | `vendor_torque.TOTAL_SECONDS` | 5.0 | ours | bound on one reading | n/a |
 

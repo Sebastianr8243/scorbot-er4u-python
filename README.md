@@ -37,6 +37,7 @@ Full table and evidence levels: [docs/STATUS.md](docs/STATUS.md). Hardware claim
 | `tools/usbc_fake/` | Fake controller on a named pipe for vendor-DLL testing (no arm) |
 | `examples/` | Offline previews and LeRobot simulation check |
 | `scripts/arm.py` | Start the arm (`--transport device_file` or `--simulate`), plus `--jog` and `--stream`; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
+| `scripts/keys.py` | Home, then hold keys to jog base, shoulder and elbow (vendor limits only); [keyboard control](docs/lab/RUN_THE_ARM.md#keyboard-control) |
 | `scripts/stream_soak.py` | Desk-only streaming fault soak with packet JSONL and strict PASS/FAIL, E2, unverified on the arm; [requirements](docs/requirements/stream-soak.md) |
 | `scripts/read_timeout_check.py` | Lab step T: timed read on Intelitek's driver with nothing written; never moves the arm ([checklist](docs/lab/LAB_CHECKLIST.md)) |
 | `scripts/follow_report.py` | Offline lag report per speed from a stream controller log |

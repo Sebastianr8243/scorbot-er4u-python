@@ -1,10 +1,11 @@
 """The velocity jog: ``Scorbot.start_velocity_jog`` and the ``VelocityJog`` handle it returns (``scorbot/vendor_manual.py``).
 
 The messages are the lab DLL's ``EnterManual(0)``, ``MoveManual`` and ``CloseManual`` (``docs/protocol/LEDGER.md``).
-The wall-clock deadline, the window margin and the legacy stop are ours. Unverified on the arm.
+The wall-clock renew deadline and the legacy stop are ours. Unverified on the arm.
 """
 
 from dataclasses import asdict
+import math
 import queue
 
 from . import limits, nominal, vendor_manual
@@ -13,11 +14,8 @@ from .errors import MotionStopped, ScorbotError
 from .state import RobotState
 from .vendor_home_source import VendorHomeSource
 
-MAX_SPEED = 20
-"""Ours: the largest speed the SDK takes for a first trial (the DLL takes 100). Speed 20 jogs the base about
-19 counts per message."""
-WINDOW_MARGIN_COUNTS = 2
-"""Ours: the window is cut this much short of the vendor limit and the readable count range."""
+WINDOW_MARGIN_COUNTS = 0
+"""The vendor limit and readable count range have no added margin."""
 
 
 def _window(now: dict, motor: str, absolute: dict) -> tuple:
@@ -67,14 +65,19 @@ class VelocityJog:
 
     @property
     def reason(self):
-        """Why it ended ("stop", "deadline", "keepalive", "limit", "total", "stopped"), or None while running."""
+        """Why it ended ("stop", "deadline", "keepalive", "limit", "stopped"), or None while running or faulted."""
         run = self._source.result
         return run.reason if run is not None else None
+
+    @property
+    def done(self):
+        """Whether the worker finished or faulted. Call ``stop`` to collect the outcome."""
+        return self.final_state is not None or self._source.result is not None or self._source.error is not None
 
     def renew(self) -> None:
         """Re-arm the 300-message keep-alive and ``deadline_s``. Sends nothing. Raises once the jog has ended by itself
         (deadline, window edge, fault): call ``stop`` to collect the result."""
-        if self.final_state is not None or self._source.result is not None or self._source.error is not None:
+        if self.done:
             raise ScorbotError(f"The velocity jog has ended ({self.reason or self._source.error}); call stop()")
         self._control.renew()
 
@@ -103,18 +106,19 @@ class ManualJogMixin:
                            ) -> VelocityJog:
         """Jog ``joint`` (base, shoulder or elbow) at ``speed``: the lab DLL's joint jog, unverified on the arm.
 
-        ``speed`` is the DLL's ``MoveManual`` speed, a signed percent of the axis' manual speed, here 1 to
-        ``MAX_SPEED`` in size; its sign is the DLL's (a positive base speed lowers the count). To change speed or
+        ``speed`` is the DLL's ``MoveManual`` speed, a signed percent of the axis' manual speed, 1 to
+        ``vendor_manual.MAX_SPEED`` (100) in size; its sign is the DLL's (a positive base speed lowers the count).
+        To change speed or
         direction, ``stop`` and start a new jog: the DLL ignores a new speed while a jog runs. The jog ends with
         the vendor's ramp-down and close when ``stop`` is called, when ``renew`` was not called for
-        ``deadline_s`` (0.1 to 3 s), after 300 messages without ``renew``, after 30 s, or before the remaining
-        ramp down would leave the vendor-limit window, cut 2 counts short.
+        ``deadline_s`` (0.1 to 3 s), after 300 messages without ``renew``, or before the remaining
+        ramp down would leave the vendor-limit window.
         Vendor limits read absolute controller counts; existing violations may shrink, never grow.
 
         Needs enabled motors, vendor Home in this session and the arm at rest; refused while a stream or another
         motion runs. ``request_stop`` and the pendant's Abort hold the arm where it is with the legacy jog's stop
         and ``stop`` raises ``MotionStopped``; that is not an emergency stop. The emergency input, an impact flag,
-        a setpoint far ahead of the arm, a USB error or an unreadable reply switch the motors off and latch a
+        a USB error or an unreadable reply switch the motors off and latch a
         fault. The step jog ``jog_joint`` is unchanged.
         """
         self._stream_resume_from = None
@@ -124,8 +128,8 @@ class ManualJogMixin:
             self._refuse_if_streaming()
             if joint not in vendor_manual.AXES:
                 raise ValueError(f"Velocity jog joint must be one of {', '.join(vendor_manual.AXES)}, not {joint!r}")
-            if isinstance(speed, bool) or not isinstance(speed, int) or not 1 <= abs(speed) <= MAX_SPEED:
-                raise ValueError(f"Speed must be a whole number from 1 to {MAX_SPEED} in size, either sign")
+            axis = vendor_manual.AXES[joint]
+            vendor_manual.check_speed(axis, speed)
             control = vendor_manual.JogControl(deadline_s)
             if self._device is None:
                 raise ScorbotError("Not connected")
@@ -139,7 +143,6 @@ class ManualJogMixin:
                 raise MotionStopped("A stop was requested; the velocity jog was not started",
                                     state=before, started=False)
             before = self._settled_after_stop(before, fault="The arm was not at rest before a velocity jog")
-            axis = vendor_manual.AXES[joint]
             try:
                 now = {m: signed_count_delta(before.encoder_counts[m], self._home_counts[m])
                        for m in limits.RECORDED_MOTORS}
@@ -161,7 +164,7 @@ class ManualJogMixin:
 
             source = VendorHomeSource(start=start_jog,
                 stop_event=self._stop_event, cancel_event=self._cancel_event,
-                total_seconds=vendor_manual.MAX_SECONDS + 10.0)
+                total_seconds=math.inf)
             jog = VelocityJog(self, joint, speed, control, source, before)
             self._record("velocity_jog_start", joint=joint, speed=speed, deadline_s=deadline_s,
                          window_counts=list(window), state=asdict(before))
