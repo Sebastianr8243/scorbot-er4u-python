@@ -23,6 +23,7 @@ READ = conf.readData("general","READ")
 # Value libcomm puts on the sync queue to pause this thread while the command thread
 # holds the sequence byte (libcomm reads the same setting)
 MAX_COUNT = conf.readData("general","MAX_COUNT")
+EXIT = conf.readData("general","EXIT")
 
 # Bound each initial controller acknowledgment wait.
 HANDSHAKE_WAIT_TIMEOUT_S = 30.0
@@ -49,7 +50,7 @@ def syncro(cola_sync, cola_read, epout, epin, buffer, command_waiting=None, setp
 		while command_waiting is not None and command_waiting.is_set():
 			time.sleep(READ)
 		b_1 = cola_sync.get()
-		if b_1 == conf.readData("general","EXIT"):
+		if b_1 == EXIT:
 			break
 		if b_1 == MAX_COUNT:
 			time.sleep(READ)
