@@ -229,6 +229,18 @@ class RealArmCleanupTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("ruckig"), "needs the planning extra")
 class SimDriveTests(unittest.TestCase):
+    def test_configured_speed_reaches_policy_arm_and_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            robot = ScorbotRobot(sim_config(tmp, speed_pct=60))
+            with mock.patch.object(plugin.SimulatedScorbot, "start_stream", autospec=True,
+                                   side_effect=plugin.SimulatedScorbot.start_stream) as start:
+                robot.connect()
+                try:
+                    self.assertEqual(robot._arm.speed_pct, 60)
+                    self.assertEqual(start.call_args.kwargs["speed_fraction"], 0.6)
+                finally:
+                    robot.disconnect()
+
     def test_the_twin_receives_counts_and_gripper_from_the_same_observation(self):
         with tempfile.TemporaryDirectory() as tmp:
             robot = ScorbotRobot(sim_config(tmp, cameras={}))

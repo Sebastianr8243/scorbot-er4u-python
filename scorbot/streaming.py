@@ -72,7 +72,7 @@ class StreamLimits:
 
 
 def prior_limits(speed_fraction: float = DEFAULT_SPEED_FRACTION) -> StreamLimits:
-    """Starting limits: a fraction of the vendor's per-motor speed.
+    """Starting limits for a fraction in (0, 1] of the vendor's per-motor speed.
 
     Acceleration and jerk use the times of the vendor's velocity-jog profile
     (``vendor_profile.py``: acceleration fraction 0.3, jerk fraction 0.05) for
@@ -383,6 +383,8 @@ class Stream:
         self.report_lock = threading.Lock()   # the worker and _end_stream both report
         self.steps: list[dict] = []
         self.dropped_steps = 0
+        self.latest_measured: dict[str, int] | None = None
+        self.measured_bounds = dict.fromkeys(core.motors, (math.inf, -math.inf))
         self.final_state = None
         self.stop_reason = None
         self._stop_lock = threading.Lock()
@@ -528,6 +530,11 @@ class Stream:
             self._lag = self._lag if lag is None else lag
             step = self.core.step(measured, time.monotonic(), error_counts=errors,
                                   emergency=emergency, lag=self._lag)
+            # Trial progress and extrema stay live after the bounded trace fills.
+            self.latest_measured = step.measured
+            for motor, value in step.measured.items():
+                low, high = self.measured_bounds[motor]
+                self.measured_bounds[motor] = (min(low, value), max(high, value))
             if len(self.steps) < MAX_STREAM_STEPS:
                 self.steps.append({"host_monotonic_ns": time.monotonic_ns(),
                                    "action": step.action, "state": step.state,

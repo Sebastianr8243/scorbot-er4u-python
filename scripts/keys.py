@@ -25,7 +25,7 @@ GRIPPER_KEYS = ("G", "H")
 MOTION_KEYS = JOG_KEYS.keys() | set(GRIPPER_KEYS)
 MOTION_CODES = {ord(key) for key in MOTION_KEYS} | {0x61, 0x62, 0x63}
 HELP = """Hold 1/Q for base, 2/W for shoulder, 3/E for elbow (+/- counts).
-G/H open/close the gripper. +/- select speed for the next jog (starts at 10%).
+G/H open/close the gripper. +/- select speed for the next jog (starts at 20%).
 Space stops motion. Esc or Ctrl+C stops and disconnects. Keep this console focused."""
 
 
@@ -136,7 +136,7 @@ class ConsoleKeys:
 class KeyboardJog:
     def __init__(self, robot):
         self.robot = robot
-        self.speed = SPEEDS.index(10)
+        self.speed = SPEEDS.index(20)
         self.pressed = {}
         self.key = None
         self.jog = None
