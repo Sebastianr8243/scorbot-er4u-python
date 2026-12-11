@@ -25,11 +25,11 @@ Complete prep in [LAB_CHECKLIST.md](LAB_CHECKLIST.md) sections 2 and 3 first (cl
 .\.venv\Scripts\python.exe scripts/arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-`--transport device_file` uses Intelitek's ERUSB driver, `pyusb` uses WinUSB/libusb, and `auto` falls back to `pyusb` only when the device name is missing. `scripts/arm.py` confirms MOTORS and POWER LEDs are green and waits for `HOME` (`--stream` also asks for `HOME_OK`, `STREAM`, and `--acknowledge-supervised-motion`). Errors print probable cause and next action.
+`--transport device_file` uses Intelitek's ERUSB driver, `pyusb` uses WinUSB/libusb, and `auto` falls back to `pyusb` only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME`. `--stream` then asks for `HOME_OK` and `STREAM`; on the real arm it also needs the `--acknowledge-supervised-motion` flag. Errors print the probable cause and what to do.
 
 ## Order and PASS
 
-1. **Probe:** Runs `Scorbot.connect()` handshake (motor-on then motor-off) and one snapshot (raw hex, counts, switch bits). Add `--online --reads 200 --log logs\probe-reads.jsonl` to time 200 idle replies (gap min/median/p95/max ms, echo-lag histogram; `None` means no usable echoed ID).
+1. **Probe:** Runs `Scorbot.connect()` handshake (motor-on then motor-off) and one snapshot (raw hex, counts, switch bits). Add `--online --reads 200 --log logs\probe-reads.jsonl` to time 200 idle replies (gap min/median/p95/max ms, echo-lag histogram; `None` means no usable echoed ID). The probe sends nothing beyond the handshake.
 2. **Connect and enable:** `scripts/arm.py` connects, enables motors, and prompts to confirm green MOTORS and POWER LEDs.
 3. **HOME:** Type `HOME` to run `vendor_home` (includes wrist and gripper).
 4. **Optional `--jog`:** Moves base, shoulder, and elbow +1 degree and back (vendor planner, speed 1), one Enter each.
