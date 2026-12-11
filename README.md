@@ -13,17 +13,21 @@ Follow [START_HERE_WINDOWS.md](START_HERE_WINDOWS.md) for Windows setup with `.v
 .\.venv\Scripts\python.exe -m pytest -n 2 tests        # offline tests, never opens USB
 ```
 
+The `--simulate` run needs no controller and no USB. You can run it right after setup, before any hardware step.
+
 Real arm (lab PC only):
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\arm.py --transport device_file
 ```
 
+The real-arm command uses Intelitek's own Windows USB driver (`--transport device_file`), the one the vendor software installs, so no driver swap with Zadig is needed for it. A WinUSB path (`pyusb`) also exists; see [START_HERE_WINDOWS.md](START_HERE_WINDOWS.md) before changing any driver.
+
 Add `--jog` for 1-degree jogs, or `--stream --acknowledge-supervised-motion` for streamed moves. Prompts in `scripts/arm.py` take Enter to confirm (`n` cancels); the old words like `HOME` still work. Commands and errors: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md). LeRobot plugin: [plugins/lerobot_robot_scorbot/README.md](plugins/lerobot_robot_scorbot/README.md).
 
 ## Branches
 
-`main` is the Python driver (formerly called `stack2`). The vendor-DLL path (Stack 1) is archived on branch `stack1-archive`. The vendor-DLL fallback (Stack 1) lives in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.
+`main` is the Python driver (formerly `stack2`). The vendor-DLL path (Stack 1) is archived on branch `stack1-archive`, and also kept in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. Newcomers want `main`.
 
 ## What works on the real arm
 
@@ -45,6 +49,16 @@ Full status: [docs/STATUS.md](docs/STATUS.md) and [docs/STACK2_SDK.md](docs/STAC
 | SCORBASE | Vendor Windows software, joint and Cartesian moves, teach pendant, own program language, uses the vendor DLL |
 | [ScorBot Toolbox for MATLAB](https://github.com/kutzer/ScorbotToolbox) (USNA) | Free, wraps the vendor `USBC.dll` (needs SCORBASE installed), joint and XYZPR moves, simulator, years of classroom use |
 | This repo | Own USB protocol on Intelitek's driver (no vendor DLL), Python, LeRobot plugin, JSONL logs; fewer motion modes, early on the arm |
+
+## Terms
+
+- Home: the controller's own homing routine that finds each joint's reference switch; the arm must be homed before jogs.
+- Jog: a small relative joint move.
+- Stream: the host sends a new setpoint every few milliseconds.
+- Counts: encoder counts, the controller's raw joint position units.
+- Cartesian or IK moves: moving the gripper to an X, Y, Z point instead of per-joint moves.
+- LeRobot: an open-source Python robot learning library; the plugin lets its tools drive this arm, in simulation so far.
+- JSONL logs: one JSON object per line; `scripts/arm.py` writes one per session.
 
 ## Layout
 
