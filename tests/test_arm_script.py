@@ -8,7 +8,7 @@ from importlib.util import find_spec
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scorbot import ScorbotError, limits
 from scripts import arm
@@ -48,12 +48,53 @@ class ArmScriptTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_moves_out_and_back(self):
         answers = iter(["HOME", "HOME_OK", "STREAM"])
-        code, out, events = run(lambda _prompt: next(answers), "--stream")
+        with patch("scorbot.streaming.MAX_STREAM_STEPS", 1):
+            code, out, events = run(lambda _prompt: next(answers), "--stream", "--delta", "5")
         self.assertEqual(code, 0, out)
+        self.assertIn("+709 counts (+5 degrees)", out)
         self.assertIn("Trial result: PASSED", out)
-        self.assertIn("stream_trace", {row["event"] for row in events})
+        trace = next(row for row in events if row["event"] == "stream_trace")
+        self.assertGreater(trace["dropped_steps"], 0)
+        self.assertEqual([row["speed_fraction"] for row in events if row["event"] == "stream_start"], [0.25])
         check = [row for row in events if row["event"] == "stream_pre_check"]
         self.assertEqual([row["tolerance_counts"] for row in check], [limits.DRIFT_COUNTS])
+
+    def test_stream_rejects_each_vendor_window_before_connecting(self):
+        for motor, delta, limit in (("shoulder", "20", "EncLimit"), ("shoulder", "5", "ROB_4u"),
+                                    ("base", "1e308", "EncLimit")):
+            with self.subTest(motor=motor, delta=delta), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--motor", motor, "--delta", delta)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn(limit, err.getvalue())
+                session.assert_not_called()
+
+    def test_stream_rejects_out_of_range_speed(self):
+        for speed in ("0", "101"):
+            with self.subTest(speed=speed), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--speed", speed)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn("--speed must be 1 through 100", err.getvalue())
+                session.assert_not_called()
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_stream_logs_and_uses_selected_speed(self):
+        code, out, events = run(lambda _prompt: "", "--stream", "--speed", "60", "--hold-s", "0.2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([row["speed_fraction"] for row in events if row["event"] == "stream_start"], [0.6])
+        self.assertEqual([row["speed_percent"] for row in events if row["event"] == "stream_trial"], [60])
+
+    def test_stream_allows_more_than_four_seconds_while_making_progress(self):
+        with patch.object(arm, "time") as clock:
+            clock.monotonic.side_effect = range(10)
+            stream = Mock()
+            def update_measurement(_):
+                stream.latest_measured = {"base": 10 * clock.sleep.call_count}
+            stream.set_target.side_effect = update_measurement
+            self.assertTrue(arm.follow(stream, "base", 70, 1))
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):

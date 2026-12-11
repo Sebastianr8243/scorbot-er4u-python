@@ -79,7 +79,7 @@ class KeyboardTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         start, = rows_for(rows, "velocity_jog_start")
         end, = rows_for(rows, "velocity_jog_complete")
-        self.assertEqual((start["joint"], start["speed"], start["deadline_s"]), ("base", -10, 0.6))
+        self.assertEqual((start["joint"], start["speed"], start["deadline_s"]), ("base", -20, 0.6))
         self.assertEqual(end["reason"], "stop")
         self.assertGreater(end["state"]["signed_encoder_counts"]["base"],
                            start["state"]["signed_encoder_counts"]["base"])
@@ -102,7 +102,7 @@ class KeyboardTests(unittest.TestCase):
         code, out, rows = run([("1", True), 0.2, ("SPACE", True), ("1", True), ("1", False),
                                ("Q", True), 0.2, ("ESC", True)])
         self.assertEqual(code, 0, out)
-        self.assertEqual([row["speed"] for row in rows_for(rows, "velocity_jog_start")], [-10, 10])
+        self.assertEqual([row["speed"] for row in rows_for(rows, "velocity_jog_start")], [-20, 20])
         self.assertEqual([row["reason"] for row in rows_for(rows, "velocity_jog_complete")], ["stop", "stop"])
         self.assertLess(rows_for(rows, "session_end")[0]["host_monotonic_ns"],
                         rows_for(rows, "test_disconnected")[0]["host_monotonic_ns"])
@@ -112,7 +112,7 @@ class KeyboardTests(unittest.TestCase):
         code, out, rows = run(events + [("1", True), ("1", False), ("ESC", True)])
         self.assertEqual(code, 0, out)
         self.assertEqual([row["speed"] for row in rows_for(rows, "key_jog") if row["result"] == "speed"],
-                         [5, 2, 1, 1, 1, 2, 5, 10, 20, 30, 50, 75, 100, 100, 100])
+                         [10, 5, 2, 1, 1, 2, 5, 10, 20, 30, 50, 75, 100, 100, 100])
         self.assertEqual([row["speed"] for row in rows_for(rows, "velocity_jog_start")], [-100])
 
     def test_gripper_interruption_discards_movement_keys_while_busy(self):

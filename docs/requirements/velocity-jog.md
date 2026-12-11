@@ -28,7 +28,7 @@ here has been run on the arm: every physical claim is **unverified**.
 | VJ15 | SHALL | Every normal jog return, including a stop request or a window limit with no messages, leaves idle `0D` packets holding the final arm setpoints (start counts if nothing was sent), unchanged by encoder drift. | test: `Simulated::test_the_idle_hold_keeps_the_close_setpoint`, `Simulated::test_a_jog_after_a_vendor_joint_move_drops_its_hold`, `DeskWire::test_the_real_scorbot_sends_the_dlls_commands` |
 | VJ16 | SHALL | Keyboard control on an interactive Windows console asks for Home once. Closed confirmation input declines Home. Without a console the script exits before connecting. | test: `tests/test_keys.py` |
 | VJ17 | SHALL | Holding a jog key moves one joint in the requested count direction. Repeats renew a 0.6 s deadline, and release or Space stops the jog. A second jog key is ignored during motion. | test: `tests/test_keys.py` |
-| VJ18 | SHALL | Keyboard speed starts at 10% and steps through the documented range of 1% to 100%. Gripper keys act once per press. | test: `tests/test_keys.py` |
+| VJ18 | SHALL | Keyboard speed starts at 20% and steps through the documented range of 1% to 100%. Gripper keys act once per press. | test: `tests/test_keys.py` |
 | VJ19 | SHALL | Escape collects the jog, records the session outcome and disconnects. The log records each control key action and jog outcome. | test: `tests/test_keys.py` |
 
 ## Not modelled, unverified
