@@ -4,6 +4,21 @@
 
 This repository contains the original OpenScorbot USB controller code and a small Python adapter for the **Intelitek ScorBot ER-4U**. The current milestone is supervised Python control through the original controller. The adapter exposes fresh raw USB responses, legacy homing, and small **relative** joint jogs. Calibrated absolute base/shoulder/elbow moves are gated behind per-arm physical measurements and a validated calibration file. It does not provide Cartesian motion, a verified software stop, or autonomous control.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    K["keys.py"] --> SDK
+    A["arm.py"] --> SDK
+    L["LeRobot plugin"] --> SDK
+    SDK["scorbot.Scorbot SDK"] --> W["openScorbot workers: libcomm, libsync"]
+    W --> E["ERUSB driver (device_file)"]
+    W --> U["WinUSB (pyusb)"]
+    E --> C["Controller-USB"]
+    U --> C
+    C --> R["ScorBot ER-4U arm"]
+```
+
 ## Windows installation
 
 For a robot PC with only VS Code installed, use [START_HERE_WINDOWS.md](../START_HERE_WINDOWS.md). It starts with a GitHub ZIP download, installs the Python environment, and checks USB without commanding the arm.

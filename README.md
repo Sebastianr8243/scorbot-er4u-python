@@ -1,49 +1,61 @@
 # ScorBot ER-4U Python control
 
-Control the Intelitek ScorBot ER-4U arm (original Controller-USB) from Python using our own USB protocol on Intelitek's driver ("Stack 2", `scorbot.Scorbot`), with a LeRobot plugin on top.
+Control the Intelitek ScorBot ER-4U (original Controller-USB) from Python with its own USB protocol on Intelitek's driver (`scorbot.Scorbot`), no vendor DLL, plus a LeRobot plugin.
 
 **The red physical stop is the only emergency stop.** Nothing in this repo replaces it.
 
 ## Quick start
 
-No hardware (install, simulate, and run offline tests):
+Follow [START_HERE_WINDOWS.md](START_HERE_WINDOWS.md) for Windows setup with `.venv`. Run these commands from PowerShell in the repo root:
 
 ```powershell
-python -m pip install -e ".[dev]"
-python scripts/arm.py --simulate      # no arm; type HOME when asked
-python -m pytest -n 2 tests           # about 1 minute, never opens USB or moves the arm
+.\.venv\Scripts\python.exe scripts\arm.py --simulate   # no arm
+.\.venv\Scripts\python.exe -m pytest -n 2 tests        # offline tests, never opens USB
 ```
 
 Real arm (lab PC only):
 
 ```powershell
-python scripts/arm.py --transport device_file   # LED check, then vendor Home
+.\.venv\Scripts\python.exe scripts\arm.py --transport device_file
 ```
 
-Commands and errors: **[docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md)**. LeRobot plugin: [plugins/lerobot_robot_scorbot/README.md](plugins/lerobot_robot_scorbot/README.md). The vendor-DLL fallback (Stack 1) lives in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.
+Add `--jog` for 1-degree jogs, or `--stream --acknowledge-supervised-motion` for streamed moves. Prompts in `scripts/arm.py` take Enter to confirm (`n` cancels); the old words like `HOME` still work. Commands and errors: [docs/lab/RUN_THE_ARM.md](docs/lab/RUN_THE_ARM.md). LeRobot plugin: [plugins/lerobot_robot_scorbot/README.md](plugins/lerobot_robot_scorbot/README.md).
 
-## Status
+## Branches
 
-Full table and evidence levels: [docs/STATUS.md](docs/STATUS.md). Hardware claims are "unverified" until a bench log backs them.
+`main` is the Python driver (formerly called `stack2`). The vendor-DLL path (Stack 1) is archived on branch `stack1-archive`. The vendor-DLL fallback (Stack 1) lives in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`.
 
-- **Stack 2 (`scorbot.Scorbot`)**: Experimental ([docs/STACK2_SDK.md](docs/STACK2_SDK.md)). Vendor Home ran on the real arm once on 2026-12-10 (`logs/arm-real-20261210T030026.jsonl`, branch `lab-2026-12-09`). Jogs and streaming have not run on the arm.
+## What works on the real arm
+
+Full status: [docs/STATUS.md](docs/STATUS.md) and [docs/STACK2_SDK.md](docs/STACK2_SDK.md). Dated logs are on branches `lab-2026-12-10` / `lab-2026-12-09`.
+
+| Feature | Real-arm status |
+|---|---|
+| Vendor Home | First passed 2026-12-10 (`logs/arm-real-20261210T030026.jsonl`); on 2026-12-11 passed about 2 of 3 runs (open issue: a stale controller reply after CLEAR can end Home with error 201) |
+| 1-degree jog (base, shoulder, elbow) | Passed (6 of 6 legs) |
+| Streamed base move (+142 counts and back) | Passed twice (`logs/arm-real-20261211T025232.jsonl`, `logs/arm-real-20261211T025719.jsonl`) |
+| Keyboard hold-to-jog (`scripts/keys.py`) | In review (PR #317), unverified on the arm |
+| Wrist jog, Cartesian/IK moves | Not yet |
+| LeRobot plugin | Simulation only |
+
+## Compared with SCORBASE and the MATLAB ScorBot Toolbox
+
+| Tool | What it offers |
+|---|---|
+| SCORBASE | Vendor Windows software, joint and Cartesian moves, teach pendant, own program language, uses the vendor DLL |
+| [ScorBot Toolbox for MATLAB](https://github.com/kutzer/ScorbotToolbox) (USNA) | Free, wraps the vendor `USBC.dll` (needs SCORBASE installed), joint and XYZPR moves, simulator, years of classroom use |
+| This repo | Own USB protocol on Intelitek's driver (no vendor DLL), Python, LeRobot plugin, JSONL logs; fewer motion modes, early on the arm |
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `scorbot/cli.py` | Stack 2 launcher: `scorbot doctor`, `scorbot <group> <task>` |
-| `scorbot/`, `openScorbot/` | Stack 2 SDK and original GPL OpenScorbot code (experimental, reference) |
-| `tools/usbc_fake/` | Fake controller on a named pipe for vendor-DLL testing (no arm) |
-| `examples/` | Offline previews and LeRobot simulation check |
-| `scripts/arm.py` | Start the arm (`--transport device_file` or `--simulate`), plus `--jog` and `--stream`; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
-| `scripts/stream_soak.py` | Desk-only streaming fault soak with packet JSONL and strict PASS/FAIL, E2, unverified on the arm; [requirements](docs/requirements/stream-soak.md) |
-| `scripts/read_timeout_check.py` | Lab step T: timed read on Intelitek's driver with nothing written; never moves the arm ([checklist](docs/lab/LAB_CHECKLIST.md)) |
-| `scripts/follow_report.py` | Offline lag report per speed from a stream controller log |
-| `scripts/dataset_audit.py` | Offline `lerobot-record` dataset audit (time squeeze, action vs next state, clamps, stalls) |
-| `scripts/setup_lerobot.py` | Separate LeRobot 0.7.0 setup: `python scripts/setup_lerobot.py --dry-run` previews commands (Python 3.12) |
-| `docs/` | Index in [docs/README.md](docs/README.md); protocol and manual notes |
-| `tests/`, `tests_extra/` | `unittest` suites, no hardware |
+| `scorbot/`, `openScorbot/` | Python SDK (`scorbot.Scorbot`) and original GPL OpenScorbot code |
+| `scripts/arm.py` | Start the arm (`--transport device_file` or `--simulate`), `--jog`, `--stream`; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
+| `scripts/stream_soak.py`, `scripts/read_timeout_check.py` | Desk-only stream soak ([requirements](docs/requirements/stream-soak.md)) and read-only lab check ([checklist](docs/lab/LAB_CHECKLIST.md)) |
+| `plugins/lerobot_robot_scorbot/` | LeRobot plugin ([plugin docs](plugins/lerobot_robot_scorbot/README.md)) |
+| `docs/` | Index in [docs/README.md](docs/README.md) |
+| `tests/`, `tests_extra/` | Offline tests, never open USB |
 
 ## Rules
 
