@@ -35,6 +35,7 @@ DONE 	  = conf.readData("general","DONE")
 WRITE	  = conf.readData("general","WRITE")
 # Delay before starting the next message after a read request
 READ	  = conf.readData("general","READ")
+HANDOFF_POLL_S = 0.001	# ours (PL138): how often execute looks for the byte syncro hands over
 # The jogs fault on libdef.impacto (the vendor's ImpactDetect, LEDGER.md PL98), not on the
 # configured MAX_ERROR, which only legacy homing (setHome.py) still uses.
 # Result code for a jog ended early by a stop request (libdef.error_msg)
@@ -743,6 +744,10 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 			b_1 = cola_sync.get()
 			if b_1 == MAX_COUNT:
 				cola_sync.put(MAX_COUNT)
+				# Wait, not spin: this get/put loop held the GIL while syncro finished its exchange, and the
+				# idle message before every motion took 55-350 ms instead of ~11 (2026-12-11 jog and stream
+				# starts, PL138). The controller's queue ran dry and the shoulder twitched up to 55 counts.
+				time.sleep(HANDOFF_POLL_S)
 			else:
 				if command_waiting is not None:
 					command_waiting.clear()

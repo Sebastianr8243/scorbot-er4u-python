@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (no spin while a motion takes the sequence byte, 2026-12-11)
+
+- `libcomm.execute` sleeps 1 ms between looks for the sequence byte instead of spinning; the spin starved the idle thread before every jog and stream, and the stream start twitched the shoulder up to 55 counts (LEDGER PL138).
+
 ## Unreleased (no drain wait after a CLEAR in Home, #304, 2026-12-11)
 
 - `libdef.check` no longer holds the first 4 writes after a queued CLEAR for the 40 ms drain gap because of the stale pre-CLEAR echo; that gap preceded the replay and wrist impact on 766834d (LEDGER PL136).
