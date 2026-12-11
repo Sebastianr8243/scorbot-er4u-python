@@ -123,7 +123,7 @@ class VendorHomeSource:
         except Exception:
             # Slow, not fast: an unexpected error here must not send Home's next message at full speed.
             logging.getLogger(__name__).exception("Home pacing failed; using the slow delay")
-            return next_read_delay(None, self.queue_limit, PC_PERIOD_S)
+            return PC_PERIOD_S / 2   # next_read_delay's slow wait, without calling what may have just failed
 
     def _measure_lag(self, reply_bytes, sequence):
         """Sent ID minus the ID the reply echoes, on the 1..255 ring; ``None`` if the reply echoes nothing usable."""

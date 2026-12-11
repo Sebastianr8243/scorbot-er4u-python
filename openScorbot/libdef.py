@@ -12,9 +12,8 @@ import queue
 import log
 import logging
 import builtins
-# The names this module took from ``from math import *`` and ``from numpy import *``: numpy's, which won (so
-# abs, pow and round here are numpy's, kept as they were). Use ``builtins.min``/``max``: numpy's need arrays.
-from numpy import abs, acos, array, atan2, cos, pi, pow, round, sin, sqrt  # noqa: A004
+from math import *
+from numpy import *
 
 # TODO:
 # Error messages to add:
