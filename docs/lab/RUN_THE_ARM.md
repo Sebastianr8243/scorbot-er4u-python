@@ -51,6 +51,12 @@ Start the script from the console you intend to use. The focus check uses consol
 
 ## If it goes wrong
 
+When `scripts/arm.py` or a refused move in `scripts/keys.py` prints error guidance, the numbered steps follow three severities:
+
+- **Refused**: nothing moved. Fix the input or state and try again.
+- **Stopped**: an operator stop or `Ctrl+C` ended the run. Check that the arm and path are clear, then run again (each run homes first).
+- **Fault**: motors are probably off. Use the physical stop if anything is still moving, check the `MOTORS` LED, put the arm back at the start pose per the lab procedure before a new session (connecting turns the motors on at the current pose), then home again.
+
 | Symptom | Fix |
 |---|---|
 | Another program has the controller | Close SCORBASE, power-cycle the controller, retry |

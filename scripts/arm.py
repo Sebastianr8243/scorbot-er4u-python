@@ -241,7 +241,7 @@ def run_session(args, ask, after_home):
         robot.request_stop()
         record_end(robot, "stopped", exc)
         print(f"{label} STOPPED: {type(exc).__name__}: {exc}")
-        print(format_guidance(guidance_for(str(exc))))
+        print(format_guidance(guidance_for(str(exc) or type(exc).__name__)))
         print(f"Log: {log}")
         return 1
     print(f"Log: {log}")
