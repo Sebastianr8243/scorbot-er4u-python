@@ -24,12 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:      # run as a script
     sys.path.insert(0, str(ROOT))
 
+from scorbot.review import read_rows  # noqa: E402
 from scorbot.streaming import MOTORS, VENDOR_MAX_SPEED_COUNTS_S  # noqa: E402
-
-try:
-    from scripts.vendor_check import read_rows
-except ImportError:  # Run as a script: scripts/ itself is on sys.path.
-    from vendor_check import read_rows
 
 MOVED_COUNTS = 5        # ours: a motor whose command spans more than this moved (scripts/arm.py's ARRIVED_COUNTS)
 SETTLED_COUNTS = 5      # ours: within this of the last command is settled (scripts/arm.py's ARRIVED_COUNTS)

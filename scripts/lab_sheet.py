@@ -11,14 +11,13 @@ from pathlib import Path
 
 try:
     from scripts import follow_report, lab_summary, review_lab_logs as review
-    from scripts.vendor_check import read_rows
 except ImportError:  # Run as a script: scripts/ itself is on sys.path.
     import follow_report
     import lab_summary
     import review_lab_logs as review
-    from vendor_check import read_rows
 
 from scorbot.calibration import signed_count_delta
+from scorbot.review import read_rows
 from scorbot.state import ERROR_OFFSETS, IMPACT_DETECT_COUNTS, JOINTS, PACKET_MIN_LENGTH, signed_error_word
 
 ARM = review.ARM_JOINTS
@@ -76,6 +75,16 @@ def _review_problems(path, rows):
     return []
 
 
+def _read_log(path, problems):
+    try:
+        return read_rows(path)
+    except OSError as exc:
+        problems.append(f"{path.name}: cannot read: {exc.strerror or exc}")
+    except ValueError as exc:
+        problems.append(f"{path.name}: {str(exc).replace(str(path), path.name)}")
+    return None
+
+
 def load(paths):
     """Load ordinary logs, index-listed logs and sibling controller logs once each, plus problems and sources."""
     files, problems, seen = [], [], set()
@@ -84,13 +93,8 @@ def load(paths):
         if path.resolve() in seen:
             continue
         seen.add(path.resolve())
-        try:
-            rows = read_rows(path)
-        except OSError as exc:
-            problems.append(f"{path.name}: cannot read: {exc.strerror or exc}")
-            continue
-        except ValueError as exc:
-            problems.append(f"{path.name}: {str(exc).replace(str(path), path.name)}")
+        rows = _read_log(path, problems)
+        if rows is None:
             continue
         if expand_index and any(row.get("event") == "lab_day_start" for row in rows):
             for row in rows:
@@ -106,12 +110,7 @@ def load(paths):
         sibling = path.with_name(path.name.removesuffix(".jsonl") + ".controller.jsonl")
         if sibling != path and sibling.exists() and sibling.resolve() not in seen:
             seen.add(sibling.resolve())
-            try:
-                controller = read_rows(sibling)
-            except OSError as exc:
-                problems.append(f"{sibling.name}: cannot read: {exc.strerror or exc}")
-            except ValueError as exc:
-                problems.append(f"{sibling.name}: {str(exc).replace(str(sibling), sibling.name)}")
+            controller = _read_log(sibling, problems) or []
         flagged = _review_problems(path, rows)
         problems += [f"{path.name}: {p}" for p in flagged]
         files.append((path.name, rows, controller, flagged, sibling.name if controller else None))

@@ -1,10 +1,10 @@
 name: Tests
 
-# Pushes to main and stack2 and every pull request, on the robot PC's OS (Windows) and Linux, at the
+# Pushes to main and every pull request, on the robot PC's OS (Windows) and Linux, at the
 # oldest and newest supported Python. The suite never opens USB or moves the arm.
 on:
   push:
-    branches: [main, stack2]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   # A pull request that changes only docs (docs/**, *.md) skips the test steps below. The unit jobs
-  # still run and report success, because stack2 requires them by name; paths-ignore would leave them
+  # still run and report success, because main requires them by name; paths-ignore would leave them
   # pending forever. Pushes and manual runs always run everything.
   changes:
     runs-on: ubuntu-latest

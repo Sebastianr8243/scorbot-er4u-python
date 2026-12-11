@@ -22,12 +22,8 @@ from pathlib import Path
 import struct
 
 from scorbot.calibration import signed_count_delta
+from scorbot.review import read_rows
 from scorbot.state import JOINTS, PACKET_MIN_LENGTH, decode_state
-
-try:
-    from scripts.vendor_check import read_rows
-except ImportError:  # Run as a script: scripts/ itself is on sys.path.
-    from vendor_check import read_rows
 
 
 LINKTYPE_USBPCAP = 249
@@ -222,15 +218,13 @@ def rows_from_controller_log(path):
     (scorbot.packet PacketTrace). They are concatenated in log order; t_s is
     relative to the first packet. Endpoint is unknown here, so it is None.
     """
-    transfers = []
-    for row in read_rows(path):
-        if row.get("event") not in ("motion_trace", "stream_trace"):
-            continue
-        for packet in row.get("packets", []):
-            transfers.append({
-                "t": packet["host_monotonic_ns"] / 1e9, "direction": packet["direction"],
-                "endpoint": None, "transfer": 3, "payload": bytes.fromhex(packet["hex"])})
-    return export_rows(transfers)
+    return export_rows([
+        {"t": packet["host_monotonic_ns"] / 1e9, "direction": packet["direction"],
+         "endpoint": None, "transfer": 3, "payload": bytes.fromhex(packet["hex"])}
+        for row in read_rows(path)
+        if row.get("event") in ("motion_trace", "stream_trace")
+        for packet in row.get("packets", [])
+    ])
 
 
 def percentile(values, fraction):
