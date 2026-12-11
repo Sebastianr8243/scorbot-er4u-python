@@ -40,6 +40,12 @@ class LagTests(unittest.TestCase):
 
 
 class DelayTests(unittest.TestCase):
+    def test_an_error_in_home_pacing_gives_the_slow_wait(self):
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS)
+        with mock.patch("scorbot.vendor_home_source.echo_lag", side_effect=ValueError("bad")), \
+                self.assertLogs("scorbot.vendor_home_source", "ERROR"):
+            self.assertEqual(source.pace(1, bytes(64)), pacing.PC_PERIOD_S / 2)
+
     def test_fast_below_the_limit_and_half_the_period_at_or_above(self):
         self.assertEqual(pacing.next_read_delay(0, 45, 0.016), 0.001)
         self.assertEqual(pacing.next_read_delay(44, 45, 0.016), 0.001)
