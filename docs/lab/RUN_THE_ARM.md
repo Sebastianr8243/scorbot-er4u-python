@@ -22,9 +22,32 @@ Close SCORBASE first: only one program can talk to the controller. Teach pendant
 .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green and type `HOME`. `--stream` then asks for `HOME_OK` and `STREAM`. On an error it prints what it probably means and what to do. Start Home with the arm as SCORBASE leaves it (shoulder switch off); a Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
+Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green and press Enter. `--stream` then has two more Enter prompts. On an error it prints what it probably means and what to do. Start Home with the arm as SCORBASE leaves it (shoulder switch off). A Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
 
 The red physical stop is the only emergency stop. Ctrl+C in LeRobot sends stop.
+
+## Keyboard control
+
+```powershell
+.\.venv\Scripts\python.exe scripts\keys.py --transport device_file
+```
+
+Use an interactive Windows console. Press Enter at the Home prompt, then keep the console focused. Add `--simulate` for a run without USB. Keyboard control is **unverified on the arm**.
+
+| Key | Action |
+|---|---|
+| Hold `1` / `Q` | Jog base toward positive / negative counts |
+| Hold `2` / `W` | Jog shoulder toward positive / negative counts |
+| Hold `3` / `E` | Jog elbow toward positive / negative counts |
+| `G` / `H` | Open / close the gripper |
+| `+` / `-` | Set the next jog to 1, 2, 5, 10, 20, 30, 50, 75 or 100% (starts at 10%) |
+| Space | Ramp down a velocity jog or request a gripper stop |
+| Esc | Stop as with Space, then disconnect |
+| Ctrl+C | Request a stop and disconnect |
+
+The input loop checks the held key's Windows virtual-key code and console focus about every 25 ms. Release that key or leave the console to start ramp-down. Hold the same key continuously to keep jogging within the vendor limits. After focus loss, release and press the key again. The 0.6-second watchdog starts ramp-down if the input loop stalls.
+
+Start the script from the console you intend to use. The focus check uses console focus records and the foreground window. In Windows Terminal, focus records distinguish tabs and panes that share a window. Movement keys pressed during a gripper move are discarded. Wrist pitch and roll are disabled by `jog_joint()`.
 
 ## If it goes wrong
 

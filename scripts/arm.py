@@ -77,10 +77,10 @@ def jog(robot, joint, ask):
     jog_leg(robot, joint, "back", tuple(out), start)
 
 
-def record_end(robot, outcome, exc):
+def record_end(robot, outcome, exc=None):
     """Put why the session ended in the log, so a log alone says which check stopped it. Never raises."""
     try:
-        robot._record("session_end", outcome=outcome, error=f"{type(exc).__name__}: {exc}")
+        robot._record("session_end", outcome=outcome, error=None if exc is None else f"{type(exc).__name__}: {exc}")
     except Exception:
         pass   # the console line below still says it
 
@@ -157,10 +157,15 @@ def stream_check(robot, home, args, target, ask):
     print(f"Trial result: PASSED. Final counts from Home: {final}.")
 
 
-def main(argv=None, ask=input):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_session_arguments(parser):
     parser.add_argument("--simulate", action="store_true", help="simulated arm, no USB")
     parser.add_argument("--transport", choices=("auto", "device_file", "pyusb"), default="auto")
+    parser.add_argument("--logs", default="logs", help="folder for the run log")
+
+
+def main(argv=None, ask=input):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_session_arguments(parser)
     parser.add_argument("--jog", action="store_true", help="after Home, 1 degree out and back on base, shoulder, elbow")
     parser.add_argument("--stream", action="store_true", help="after Home, stream one motor out and back")
     parser.add_argument("--motor", choices=MOTORS, default="base", help="stream motor (default: base)")
@@ -169,7 +174,6 @@ def main(argv=None, ask=input):
     parser.add_argument("--travel-cap-deg", type=float, help="optional extra stream travel bound")
     parser.add_argument("--acknowledge-supervised-motion", action="store_true",
                         help="required for real streaming with an operator and physical stop present")
-    parser.add_argument("--logs", default="logs", help="folder for the run log")
     parser.add_argument("--report", metavar="LOG", help="print a health check of a saved run log and exit")
     args = parser.parse_args(argv)
 
@@ -198,6 +202,17 @@ def main(argv=None, ask=input):
         if abs(target) <= 2 * ARRIVED_COUNTS:
             parser.error("--delta must plan more than 10 counts")
 
+    def after_home(robot, home):
+        if args.jog:
+            for joint in JOG_JOINTS:
+                jog(robot, joint, ask)
+        if args.stream:
+            stream_check(robot, home, args, target, ask)
+
+    return run_session(args, ask, after_home)
+
+
+def run_session(args, ask, after_home):
     label = "SIMULATED" if args.simulate else "REAL"
     log = Path(args.logs) / f"arm-{label.lower()}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -216,11 +231,7 @@ def main(argv=None, ask=input):
             robot.vendor_home()
             home = robot.get_state()
             print("Ready. Counts:", home.signed_encoder_counts or home.encoder_counts)
-            if args.jog:
-                for joint in JOG_JOINTS:
-                    jog(robot, joint, ask)
-            if args.stream:
-                stream_check(robot, home, args, target, ask)
+            after_home(robot, home)
     except OperatorDeclined as exc:
         record_end(robot, "declined", exc)
         print(f"{label}: {exc}. Confirm the MOTORS LED is off.")
