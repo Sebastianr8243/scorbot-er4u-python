@@ -45,11 +45,11 @@ GRIPPER_SUFFIX = "gripper.pos"
 
 def parse_cadence(text: str) -> dict[int, dict]:
     """``{episode: {ticks, measured_s, worst_ms}}`` from lerobot-record's console output (0.7.0 CycleTimer)."""
-    out = {}
-    for m in CADENCE.finditer(text):
-        out[int(m.group(1))] = {"ticks": int(m.group(2)), "measured_s": float(m.group(3)),
-                                "worst_ms": float(m.group(6)) if m.group(6) else None}
-    return out
+    return {
+        int(m.group(1)): {"ticks": int(m.group(2)), "measured_s": float(m.group(3)),
+                          "worst_ms": float(m.group(6)) if m.group(6) else None}
+        for m in CADENCE.finditer(text)
+    }
 
 
 def parse_clamps(text: str) -> dict[int, int]:

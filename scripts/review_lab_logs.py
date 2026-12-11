@@ -9,12 +9,8 @@ import json
 from pathlib import Path
 
 from scorbot.calibration import signed_count_delta
+from scorbot.review import format_session_review, read_rows, review_session_rows
 from scorbot.state import JOINTS
-
-try:
-    from scripts.vendor_check import read_rows
-except ImportError:  # Run as a script: scripts/ itself is on sys.path.
-    from vendor_check import read_rows
 
 
 def _packet_checks(states):
@@ -134,6 +130,20 @@ def _count_deltas(events, before_kind, after_kind, planned):
     return deltas, problems
 
 
+def _trial_problems(events, required, rows, session, led_steps, extra_failures=()):
+    problems = [f"missing {kind}" for kind in required if kind not in events]
+    failures = (("session_failed", "session reported failure"), *extra_failures,
+                ("recorder_failed", "MCAP recorder reported failure"))
+    problems.extend(text for kind, text in failures if kind in events)
+    observation = events.get("operator_observation", {})
+    for field in ("direction_and_displacement", "other_motion", "controller_indicators", "issue"):
+        if observation.get(field) in (None, "", "not recorded"):
+            problems.append(f"operator {field} missing")
+    leds, led_problems = _led_review(rows, session, led_steps)
+    problems.extend(led_problems)
+    return problems, observation, leds
+
+
 def review_stream(path):
     """A stream trial record (the format of the removed examples/bench_stream.py): one motor out and back."""
     rows = read_rows(path)
@@ -141,12 +151,10 @@ def review_stream(path):
     required = ("session", "connected", "home_complete", "home_observation",
                 "stream_plan", "before_stream", "after_stream",
                 "operator_observation", "disabled")
-    problems = [f"missing {kind}" for kind in required if kind not in events]
-    for kind, text in (("session_failed", "session reported failure"),
-                       ("stream_failed", "stream ended on a fault or an interrupt"),
-                       ("recorder_failed", "MCAP recorder reported failure")):
-        if kind in events:
-            problems.append(text)
+    session = events.get("session", {})
+    problems, observation, leds = _trial_problems(
+        events, required, rows, session, STREAM_LED_STEPS,
+        extra_failures=(("stream_failed", "stream ended on a fault or an interrupt"),))
     declined = events.get("operator_declined", {}).get("text")
     states = [events[kind]["state"] for kind in
               ("connected", "home_complete", "before_stream", "after_stream", "disabled")
@@ -154,10 +162,6 @@ def review_stream(path):
     problems += _packet_checks(states)
     if events.get("home_observation", {}).get("text") in (None, "", "not recorded"):
         problems.append("home observation missing")
-    observation = events.get("operator_observation", {})
-    for field in ("direction_and_displacement", "other_motion", "controller_indicators", "issue"):
-        if observation.get(field) in (None, "", "not recorded"):
-            problems.append(f"operator {field} missing")
     result = (events.get("after_stream") or events.get("stream_failed") or {}).get("result") or {}
     if "after_stream" in events and not result.get("passed"):
         problems += [f"stream trial failed: {problem}"
@@ -166,9 +170,6 @@ def review_stream(path):
     deltas, delta_problems = _count_deltas(events, "before_stream", "after_stream", {})
     if "before_stream" in events and "after_stream" in events:
         problems += delta_problems
-    session = events.get("session", {})
-    leds, led_problems = _led_review(rows, session, STREAM_LED_STEPS)
-    problems += led_problems
     plan = events.get("stream_plan", {})
     return {
         "file": str(path), "kind": "stream", "robot_id": session.get("robot_id"),
@@ -191,12 +192,8 @@ def review_gripper(path):
     events = {row.get("type"): row for row in rows}
     required = ("session", "connected", "gripper_plan", "before_gripper", "after_gripper",
                 "operator_observation", "disabled")
-    problems = [f"missing {kind}" for kind in required if kind not in events]
-    if "session_failed" in events:
-        problems.append("session reported failure")
-    if "recorder_failed" in events:
-        problems.append("MCAP recorder reported failure")
     session = events.get("session", {})
+    problems, observation, leds = _trial_problems(events, required, rows, session, GRIPPER_LED_STEPS)
     befores = {row.get("move"): row for row in rows if row.get("type") == "before_gripper"}
     afters = {row.get("move"): row for row in rows if row.get("type") == "after_gripper"}
     states = [events[kind]["state"] for kind in ("connected", "disabled")
@@ -225,12 +222,6 @@ def review_gripper(path):
     if len(moves) != len(planned):
         problems.append(f"{len(moves)} of {len(planned)} planned moves have a result")
     problems += _packet_checks(states)
-    observation = events.get("operator_observation", {})
-    for field in ("direction_and_displacement", "other_motion", "controller_indicators", "issue"):
-        if observation.get(field) in (None, "", "not recorded"):
-            problems.append(f"operator {field} missing")
-    leds, led_problems = _led_review(rows, session, GRIPPER_LED_STEPS)
-    problems += led_problems
     return {
         "file": str(path), "kind": "gripper", "robot_id": session.get("robot_id"),
         "data_source": session.get("data_source", "real"),
@@ -246,7 +237,8 @@ def review_bench(path):
     rows = read_rows(path)
     events = {row.get("type"): row for row in rows}
     # A stream or gripper record given as --bench is still reviewed as what it is.
-    procedure = events.get("session", {}).get("procedure")
+    session = events.get("session", {})
+    procedure = session.get("procedure")
     if procedure == "stream_trial":
         return review_stream(path)
     if procedure == "gripper_trial":
@@ -254,11 +246,7 @@ def review_bench(path):
     required = ("session", "connected", "home_complete", "home_observation",
                 "motion_preview", "before_jog", "after_jog",
                 "operator_observation", "disabled")
-    problems = [f"missing {kind}" for kind in required if kind not in events]
-    if "session_failed" in events:
-        problems.append("session reported failure")
-    if "recorder_failed" in events:
-        problems.append("MCAP recorder reported failure")
+    problems, observation, leds = _trial_problems(events, required, rows, session, BENCH_LED_STEPS)
     declined = events.get("operator_declined", {}).get("text")
     states = [events[kind]["state"] for kind in
               ("connected", "home_complete", "before_jog", "after_jog", "disabled")
@@ -266,17 +254,10 @@ def review_bench(path):
     problems += _packet_checks(states)
     if events.get("home_observation", {}).get("text") in (None, "", "not recorded"):
         problems.append("home observation missing")
-    observation = events.get("operator_observation", {})
-    for field in ("direction_and_displacement", "other_motion", "controller_indicators", "issue"):
-        if observation.get(field) in (None, "", "not recorded"):
-            problems.append(f"operator {field} missing")
     plan = events.get("motion_preview", {}).get("plan", {})
     deltas, delta_problems = _count_deltas(events, "before_jog", "after_jog",
                                            plan.get("motor_count_deltas", {}))
     problems += delta_problems
-    session = events.get("session", {})
-    leds, led_problems = _led_review(rows, session, BENCH_LED_STEPS)
-    problems += led_problems
     return {
         "file": str(path), "kind": "bench", "robot_id": session.get("robot_id"),
         "data_source": session.get("data_source", "real"),
@@ -306,7 +287,6 @@ def main():
     parser.add_argument("--json", action="store_true", help="With --session: print JSON")
     args = parser.parse_args()
     if args.session is not None:
-        from scorbot.review import format_session_review, review_session_rows
         report = review_session_rows(read_rows(args.session))
         print(json.dumps(report, indent=2) if args.json else format_session_review(report))
         return 1 if report["problems"] else 0
@@ -317,16 +297,16 @@ def main():
                + [review_gripper(path) for path in args.gripper])
     ids = {report["robot_id"] for report in reports}
     fingerprints = {report["motion_source_sha256"] for report in reports}
-    if len(ids) != 1 or None in ids:
-        for report in reports:
-            report["problems"].append("robot ID differs or is missing across files")
-    if len(fingerprints) != 1 or None in fingerprints:
-        for report in reports:
-            report["problems"].append("motion source fingerprint differs or is missing")
     sources = {report["data_source"] for report in reports}
-    if len(sources) != 1:
-        for report in reports:
-            report["problems"].append("real and simulated logs mixed in one review")
+    for bad, message in (
+        (len(ids) != 1 or None in ids, "robot ID differs or is missing across files"),
+        (len(fingerprints) != 1 or None in fingerprints,
+         "motion source fingerprint differs or is missing"),
+        (len(sources) != 1, "real and simulated logs mixed in one review"),
+    ):
+        if bad:
+            for report in reports:
+                report["problems"].append(message)
     banner = "SIMULATED DATA: rehearsal logs, not evidence from the physical arm."
     if "simulated" in sources:
         print(banner)
