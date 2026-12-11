@@ -123,6 +123,25 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual([c[0] for c in waiting.method_calls], ["set", "clear"])
         self.assertFalse(waiting.is_set())
 
+    def test_execute_waits_for_the_byte_without_spinning(self):
+        # PL138: a get/put spin here starved syncro of the GIL mid-exchange before every motion.
+        class Counting(queue.Queue):
+            gets = 0
+
+            def get(self, *args, **kwargs):
+                Counting.gets += 1
+                return super().get(*args, **kwargs)
+
+        cola_sync, cola_orden, cola_read, results = Counting(), queue.Queue(), queue.Queue(), queue.Queue()
+        cola_orden.put([self.exit, 1, 1])
+        hand_over = threading.Timer(0.1, cola_sync.put, (5,))
+        hand_over.start()
+        with mock.patch.object(self.comm, "motors_off", return_value=6), \
+                mock.patch.object(self.comm, "scorbotoff"):
+            self.comm.execute(cola_sync, cola_orden, cola_read, None, None, bytearray(64), results)
+        hand_over.join()
+        self.assertLess(Counting.gets, 200, "execute spun on the sync queue while syncro held the byte")
+
 
 if __name__ == "__main__":
     unittest.main()
