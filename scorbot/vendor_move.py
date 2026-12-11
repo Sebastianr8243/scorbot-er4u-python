@@ -19,7 +19,7 @@ sets the duration directly, and the DLL refuses (909) a time below ``duration_ms
 the controller's.
 """
 
-from math import sqrt, trunc
+from math import trunc
 
 from . import limits, nominal, source_model, vendor_home as vh, vendor_model
 from .pacing import ID_RING, MAX_TRUSTED_LAG, PLANNER_PERIOD_S
@@ -31,8 +31,6 @@ MILLIDEGREE_RADIANS = 1.7453292519943296e-05
 """The DLL's own constant: ``SetJoints`` multiplies its millidegree values by this to get its joint radians."""
 MAX_ACCEL_COUNTS_S2 = 11000
 """``ER4AxN.ini`` ``MaxAccel``, the same for the five arm motors (PL56)."""
-ACCEL_CHECK_FACTOR = 1.5
-"""The DLL's margin in its acceleration check and duration terms (PL55, PL56)."""
 MAX_SPEED_COUNTS_S = 6500
 """``ER4AxN.ini`` ``MaxSpeed``, the same for the five arm motors; counts per second (PL55)."""
 DEFAULT_SPEED_FACTOR = 0.5
@@ -65,8 +63,7 @@ def accel_bound_ms(start, target, *, accel=DEFAULT_ACCEL_FRACTION, jerk=DEFAULT_
     distance = max(abs(b - a) for a, b in zip(_counts(start), _counts(target)))
     if distance == 0:
         return 0
-    ratio = float(MAX_ACCEL_COUNTS_S2) / float(distance)
-    seconds = sqrt(ACCEL_CHECK_FACTOR / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
+    seconds = vh._accel_bound_seconds(distance, MAX_ACCEL_COUNTS_S2, accel=accel, jerk=jerk)
     return trunc(1000.0 * seconds + 1.0)
 
 

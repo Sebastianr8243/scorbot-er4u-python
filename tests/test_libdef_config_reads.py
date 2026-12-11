@@ -21,6 +21,11 @@ class LibdefConfigReads(unittest.TestCase):
     def setUpClass(cls):
         cls.lib = Scorbot()._legacy("libdef")
 
+    def setUp(self):
+        # A write from an earlier test leaves last_write set, so the next set_msg would wait out the link
+        # period in 2 ms sleeps; the order depends on how pytest-xdist splits the files.
+        self.lib.pace_reset()
+
     def reads(self, fn, *args):
         with mock.patch.object(self.lib.conf, "readData", wraps=self.lib.conf.readData) as spy:
             result = fn(*args)

@@ -204,9 +204,7 @@ class ManualJogMixin:
                 self._stream = None
                 packets, dropped = self._trace.stop() if self._trace is not None else ([], 0)
             run = jog._source.result
-            with self._stop_lock:
-                too_late = self._stop_event.is_set() and failure is None and not (run and run.stopped)
-                self._stop_event.clear()
+            too_late = self._take_late_stop(lambda: failure is None and not (run and run.stopped))
             if failure is not None:
                 self._latch_fault(failure)
                 self._record("velocity_jog_fault", error=self._fault, messages=jog._source.messages)

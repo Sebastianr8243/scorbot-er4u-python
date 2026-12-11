@@ -73,8 +73,5 @@ class IoMixin:
                 raise ScorbotError(f"Output write failed: {source.error}")
             if stoppable:
                 # A stop after the 44 was committed could not take it back: the write stands, the stop is used up.
-                with self._stop_lock:
-                    too_late = self._stop_event.is_set()
-                    self._stop_event.clear()
-                if too_late:
+                if self._take_late_stop():
                     self._record("stop_too_late", operation="digital_output")

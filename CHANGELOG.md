@@ -56,7 +56,6 @@
 
 - A failed log write after a motion (the packet trace of a jog, velocity jog, gripper or vendor joint move, or a command's completion row) now latches a fault instead of escaping as a raw OSError that skipped the post-motion checks (`Scorbot._record_after_motion`, the pattern `_end_stream` already used). A failed `stream_fault` row no longer skips the stream's cleanup.
 - Streaming and `PolicyArm.connect` read counts per degree with `_counts_per_degree`, so a robot built with `max_jog_degrees` below 1 can stream.
-- `joint_move` imports `ARM_MOTORS` and the settle band (`DRIFT_COUNTS`) from `limits` instead of redefining them.
 - `lab_day.gripper_span` skips a log line cut off mid-write, so step G reports bring_up's real failure.
 - `scorbot doctor` enumerates USB once (the driver check reuses the preflight rows).
 

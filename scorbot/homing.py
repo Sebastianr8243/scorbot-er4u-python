@@ -63,10 +63,7 @@ class HomingMixin:
                 raise
             if trace is not None:
                 self._record_home_trace(trace, failing=False)
-            with self._stop_lock:     # a stop after the search ended: the Home finished, keep no stale stop
-                too_late = self._stop_event.is_set()
-                self._stop_event.clear()
-            if too_late:
+            if self._take_late_stop():
                 self._record("stop_too_late", joint="home")
             after = self._motion_state(after_index=before.packet_index)
             counts = after.encoder_counts
@@ -80,7 +77,7 @@ class HomingMixin:
                     raise ScorbotError(self._fault) from exc
             self._home_counts = counts.copy()
             self._homed = True
-            self._reset_prehome()
+            self._stream_resume_from = None
             self._record("home_complete", state=asdict(self._motion_state()))
 
     def _record_home_trace(self, trace, *, failing: bool, joint: str = "home") -> None:
@@ -235,7 +232,7 @@ class HomingMixin:
                 self._homed = True
                 self._gripper_homed = True       # the vendor Home zeroes the gripper (48); the others do not
                 self._vendor_joint_target = ()   # lazily use the vendor's home joints on the first opt-in move
-                self._reset_prehome()
+                self._stream_resume_from = None
                 result = source.result
                 self._record("home_complete", method="vendor", wrist_homed=True, gripper_homed=True,
                              axes=[vendor_home_port.NAMES[a] for a in result.axes_done],
