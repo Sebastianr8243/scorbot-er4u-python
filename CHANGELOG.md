@@ -4,6 +4,10 @@
 
 - Moved shared `read_rows` into `scorbot.review` (re-exported by `vendor_check` and `usb_trace`) and simplified duplicate log-tool helpers with unchanged CLI flags and output.
 
+## Unreleased (Enter to confirm in scripts/arm.py, 2026-12-11)
+
+- Each `scripts/arm.py` confirmation now takes Enter; `n` cancels, and closed or piped input never confirms. The old words (`HOME`, `HOME_OK`, `STREAM`) still work in any case. A passing stream trial writes a `stream_trial` row.
+
 ## Unreleased (no spin while a motion takes the sequence byte, 2026-12-11)
 
 - `libcomm.execute` sleeps 1 ms between looks for the sequence byte instead of spinning; the spin starved the idle thread before every jog and stream, and the stream start twitched the shoulder up to 55 counts (LEDGER PL138).
