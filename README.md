@@ -38,7 +38,7 @@ Full status: [docs/STATUS.md](docs/STATUS.md) and [docs/STACK2_SDK.md](docs/STAC
 | Vendor Home | First passed 2026-12-10 (`logs/arm-real-20261210T030026.jsonl`); on 2026-12-11 passed about 2 of 3 runs (open issue: a stale controller reply after CLEAR can end Home with error 201) |
 | 1-degree jog (base, shoulder, elbow) | Passed (6 of 6 legs) |
 | Streamed base move (+142 counts and back) | Passed twice (`logs/arm-real-20261211T025232.jsonl`, `logs/arm-real-20261211T025719.jsonl`) |
-| Keyboard hold-to-jog (`scripts/keys.py`) | In review (PR #317), unverified on the arm |
+| Keyboard hold-to-jog (`scripts/keys.py`) | Unverified on the arm |
 | Wrist jog, Cartesian/IK moves | Not yet |
 | LeRobot plugin | Simulation only |
 
@@ -66,6 +66,7 @@ Full status: [docs/STATUS.md](docs/STATUS.md) and [docs/STACK2_SDK.md](docs/STAC
 |---|---|
 | `scorbot/`, `openScorbot/` | Python SDK (`scorbot.Scorbot`) and original GPL OpenScorbot code |
 | `scripts/arm.py` | Start the arm (`--transport device_file` or `--simulate`), `--jog`, `--stream`; [runbook](docs/lab/BRING_UP_RUNBOOK.md) |
+| `scripts/keys.py` | Home, then hold keys to jog base, shoulder and elbow (vendor limits only); [keyboard control](docs/lab/RUN_THE_ARM.md#keyboard-control) |
 | `scripts/stream_soak.py`, `scripts/read_timeout_check.py` | Desk-only stream soak ([requirements](docs/requirements/stream-soak.md)) and read-only lab check ([checklist](docs/lab/LAB_CHECKLIST.md)) |
 | `plugins/lerobot_robot_scorbot/` | LeRobot plugin ([plugin docs](plugins/lerobot_robot_scorbot/README.md)) |
 | `docs/` | Index in [docs/README.md](docs/README.md) |

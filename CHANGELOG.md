@@ -12,6 +12,11 @@
 
 - Moved shared `read_rows` into `scorbot.review` (re-exported by `vendor_check` and `usb_trace`) and simplified duplicate log-tool helpers with unchanged CLI flags and output.
 
+## Unreleased (keyboard control, 2026-12-11)
+
+- Add `scripts/keys.py` for Windows. Confirm Home once, then hold a key to jog base, shoulder or elbow, with gripper keys and logged jog outcomes.
+- Velocity jogs use the full vendor speed range and limit window. The host duration cap, travel margin and following-error threshold were removed. The renew deadline, controller impact faults and stop paths still apply. Unverified on the arm.
+
 ## Unreleased (Enter to confirm in scripts/arm.py, 2026-12-11)
 
 - Each `scripts/arm.py` confirmation now takes Enter; `n` cancels, and closed or piped input never confirms. The old words (`HOME`, `HOME_OK`, `STREAM`) still work in any case. A passing stream trial writes a `stream_trial` row.

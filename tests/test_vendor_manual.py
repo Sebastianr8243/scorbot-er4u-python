@@ -143,8 +143,8 @@ class Planner(unittest.TestCase):
         now["elbow"] = 100
         with mock.patch.object(nominal, "vendor_limit_problem", return_value=None):
             low, high = manual_jog._window(now, "elbow", dict(now))
-        self.assertEqual(low, -(calibration.MAX_COUNTS_FROM_HOME + now["elbow"] - manual_jog.WINDOW_MARGIN_COUNTS))
-        self.assertEqual(high, calibration.MAX_COUNTS_FROM_HOME - now["elbow"] - manual_jog.WINDOW_MARGIN_COUNTS)
+        self.assertEqual(low, -(calibration.MAX_COUNTS_FROM_HOME + now["elbow"]))
+        self.assertEqual(high, calibration.MAX_COUNTS_FROM_HOME - now["elbow"])
 
     def test_slot_matches_the_dll_formula(self):
         """VJ01: every offered axis, sign and whole percent, through its setpoints."""
@@ -296,16 +296,33 @@ class Planner(unittest.TestCase):
         self.assertEqual(run.reason, "deadline")
         self.assertGreater(len(sent), 240)
 
-    def test_30_s_cap(self):
-        """VJ07: renew cannot extend the total wall-clock bound."""
+    def test_renew_rejects_a_jog_already_ramping_down(self):
+        clock = Clock()
+        control = vm.JogControl(0.5, clock=clock)
+        generator = vm.velocity_jog(reply(), 0, -20, control, OPEN)
+        next(generator)
+        for _ in range(25):
+            generator.send(reply())
+        clock.now = 0.6
+        ramp_down = generator.send(reply())
+        self.assertEqual(ramp_down.cmd, vh.NOP)
+        with self.assertRaises(ScorbotError):
+            control.renew()
+
+    def test_renew_continues_past_30_seconds(self):
+        """VJ07: repeated renewals allow a jog to continue until stopped."""
         clock = Clock()
         control = vm.JogControl(3.0, clock=clock)
 
         def tick(n):
             clock.now = n * 0.1
-            control.renew()
-        _, run = drive(vm.velocity_jog(reply(), 0, -20, control, OPEN), each=tick)
-        self.assertEqual(run.reason, "total")
+            if n < 400:
+                control.renew()
+            elif n == 400:
+                control.stop()
+        sent, run = drive(vm.velocity_jog(reply(), 0, -20, control, OPEN), each=tick)
+        self.assertEqual(run.reason, "stop")
+        self.assertGreater(len(sent), 400)
 
     def test_window_includes_the_ramp_down(self):
         """VJ07: the remaining close fits, including a close during acceleration."""
@@ -400,32 +417,11 @@ class Planner(unittest.TestCase):
                 self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
                 self.assertEqual([vh.encode_out(o, 0)[4] for o in sent[-3:]], [0x4F, 0x73, 0x42])
 
-    def test_an_arm_that_does_not_follow_is_a_fault(self):
-        """VJ09: a lead beyond LEAD_LIMIT_COUNTS faults."""
-        with self.assertRaises(vh.HomeError) as caught:
-            drive(vm.velocity_jog(reply(), 0, -100, vm.JogControl(3.0), OPEN), follow=False)
-        self.assertEqual(caught.exception.code, vm.ERR_LEAD)
-
-    def test_a_lead_during_the_close_still_closes_then_faults(self):
-        """VJ09: excessive lead on any close reply cannot cut the three messages short."""
-        for command in (vh.MODE, vh.CONTROL_OFF, vh.MOTORS):
-            with self.subTest(command=command):
-                control = vm.JogControl(3.0, clock=Clock())
-                generator = vm.velocity_jog(reply(), 0, -20, control, OPEN)
-                sent = [next(generator)]
-                with self.assertRaises(vh.HomeError) as caught:
-                    while True:
-                        if len(sent) == 40:
-                            control.stop()
-                        last = sent[-1]
-                        counts = list(last.setpoints)
-                        if last.cmd == command:
-                            counts[0] -= vm.LEAD_LIMIT_COUNTS + 1
-                        sent.append(generator.send(reply(counts)))
-                self.assertEqual(caught.exception.code, vm.ERR_LEAD)
-                self.assertEqual(caught.exception.axis, 0)
-                self.assertEqual([vh.encode_out(o, 0)[1:12].hex() for o in sent[-3:]], CLOSE)
-                self.assertEqual(len({o.setpoints for o in sent[-3:]}), 1)
+    def test_a_count_difference_alone_does_not_fault(self):
+        """VJ09: a following-error fault comes from the controller's impact bit."""
+        _, run = drive(vm.velocity_jog(reply(), 0, -100, vm.JogControl(3.0, clock=Clock()), OPEN), follow=False)
+        self.assertEqual(run.reason, "keepalive")
+        self.assertGreater(run.end - run.start, 1000)
 
     def test_speed_and_axis_are_checked(self):
         """VJ07/VJ09: reject unsupported axes, speeds and deadlines before sending."""
@@ -590,7 +586,7 @@ class Simulated(unittest.TestCase):
                     after = jog.stop()
                 self.assertEqual(jog.reason, "limit")
                 self.assertEqual(captured[0][0], start + 300)
-                self.assertEqual(captured[0][1][1], edge - (start + 300) - 2)
+                self.assertEqual(captured[0][1][1], edge - (start + 300))
                 last = int.from_bytes(self.robot.sim.vendor_packets[-1][16:20], "little", signed=True)
                 self.assertEqual(after.signed_encoder_counts["shoulder"], last)
                 self.assertLessEqual(last, edge)
@@ -658,7 +654,7 @@ class Simulated(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one of"):
             self.robot.start_velocity_jog("wrist_pitch", 10)
         with self.assertRaisesRegex(ValueError, "Speed"):
-            self.robot.start_velocity_jog("base", 21)
+            self.robot.start_velocity_jog("base", 101)
         jog = self.robot.start_velocity_jog("base", -5)
         try:
             with self.assertRaisesRegex(ScorbotError, "active"):
