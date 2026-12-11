@@ -1,0 +1,21 @@
+OUT id=192 cmd=0d mask=00 wrist_sp(m1,m2)=(374,-291)  start=38.1277 end=38.1292 dur=  1.49 ms gap_prev_end= 28.03 ms
+IN  echo=173 cmd=0d imp=00 counts=(0, 2, 0, 378, -295, 12)  start=38.1383 end=38.1389 dur=  0.58 ms gap_prev_end=  9.09 ms
+OUT id=193 cmd=47 mask=00 wrist_sp(m1,m2)=(374,-291)  start=38.1441 end=38.1445 dur=  0.44 ms gap_prev_end=  5.24 ms
+IN  echo=174 cmd=0d imp=00 counts=(0, 2, 0, 378, -295, 12)  start=38.1449 end=38.1453 dur=  0.36 ms gap_prev_end=  0.37 ms
+OUT id=194 cmd=48 mask=10 wrist_sp(m1,m2)=(374,0)  start=38.1454 end=38.1458 dur=  0.46 ms gap_prev_end=  0.10 ms
+IN  echo=174 cmd=0d imp=00 counts=(0, 2, 0, 378, -295, 12)  start=38.1546 end=38.1552 dur=  0.63 ms gap_prev_end=  8.79 ms
+OUT id=195 cmd=0d mask=00 wrist_sp(m1,m2)=(374,0)  start=38.1861 end=38.1868 dur=  0.65 ms gap_prev_end= 30.85 ms
+IN  echo=193 cmd=47 imp=00 counts=(0, 2, 0, 378, -295, 12)  start=38.1963 end=38.1969 dur=  0.54 ms gap_prev_end=  9.58 ms
+OUT id=196 cmd=0d mask=00 wrist_sp(m1,m2)=(374,0)  start=38.2023 end=38.2030 dur=  0.69 ms gap_prev_end=  5.44 ms
+IN  echo=194 cmd=48 imp=00 counts=(0, 2, 0, 378, -295, 12)  start=38.2124 end=38.2128 dur=  0.41 ms gap_prev_end=  9.37 ms
+OUT id=197 cmd=0d mask=00 wrist_sp(m1,m2)=(374,0)  start=38.2209 end=38.2947 dur= 73.79 ms gap_prev_end=  8.09 ms
+IN  echo=149 cmd=0d imp=00 counts=(0, 2, 0, 356, -11, 12)  start=38.3035 end=38.3330 dur= 29.51 ms gap_prev_end=  8.84 ms
+OUT id=198 cmd=47 mask=00 wrist_sp(m1,m2)=(374,0)  start=38.3420 end=38.3425 dur=  0.46 ms gap_prev_end=  9.01 ms
+IN  echo=151 cmd=0d imp=08 counts=(0, 6, 0, 265, -40, 12)  start=38.3430 end=38.3434 dur=  0.46 ms gap_prev_end=  0.50 ms
+OUT id=199 cmd=47 mask=00 wrist_sp(m1,m2)=(374,0)  start=38.3436 end=38.3441 dur=  0.54 ms gap_prev_end=  0.16 ms
+IN  echo=151 cmd=0d imp=08 counts=(0, 6, 0, 265, -40, 12)  start=38.3448 end=38.3454 dur=  0.56 ms gap_prev_end=  0.70 ms
+OUT id=200 cmd=4d mask=01 wrist_sp(m1,m2)=(374,0)  start=38.3455 end=38.3459 dur=  0.35 ms gap_prev_end=  0.12 ms
+IN  echo=151 cmd=0d imp=08 counts=(0, 6, 0, 265, -40, 12)  start=38.3579 end=38.3746 dur= 16.71 ms gap_prev_end= 12.06 ms
+OUT id=201 cmd=4d mask=02 wrist_sp(m1,m2)=(374,0)  start=38.3801 end=38.3808 dur=  0.70 ms gap_prev_end=  5.47 ms
+IN  echo=200 cmd=4d imp=08 counts=(0, 8, 0, 266, -38, 12)  start=38.3893 end=38.3896 dur=  0.35 ms gap_prev_end=  8.46 ms
+OUT id=202 cmd=4d mask=04 wrist_sp(m1,m2)=(374,0)  start=38.3951 end=38.3954 dur=  0.36 ms gap_prev_end=  5.45 ms

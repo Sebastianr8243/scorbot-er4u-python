@@ -1,0 +1,36 @@
+=== big gap before OUT id=ef cmd=0d
+ in id=b9 cmd=00 start=  21678.1 end=  21688.8 dur= 10.70 gap_prev_end=   9.61
+out id=eb cmd=0d start=  21706.1 end=  21730.7 dur= 24.55 gap_prev_end=  17.30
+ in id=bb cmd=00 start=  21740.0 end=  21777.9 dur= 37.85 gap_prev_end=   9.36
+out id=ec cmd=0d start=  21809.1 end=  21897.3 dur= 88.13 gap_prev_end=  31.26
+ in id=c2 cmd=00 start=  21905.8 end=  21946.9 dur= 41.08 gap_prev_end=   8.54
+out id=ed cmd=0d start=  22004.9 end=  22035.3 dur= 30.41 gap_prev_end=  58.00
+ in id=c8 cmd=00 start=  22043.7 end=  22070.8 dur= 27.08 gap_prev_end=   8.46
+out id=ee cmd=0d start=  22093.9 end=  22136.9 dur= 43.06 gap_prev_end=  23.05
+ in id=cc cmd=00 start=  22145.4 end=  22238.4 dur= 93.01 gap_prev_end=   8.46
+out id=ef cmd=0d start=  22341.3 end=  22381.1 dur= 39.87 gap_prev_end= 102.85
+ in id=d6 cmd=00 start=  22390.0 end=  22429.3 dur= 39.31 gap_prev_end=   8.85
+=== big gap before OUT id=e9 cmd=47
+ in id=e2 cmd=00 start=  21143.5 end=  21143.9 dur=  0.39 gap_prev_end=   8.42
+out id=e5 cmd=0d start=  21149.2 end=  21149.6 dur=  0.45 gap_prev_end=   5.30
+ in id=e3 cmd=00 start=  21158.5 end=  21159.4 dur=  0.91 gap_prev_end=   8.89
+out id=e6 cmd=0d start=  21165.4 end=  21165.9 dur=  0.48 gap_prev_end=   6.03
+ in id=e4 cmd=00 start=  21174.9 end=  21175.4 dur=  0.55 gap_prev_end=   8.93
+out id=e7 cmd=0d start=  21185.1 end=  21186.3 dur=  1.21 gap_prev_end=   9.71
+ in id=e4 cmd=00 start=  21198.6 end=  21273.6 dur= 74.98 gap_prev_end=  12.32
+out id=e8 cmd=0d start=  21377.7 end=  21510.6 dur=132.83 gap_prev_end= 104.10
+ in id=c1 cmd=00 start=  21519.0 end=  21590.4 dur= 71.32 gap_prev_end=   8.48
+out id=e9 cmd=47 start=  21624.1 end=  21636.2 dur= 12.09 gap_prev_end=  33.79
+ in id=c6 cmd=00 start=  21637.3 end=  21652.2 dur= 14.85 gap_prev_end=   1.10
+=== big gap before OUT id=23 cmd=0d
+ in id=ec cmd=00 start=  25070.2 end=  25100.1 dur= 29.98 gap_prev_end=   9.07
+out id=1f cmd=0d start=  25133.9 end=  25137.8 dur=  3.85 gap_prev_end=  33.81
+ in id=ed cmd=00 start=  25146.9 end=  25147.8 dur=  0.91 gap_prev_end=   9.09
+out id=20 cmd=0d start=  25174.2 end=  25174.9 dur=  0.63 gap_prev_end=  26.43
+ in id=ee cmd=00 start=  25183.5 end=  25192.9 dur=  9.40 gap_prev_end=   8.69
+out id=21 cmd=0d start=  25218.6 end=  25233.0 dur= 14.45 gap_prev_end=  25.62
+ in id=ef cmd=00 start=  25242.0 end=  25242.4 dur=  0.45 gap_prev_end=   8.97
+out id=22 cmd=0d start=  25270.4 end=  25330.7 dur= 60.29 gap_prev_end=  27.91
+ in id=f0 cmd=00 start=  25339.1 end=  25422.5 dur= 83.42 gap_prev_end=   8.44
+out id=23 cmd=0d start=  25476.6 end=  25477.0 dur=  0.44 gap_prev_end=  54.10
+ in id=f1 cmd=00 start=  25485.5 end=  25489.9 dur=  4.34 gap_prev_end=   8.50
