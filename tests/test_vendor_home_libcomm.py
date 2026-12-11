@@ -292,20 +292,16 @@ class VendorHomeRunTests(unittest.TestCase):
                     self.assertEqual(wire.drops, 0)
                     self.assertLessEqual(source.lag_first, pacing.HOME_START_MAX_LAG)
                     self.assertLessEqual(max(wire.lags), 30)
-                    # PL136: after a CLEAR the queue refills from empty, so those writes are left out of the band
-                    # and are not held by the stale pre-CLEAR echo.
-                    since_clear, refilling = None, []
-                    for data in wire.sent:
-                        refilling.append(since_clear is not None and since_clear < pacing.HOMING_BUFFERS)
+                    self.assertGreater(sum(15 <= lag <= 25 for lag in wire.lags), 0.8 * len(wire.lags))
+                    since_clear = None
+                    for data, lag, start, end in zip(wire.sent, wire.lags, wire.write_starts, wire.write_starts[1:]):
+                        follows = since_clear is not None and since_clear < self.libdef.CLEAR_FOLLOW_WRITES - 1
                         since_clear = 0 if data[4] == vh.CLEAR else None if since_clear is None else since_clear + 1
-                    steady = [lag for lag, r in zip(wire.lags, refilling) if not r]
-                    self.assertGreater(sum(15 <= lag <= 25 for lag in steady), 0.8 * len(steady))
-                    for data, lag, r, start, end in zip(wire.sent, wire.lags, refilling, wire.write_starts,
-                                                        wire.write_starts[1:]):
+                        if follows:
+                            self.assertLess(end - start, 0.030)   # PL136: not held on the stale echo
+                            continue
                         if data[4] == vh.CLEAR:
                             gap = 2 * USB_S       # HP11: the write after a CLEAR follows at once
-                        elif r:
-                            continue              # PL136: paced on the messages sent since the CLEAR
                         elif lag >= pacing.HOMING_BUFFERS:
                             gap = 0.040
                         else:
@@ -339,6 +335,26 @@ class VendorHomeRunTests(unittest.TestCase):
                         if data[4] == vh.CLEAR for k in (1, 2, 3) if i + k + 1 < len(starts)]
                 self.assertTrue(gaps)
                 self.assertLess(max(gaps), 0.030, f"post-CLEAR gaps up to {max(gaps):.4f} s")
+
+    def test_a_zero_waits_for_the_clear_to_be_echoed(self):
+        # PL137: SCORBASE polls before every 48 that follows a 47 until the echo reaches the 47 (40 of 40);
+        # on 2026-12-11 ours sent the 48 1.3 ms after the 47, before the catch-up, and the replay followed.
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
+            with self.subTest(period_s=period_s):
+                source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+                wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
+                self.assertIsNone(source.error)
+                zeros, clear_id, caught_up = 0, None, True
+                for data, lag in zip(wire.sent, wire.lags):
+                    if data[4] == vh.SET_POSITION and clear_id is not None:
+                        self.assertTrue(caught_up, f"48 id {data[0]} sent before CLEAR id {clear_id} was echoed")
+                        zeros += 1
+                    if data[4] == vh.CLEAR:
+                        clear_id, caught_up = data[0], False
+                    elif clear_id is not None:
+                        echo = (data[0] - lag) % pacing.ID_RING or pacing.ID_RING
+                        caught_up = caught_up or (echo - clear_id) % pacing.ID_RING < 128
+                self.assertGreater(zeros, 5)
 
     def test_calibrated_controller_completes_home_without_drops_or_replays(self):
         source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)

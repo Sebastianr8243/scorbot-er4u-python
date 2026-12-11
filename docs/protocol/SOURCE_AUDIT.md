@@ -103,6 +103,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `state.COLLISION_MOTORS` | names for bits 0-7 | ours | labels; bit-per-motor reading from the ULPGC thesis p. 57 | `ULPGC_THESIS_FINDINGS.md` |
 | `vendor_home.ZERO24` | `0x7FFFFF` | vendor | count = raw24 - `0x7FFFFF` (`0x1000b160`) | `VENDOR_DLL_PROTOCOL.md` section 6 |
 | `vendor_home.REPLY_MIN_LENGTH` | 60 | ours | the last byte decoded is the impact byte 59 | n/a |
+| `vendor_home.SETTLE_MAX_POLLS` | 60 | ours | most polls before a `48` while waiting for the echo to reach the preceding `47`; SCORBASE needed 3 to 22 | PL137 |
 
 ### Vendor Home (`vendor_home.py`)
 

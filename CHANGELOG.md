@@ -2,7 +2,8 @@
 
 ## Unreleased (no drain wait after a CLEAR in Home, #304, 2026-12-11)
 
-- `libdef.check` no longer holds the writes after a queued CLEAR for the 40 ms drain gap because of the stale pre-CLEAR echo; that gap preceded the replay and wrist impact on 766834d (LEDGER PL136).
+- `libdef.check` no longer holds the first 4 writes after a queued CLEAR for the 40 ms drain gap because of the stale pre-CLEAR echo; that gap preceded the replay and wrist impact on 766834d (LEDGER PL136).
+- Vendor Home polls until the controller has taken a CLEAR before every `48`, as SCORBASE does in all 40 captured cases (LEDGER PL137).
 
 ## Unreleased (restore the write-to-read gap after a CLEAR, #304, 2026-12-10)
 
