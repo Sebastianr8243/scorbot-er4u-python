@@ -296,6 +296,19 @@ class Planner(unittest.TestCase):
         self.assertEqual(run.reason, "deadline")
         self.assertGreater(len(sent), 240)
 
+    def test_renew_rejects_a_jog_already_ramping_down(self):
+        clock = Clock()
+        control = vm.JogControl(0.5, clock=clock)
+        generator = vm.velocity_jog(reply(), 0, -20, control, OPEN)
+        next(generator)
+        for _ in range(25):
+            generator.send(reply())
+        clock.now = 0.6
+        ramp_down = generator.send(reply())
+        self.assertEqual(ramp_down.cmd, vh.NOP)
+        with self.assertRaises(ScorbotError):
+            control.renew()
+
     def test_renew_continues_past_30_seconds(self):
         """VJ07: repeated renewals allow a jog to continue until stopped."""
         clock = Clock()
@@ -303,8 +316,9 @@ class Planner(unittest.TestCase):
 
         def tick(n):
             clock.now = n * 0.1
-            control.renew()
-            if n == 400:
+            if n < 400:
+                control.renew()
+            elif n == 400:
                 control.stop()
         sent, run = drive(vm.velocity_jog(reply(), 0, -20, control, OPEN), each=tick)
         self.assertEqual(run.reason, "stop")

@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass
 
 from . import vendor_home as vh
+from .errors import ScorbotError
 from .pacing import ID_RING, MAX_TRUSTED_LAG, PLANNER_PERIOD_S
 from .vendor_profile import VendorProfile
 
@@ -67,10 +68,13 @@ class JogControl:
         self.renewed = clock()
         self._messages_left = KEEP_ALIVE_MESSAGES
         self._lock = threading.Lock()
-        self._stop = threading.Event()
+        self._stop = False
+        self._ending = None
 
     def renew(self):
         with self._lock:
+            if self._ending is not None:
+                raise ScorbotError(f"The velocity jog is ending ({self._ending}); call stop()")
             self.renewed = self.clock()
             self._messages_left = KEEP_ALIVE_MESSAGES
 
@@ -79,18 +83,22 @@ class JogControl:
             self._messages_left -= 1       # renew during this message re-arms the next 300
 
     def stop(self):
-        self._stop.set()
+        with self._lock:
+            self._stop = True
 
-    def why_end(self):
-        """The reason to start the ramp-down now, or None."""
-        now = self.clock()
-        if self._stop.is_set():
-            return "stop"
-        if now - self.renewed > self.deadline_s:
-            return "deadline"
-        if self._messages_left <= 0:
-            return "keepalive"
-        return None
+    def check_end(self, reason=None):
+        """Commit to ending under the same lock that extends the jog."""
+        with self._lock:
+            if self._ending is None:
+                if reason is not None:
+                    self._ending = reason
+                elif self._stop:
+                    self._ending = "stop"
+                elif self.clock() - self.renewed > self.deadline_s:
+                    self._ending = "deadline"
+                elif self._messages_left <= 0:
+                    self._ending = "keepalive"
+            return self._ending
 
 
 @dataclass(frozen=True)
@@ -146,9 +154,10 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
     start = first.counts[axis]
     scale = slot(axis, speed)
     if first.emergency:
+        control.check_end("fault")
         raise vh.HomeError(vh.ERR_EMERGENCY, "emergency input active")
     if (scale > 0 and high <= 0) or (scale < 0 and low >= 0):
-        return JogRun(axis, speed, start, start, tuple(run.setp), "limit")      # already at the window's edge this way: send nothing
+        return JogRun(axis, speed, start, start, tuple(run.setp), control.check_end("limit"))
     reason = None
     try:
         tick = 0
@@ -157,12 +166,12 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
             following = tick * TICK_S
             braking = scale * (_curve(following) + 0.5 if following > ramp else 2 * _curve(following))
             if tick > 0 and not low <= math.trunc(braking) <= high:
-                reason = "limit"
+                reason = control.check_end("limit")
                 break
             control.tick()
             cmd = vh.CLEAR if settled and tick == 0 else vh.NOP
             yield from _step(run, axis, start, scale * _curve(tick * TICK_S), cmd)
-            reason = control.why_end()
+            reason = control.check_end()
             tick += 1
         requested = (tick - 1) * TICK_S
         end = requested + ramp if requested > ramp else 2 * requested
@@ -195,6 +204,7 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
             yield from run.send(vh.NOP)
             impact = impact or run.reply.impact
     except vh.HomeError as error:
+        control.check_end("stopped" if error.code == vh.ERR_STOPPED else "fault")
         # The legacy jog's stop: hold the newest reply's counts on every message (libdef.stopMov), whatever the replies say.
         # The first is a 47, which the controller takes at once, dropping the queued setpoints (LEDGER PL117): the arm
         # stays about where the reply says. Never move the hold on by the dropped setpoints (PL125).
@@ -224,3 +234,5 @@ def _step(run, axis, start, position, cmd=vh.NOP):
     reply = yield from run.send(cmd)
     if reply.impact:
         raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {reply.impact:#04x} during a jog", axis)
+    if not 0 <= reply.lag <= MAX_TRUSTED_LAG:
+        raise vh.HomeError(vh.ERR_BAD_REPLY, f"echo lag {reply.lag} outside 0 through {MAX_TRUSTED_LAG} during a jog", axis)

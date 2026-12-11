@@ -75,8 +75,8 @@ class VelocityJog:
         return self.final_state is not None or self._source.result is not None or self._source.error is not None
 
     def renew(self) -> None:
-        """Re-arm the 300-message keep-alive and ``deadline_s``. Sends nothing. Raises once the jog has ended by itself
-        (deadline, window edge, fault): call ``stop`` to collect the result."""
+        """Re-arm the 300-message keep-alive and ``deadline_s``. Sends nothing. Raises once the worker has committed
+        to ending the jog. Call ``stop`` to collect the result."""
         if self.done:
             raise ScorbotError(f"The velocity jog has ended ({self.reason or self._source.error}); call stop()")
         self._control.renew()

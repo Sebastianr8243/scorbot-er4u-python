@@ -41,10 +41,13 @@ Use an interactive Windows console. Press Enter at the Home prompt, then keep th
 | Hold `3` / `E` | Jog elbow toward positive / negative counts |
 | `G` / `H` | Open / close the gripper |
 | `+` / `-` | Set the next jog to 1, 2, 5, 10, 20, 30, 50, 75 or 100% (starts at 10%) |
-| Space | Stop the current velocity jog |
-| Esc | Stop the current velocity jog and disconnect |
+| Space | Ramp down a velocity jog or request a gripper stop |
+| Esc | Stop as with Space, then disconnect |
+| Ctrl+C | Request a stop and disconnect |
 
-Release the jog key to ramp down. Only one joint jog runs at a time. Key repeats renew it, so loss of repeats for 0.6 seconds starts the ramp down even if the release goes to another window. If a release was missed, tap and release that key before starting another jog with it. Wrist pitch and roll are disabled by `jog_joint()`.
+The input loop checks the held key's Windows virtual-key code and console focus about every 25 ms. Release that key or leave the console to start ramp-down. Hold the same key continuously to keep jogging within the vendor limits. After focus loss, release and press the key again. The 0.6-second watchdog starts ramp-down if the input loop stalls.
+
+Start the script from the console you intend to use. The focus check uses console focus records and the foreground window. In Windows Terminal, focus records distinguish tabs and panes that share a window. Movement keys pressed during a gripper move are discarded. Wrist pitch and roll are disabled by `jog_joint()`.
 
 ## If it goes wrong
 

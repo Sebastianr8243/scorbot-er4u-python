@@ -31,6 +31,24 @@ def lagged(depth, *, frozen=False, close_at=120, stop_at=None, lag=None, late=No
 
 
 class LagTests(unittest.TestCase):
+    def test_stale_reply_during_motion_enters_the_fault_stop_immediately(self):
+        for stale_at in (20, 125):  # cruise and ramp-down
+            with self.subTest(message=stale_at):
+                control = vm.JogControl(3.0, clock=Clock())
+                generator = vm.velocity_jog(reply(), 0, -100, control, OPEN)
+                out = next(generator)
+                for index in range(stale_at):
+                    if index == 120:
+                        control.stop()
+                    lag = vm.MAX_TRUSTED_LAG + 1 if index == stale_at - 1 else 0
+                    out = generator.send(vh.Reply(counts=out.setpoints, switches=0, now=0.0, echo=1, lag=lag))
+                self.assertEqual(out.cmd, vh.CLEAR)
+                self.assertTrue(out.aborting)
+                with self.assertRaises(vh.HomeError) as caught:
+                    while True:
+                        out = generator.send(reply())
+                self.assertEqual(caught.exception.code, vh.ERR_BAD_REPLY)
+
     def test_a_followed_full_speed_jog_closes_at_every_lag(self):
         for depth in (0, 8, 12, 16, 20):
             with self.subTest(lag=depth):
