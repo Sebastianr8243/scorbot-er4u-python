@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (clearer start here guide, 2026-12-11)
+
+- Updated `START_HERE_WINDOWS.md` with `.venv` `arm.py` commands, an early `--simulate` line, consistent Python 3.13 wording, Enter-to-confirm prompts, `device_file` vs. `pyusb` driver scope, and simulation-only LeRobot status.
+
 ## Unreleased (plain error messages, 2026-12-11)
 
 - Added `severity` (`refused`, `stopped`, `fault`) and per-severity numbered steps to `scorbot.faults.Guidance`, expanded `guidance_for` to cover vendor Home, move, stream, limit, USB, and stop errors, and wired `scripts/arm.py` and `scripts/keys.py` to print it.
