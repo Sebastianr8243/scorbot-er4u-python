@@ -126,10 +126,7 @@ class GripperMixin:
             if not trace_ok:
                 raise ScorbotError(self._fault)
             run = source.result
-            with self._stop_lock:
-                too_late = self._stop_event.is_set() and not run.stopped
-                self._stop_event.clear()
-            if too_late:
+            if self._take_late_stop(lambda: not run.stopped):
                 self._record("stop_too_late", joint="gripper")
             if run.stopped:
                 after = self._settled_after_stop(before)

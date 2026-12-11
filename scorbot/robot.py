@@ -792,6 +792,14 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 self._stream_resume_from = None
         return asked
 
+    def _take_late_stop(self, completed=None, *, keep_late: bool = False) -> bool:
+        """Check and clear the stop event atomically, preserving a late stop if requested."""
+        with self._stop_lock:
+            too_late = self._stop_event.is_set() and (completed is None or completed())
+            if not (keep_late and too_late):
+                self._stop_event.clear()
+        return too_late
+
     def preview_jog(self, joint: str, delta_degrees: float, *, speed: int = 10,
                     starting_signed_counts: dict[str, int] | None = None) -> dict:
         """Plan motor setpoints offline; this never opens USB or queues a command."""
@@ -902,14 +910,8 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 stopped = True
             finally:
                 self._move_thread = outer
-                with self._stop_lock:      # a stop landing between the check and the clear is kept
-                    too_late = self._stop_event.is_set() and not stopped
-                    if not ((homing or wrist_ok) and too_late):
-                        # In a coupled move (homing, pre-home, park), a stop that arrives as a
-                        # step closes, or while a wrist jog runs (its loop takes no stop event),
-                        # stays set so the next jog, or the end of the move, honours it.
-                        self._stop_event.clear()
-                if too_late:
+                # A stop while a homing step closes or a wrist jog runs stays set for the next check.
+                if self._take_late_stop(lambda: not stopped, keep_late=homing or wrist_ok):
                     # Asked for while the move was already being closed: nothing
                     # was cut short. Say so instead of dropping it silently.
                     self._record("stop_too_late", joint=joint)
@@ -1054,10 +1056,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                                                          dropped_packets=dropped)
             if not trace_ok:
                 raise ScorbotError(self._fault)
-            with self._stop_lock:
-                too_late = self._stop_event.is_set() and not source.result
-                self._stop_event.clear()
-            if too_late:
+            if self._take_late_stop(lambda: not source.result):
                 self._record("stop_too_late", joint="vendor_joint")
             if source.result:
                 self._enabled = False    # the abort switched the arm motors off
