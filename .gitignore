@@ -30,6 +30,19 @@ LESSONS.md
 .[c]laude/
 .agents/
 
+# Intelitek vendor files (DLLs, ini files, driver logs, lab bundles, USB captures): keep them in the
+# local checkout for reference, never commit them (the repo is public)
+*.[dD][lL][lL]
+*.[lL][iI][bB]
+[uU][sS][bB][cC].[iI][nN][iI]
+[eE][rR]4[cC][oO][nN][fF].[iI][nN][iI]
+Intelitek_*.LOG
+nov-logs/
+lab-info.zip
+lab-report.md
+*.pcap
+*.pcapng
+
 # Intelitek manuals: copyrighted; keep local, do not publish (see docs/manual/HARDWARE_REFERENCE.md)
 references/*.pdf
 .venv-lerobot/
