@@ -127,7 +127,10 @@ def stream_check(robot, home, args, target, ask):
         return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in MOTORS}
 
     initial = from_home(robot.get_state())
-    if any(abs(value) > ARRIVED_COUNTS for value in initial.values()):
+    robot._record("stream_pre_check", counts_from_home=initial, tolerance_counts=limits.DRIFT_COUNTS)
+    # The stream's own bound (start_stream refuses past it too, and logs it). The old 5 counts is the likely,
+    # unconfirmed, end of two 2026-12-11 runs that waited 10-36 s at the prompts with nothing logged.
+    if any(abs(value) > limits.DRIFT_COUNTS for value in initial.values()):
         raise ScorbotError(f"Arm moved from Home before the stream: {initial}")
     with robot.start_stream(travel_cap_deg=args.travel_cap_deg, lead_limit_deg=2.0,
                             speed_fraction=DEFAULT_SPEED_FRACTION) as stream:

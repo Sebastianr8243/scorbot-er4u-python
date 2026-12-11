@@ -52,6 +52,8 @@ class ArmScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("Trial result: PASSED", out)
         self.assertIn("stream_trace", {row["event"] for row in events})
+        check = [row for row in events if row["event"] == "stream_pre_check"]
+        self.assertEqual([row["tolerance_counts"] for row in check], [limits.DRIFT_COUNTS])
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):
