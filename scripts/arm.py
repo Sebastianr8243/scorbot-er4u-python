@@ -77,6 +77,14 @@ def jog(robot, joint, ask):
     jog_leg(robot, joint, "back", tuple(out), start)
 
 
+def record_end(robot, outcome, exc):
+    """Put why the session ended in the log, so a log alone says which check stopped it. Never raises."""
+    try:
+        robot._record("session_end", outcome=outcome, error=f"{type(exc).__name__}: {exc}")
+    except Exception:
+        pass   # the console line below still says it
+
+
 def answer_for(ask, prompt):
     try:
         return ask(prompt).strip()
@@ -103,13 +111,17 @@ def follow(stream, motor, target, hold_s):
 
 
 def stream_check(robot, home, args, target, ask):
-    if answer_for(ask, "If Home looked correct and travel is clear, type HOME_OK: ") != "HOME_OK":
-        raise OperatorDeclined("declined after Home")
+    answer = answer_for(ask, "If Home looked correct and travel is clear, type HOME_OK: ")
+    robot._record("stream_home_check", answer=answer, confirmed=answer == "HOME_OK")
+    if answer != "HOME_OK":
+        raise OperatorDeclined(f"declined after Home (typed {answer!r}, need HOME_OK)")
     motor = args.motor
     print(f"Stream {motor} to {target:+d} counts ({args.delta:+g} degree jog), hold, then return.")
     print("Clear the travel path and keep the physical emergency stop within reach.")
-    if answer_for(ask, "Type STREAM to confirm supervised motion: ") != "STREAM":
-        raise OperatorDeclined("declined before streaming")
+    answer = answer_for(ask, "Type STREAM to confirm supervised motion: ")
+    robot._record("stream_confirm", answer=answer, confirmed=answer == "STREAM")
+    if answer != "STREAM":
+        raise OperatorDeclined(f"declined before streaming (typed {answer!r}, need STREAM)")
 
     def from_home(state):
         return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in MOTORS}
@@ -199,11 +211,13 @@ def main(argv=None, ask=input):
             if args.stream:
                 stream_check(robot, home, args, target, ask)
     except OperatorDeclined as exc:
+        record_end(robot, "declined", exc)
         print(f"{label}: {exc}. Confirm the MOTORS LED is off.")
         print(f"Log: {log}")
         return EXIT_DECLINED
     except (Exception, KeyboardInterrupt) as exc:
         robot.request_stop()
+        record_end(robot, "stopped", exc)
         print(f"{label} STOPPED: {type(exc).__name__}: {exc}")
         print(format_guidance(guidance_for(str(exc))))
         print(f"Log: {log}")
