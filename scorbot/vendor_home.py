@@ -131,9 +131,14 @@ def position_vector(axis, delta):
     return {axis: delta, **table.get(axis, {})}
 
 
+def _accel_bound_seconds(distance, max_accel, *, accel, jerk):
+    ratio = float(max_accel) / float(distance)
+    return sqrt(1.5 / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
+
+
 def planner_duration_ms(distance, factor, *, max_speed=MAX_SPEED, max_accel=MAX_ACCEL, accel=0.3, jerk=0.3):
     """The DLL's move duration in ms for per-motor ``distance`` in counts (``FUN_10010896``, LEDGER PL97, section 3
-    of ``VENDOR_PLANNER_MOVE.md``); 0 when nothing moves. ``vendor_move`` uses it for ``MoveJoint`` too."""
+    of ``VENDOR_PLANNER_MOVE.md``); 0 when nothing moves. Also used by ``MoveJoint`` and ``JawMetric``."""
     distance = [abs(d) for d in distance]
     terms = [trunc(1.5 / ((1.0 - accel) * factor) * d) for d in distance]
     largest = max(terms, default=0)
@@ -143,8 +148,8 @@ def planner_duration_ms(distance, factor, *, max_speed=MAX_SPEED, max_accel=MAX_
     seconds = max(trunc(scale * t) // s for t, s in zip(terms, max_speed)) / scale + 0.001
     peak = 1.5 / ((1.0 - jerk) * (1.0 - accel) * seconds * seconds * accel)
     if any(trunc(peak * d) > a for d, a in zip(distance, max_accel)):
-        ratio = float(min(a for d, a in zip(distance, max_accel) if d)) / float(max(distance))
-        seconds = sqrt(1.5 / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
+        accel_limit = min(a for d, a in zip(distance, max_accel) if d)
+        seconds = _accel_bound_seconds(max(distance), accel_limit, accel=accel, jerk=jerk)
     return trunc(1000.0 * seconds + 1.0)
 
 

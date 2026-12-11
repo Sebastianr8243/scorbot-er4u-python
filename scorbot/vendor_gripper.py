@@ -20,7 +20,7 @@ flag ``+0x4a4``). Counts are the controller's (``raw24 - 0x7FFFFF``), as in ``ve
 """
 
 from dataclasses import dataclass
-from math import sqrt, trunc
+from math import trunc
 
 from . import vendor_home as vh
 from .pacing import PLANNER_PERIOD_S
@@ -38,10 +38,6 @@ MAX_ACCEL_COUNTS_S2 = 50000
 """``ER4Ax6.ini`` ``MaxAccel``, the gripper motor's; it sets every recorded gripper duration (PL56, PL100)."""
 SPEED_FACTOR = 1.0
 """``JawMetric`` stores 1.0 as the speed factor before it plans (``0x10018ba0``, PL100)."""
-CHECK_FACTOR = 1.5
-"""The DLL's 1.5 in its duration terms and acceleration check (PL55, PL56), as in ``vendor_move``."""
-SCALE_NUMERATOR = 0x7FFFFFF5
-"""The DLL scales its integer speed term by trunc(this / term) before dividing by MaxSpeed (PL97)."""
 TICK_SECONDS = PLANNER_PERIOD_S
 """The DLL planner's tick, ``PCPeriod`` x ``USBCPeriod``: a full stroke is 1011 ms, 43 ticks, on the vendor.
 Stack 2 sends one setpoint per message, so its own pacing sets the real duration."""
@@ -67,21 +63,10 @@ def metric_target_counts(mm: int) -> int:
 
 
 def duration_ms(distance: int) -> int:
-    """The DLL's duration for a gripper move of ``distance`` counts, in ms (PL100): 1011 for a full stroke.
-    The joint-move routine ``FUN_10010896`` (PL97, ``vendor_move.duration_ms``, not imported here: that module
-    is opt-in) for one motor: v = trunc(1.5 / ((1 - A) f) x D), T = trunc(c v) // MaxSpeed / c + 0.001 s with
-    c = trunc(0x7ffffff5 / v), lengthened by the acceleration check, returned as trunc(1000 T + 1)."""
-    accel, jerk, distance = DEFAULT_ACCEL_FRACTION, DEFAULT_JERK_FRACTION, abs(distance)
-    term = trunc(CHECK_FACTOR / ((1.0 - accel) * SPEED_FACTOR) * distance)
-    if term == 0:
-        return 0
-    scale = float(SCALE_NUMERATOR // term)
-    seconds = trunc(scale * term) // MAX_SPEED_COUNTS_S / scale + 0.001
-    peak = CHECK_FACTOR / ((1.0 - jerk) * (1.0 - accel) * seconds * seconds * accel)
-    if trunc(peak * distance) > MAX_ACCEL_COUNTS_S2:
-        ratio = float(MAX_ACCEL_COUNTS_S2) / float(distance)
-        seconds = sqrt(CHECK_FACTOR / ((1.0 - jerk) * (1.0 - accel) * ratio * accel))
-    return trunc(1000.0 * seconds + 1.0)
+    """The DLL's one-motor planner duration in ms (PL100): 1011 for a full stroke."""
+    return vh.planner_duration_ms((distance,), SPEED_FACTOR,
+                                  max_speed=(MAX_SPEED_COUNTS_S,), max_accel=(MAX_ACCEL_COUNTS_S2,),
+                                  accel=DEFAULT_ACCEL_FRACTION, jerk=DEFAULT_JERK_FRACTION)
 
 
 def setpoints(start: int, target: int) -> list[int]:
