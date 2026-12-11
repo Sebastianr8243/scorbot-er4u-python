@@ -264,10 +264,7 @@ class StreamMixin:
                         except Exception:
                             pass   # latched already; a log error must not skip the cleanup below
             self._stream = None
-            with self._stop_lock:
-                too_late = self._stop_event.is_set() and failure is None and result == 0
-                self._stop_event.clear()
-            if too_late:
+            if self._take_late_stop(lambda: failure is None and result == 0):
                 # As for a jog: the stream had already ended by itself, so the
                 # request cut nothing short. Say so instead of dropping it.
                 # Keep it on the ended stream too: a request that came after the

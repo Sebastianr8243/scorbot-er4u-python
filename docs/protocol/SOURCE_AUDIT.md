@@ -131,12 +131,10 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_gripper.RANGE_ENC`, `vendor_gripper.RANGE_MM` | 5000, 70 | vendor | `ROB_4u.ini` `RangeEnc` and `RangeMM`: the same in all six copies on the desk PC (five lab sets and the desk tree); `JawMetric` target = `RangeEnc` x mm / `RangeMM` | PL46, PL48, PL50. The arm PC's own `ROB_4u.ini` is still to be read (lab) |
 | `vendor_gripper.MAX_SPEED_COUNTS_S`, `vendor_gripper.MAX_ACCEL_COUNTS_S2` | 15000, 50000 | vendor | `ER4Ax6.ini` `[Speed]` `MaxSpeed` and `MaxAccel`, the gripper motor; with them the joint-move duration routine gives every recorded gripper duration (1011 ms full stroke, 764, 662, 382) and every setpoint of nine recorded calls exactly. Replaces the fitted 40.1 ticks, 0.264, 0.11 | `LEDGER.md` PL100 |
 | `vendor_gripper.SPEED_FACTOR` | 1.0 | vendor | `JawMetric` (`0x10018ba0`) stores 1.0 as the speed factor before planning | `LEDGER.md` PL100 |
-| `vendor_gripper.CHECK_FACTOR`, `vendor_gripper.SCALE_NUMERATOR` | 1.5, 0x7FFFFFF5 | vendor | the same DLL constants as `vendor_move.ACCEL_CHECK_FACTOR` and `vendor_move.SCALE_NUMERATOR` (copied: `vendor_move` is opt-in) | `LEDGER.md` PL97, PL100 |
 | `vendor_gripper.TICK_SECONDS` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | the DLL planner tick, `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms, a running sum from 0 at the `4F 20 53` message: a full stroke is 1011 ms on the vendor. Not used to pace: Stack 2 sends one setpoint per message at its own pace | `VENDOR_DLL_PROTOCOL.md` section 11, PL100 |
 | `vendor_move.TICK_SECONDS` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | the DLL planner tick added to the move clock once per message (`PCPeriod` x `USBCPeriod`); a running sum from 0 reproduces the recorded moves, `k` x tick does not (one count off on one message) | this PR's fixture |
 | `vendor_move.MILLIDEGREE_RADIANS` | 1.7453292519943296e-05 | vendor | the constant `SetJoints` multiplies its millidegree values by (lab DLL `0x10066098`) | `VENDOR_DLL_PROTOCOL.md` section 11 |
 | `vendor_move.MAX_ACCEL_COUNTS_S2` | 11000 | vendor | `ER4AxN.ini` `MaxAccel`, the five arm motors | PL56 |
-| `vendor_move.ACCEL_CHECK_FACTOR` | 1.5 | vendor | the DLL's constant at `0x10065d30` in its duration routine | PL55, PL56 |
 | `vendor_move.MAX_SPEED_COUNTS_S` | 6500 | vendor | `ER4AxN.ini MaxSpeed` for the five arm motors, counts/s; the per-axis term of the joint-move duration `FUN_10010896` | `LEDGER.md` PL55, PL97 |
 | `vendor_move.DEFAULT_SPEED_FACTOR` | 0.5 | vendor | The speed factor before any `Speed` call, set by the DLL's settings constructor `FUN_1001fc70`; reproduces the fixture's default-speed moves | `LEDGER.md` PL97 |
 | `vendor_move.SCALE_NUMERATOR` | 0x7FFFFFF5 | vendor | The DLL's integer scale for its speed terms in `FUN_10010896`, before dividing by MaxSpeed | `LEDGER.md` PL97 |
@@ -196,10 +194,6 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `limits.TRAVEL_CAP_DEG` | 180.0 | ours | lifted from 10 on 2026-10-06; the source model's limits bound travel | n/a |
 | `limits.DRIFT_COUNTS` | 20 | legacy | the legacy jog's 20-count settle loop (`libcomm.move_hips` and siblings, in `43b03b1`) | **unverified** |
 | `limits.STABLE_COUNTS` | 2 | ours | lab idle band | n/a |
-| `joint_move.MOTORS` | `source_model.MOTORS` | ours | alias | n/a |
-| `joint_move.JOINTS` | base, shoulder, elbow | ours | what a coupled move may be asked for (its arm motors are `limits.ARM_MOTORS`) | n/a |
-| `joint_move.PRIMARY_MIN_COUNTS` | 20 | ours | equals the legacy settle band, below which a jog cannot correct | n/a |
-| `joint_move.SLICE_DEG`, `joint_move.COUPLED_MIN_COUNTS`, `joint_move.FINAL_MIN_COUNTS`, `joint_move.STEP_LIMIT_COUNTS`, `joint_move.PROGRESS_CHECK_COUNTS`, `joint_move.PRE_HOME_STEP_DEG`, `joint_move.PRE_HOME_CAP_DEG`, `joint_move.PARK_MAX_PASSES`, `joint_move.ROLL_FAULT_COUNTS`, `joint_move._VECTORS` | see `joint_move.py` | ours | coupled-move slicing and fault limits | n/a |
 
 ### Geometry and calibration priors
 
