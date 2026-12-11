@@ -483,7 +483,7 @@ def filter(msg, setup):
 CONTROLLER_PERIOD = 0.035	# matches scorbot.pacing.CONTROLLER_PERIOD_S (PL134)
 LINK_DRAIN_PERIOD = 0.040	# Home queue drains above both measured periods: 24 ms (PL117), ~31 ms (PL126).
 CLEAR = 0x47	# During Home the write after a CLEAR follows at once, as SCORBASE's do (PL129).
-_link = {"last_write": None, "stop_check": None, "after_clear": False}
+_link = {"last_write": None, "stop_check": None, "after_clear": False, "clear_id": None}
 # perf_counter, not monotonic: before Python 3.13, Windows' monotonic steps in 15.6 ms ticks, so a 30 or 40 ms gap
 # came out 31 to 47 ms (#304). Its own name: tests that swap `time` for a stub with only `sleep` keep working.
 _clock = time.perf_counter
@@ -495,6 +495,7 @@ def set_stop_check(stop_check):
 def pace_reset():
 	_link["last_write"] = None
 	_link["after_clear"] = False
+	_link["clear_id"] = None
 	set_stop_check(None)
 
 def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_target=None):
@@ -522,6 +523,15 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 			from scorbot.pacing import ID_RING, echo_lag
 			# x carries the next ID. The shared buffer still holds the previous reply.
 			lag = echo_lag(x[0] - 1 or ID_RING, buffer)
+			clear_id = _link["clear_id"]
+			if clear_id is not None:
+				# The CLEAR emptied the queue: at most the messages sent since it are in flight, whatever the
+				# stale echo says. Holding them 40 ms preceded the 2026-12-11 replay (PL136).
+				since = (x[0] - 1 - clear_id) % ID_RING
+				if since >= queue_target:
+					_link["clear_id"] = None
+				elif lag is not None:
+					lag = builtins.min(lag, since + 1)	# + 1: the CLEAR itself
 			period = 0 if _link["after_clear"] or (lag is not None and lag < queue_target) else LINK_DRAIN_PERIOD
 		session_stop_check = _link["stop_check"]
 		elapsed = _clock() - last_write
@@ -536,6 +546,10 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 			remaining = builtins.min(remaining - delay, period - (_clock() - last_write))
 	_link["last_write"] = _clock()
 	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
+	if _link["after_clear"]:
+		_link["clear_id"] = x[0]
+	elif queue_target is None:
+		_link["clear_id"] = None
 	try:
 		epout.write(x, TIME_OUT_W)
 		time.sleep(write)

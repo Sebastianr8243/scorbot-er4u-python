@@ -292,10 +292,20 @@ class VendorHomeRunTests(unittest.TestCase):
                     self.assertEqual(wire.drops, 0)
                     self.assertLessEqual(source.lag_first, pacing.HOME_START_MAX_LAG)
                     self.assertLessEqual(max(wire.lags), 30)
-                    self.assertGreater(sum(15 <= lag <= 25 for lag in wire.lags), 0.8 * len(wire.lags))
-                    for data, lag, start, end in zip(wire.sent, wire.lags, wire.write_starts, wire.write_starts[1:]):
+                    # PL136: after a CLEAR the queue refills from empty, so those writes are left out of the band
+                    # and are not held by the stale pre-CLEAR echo.
+                    since_clear, refilling = None, []
+                    for data in wire.sent:
+                        refilling.append(since_clear is not None and since_clear < pacing.HOMING_BUFFERS)
+                        since_clear = 0 if data[4] == vh.CLEAR else None if since_clear is None else since_clear + 1
+                    steady = [lag for lag, r in zip(wire.lags, refilling) if not r]
+                    self.assertGreater(sum(15 <= lag <= 25 for lag in steady), 0.8 * len(steady))
+                    for data, lag, r, start, end in zip(wire.sent, wire.lags, refilling, wire.write_starts,
+                                                        wire.write_starts[1:]):
                         if data[4] == vh.CLEAR:
                             gap = 2 * USB_S       # HP11: the write after a CLEAR follows at once
+                        elif r:
+                            continue              # PL136: paced on the messages sent since the CLEAR
                         elif lag >= pacing.HOMING_BUFFERS:
                             gap = 0.040
                         else:
@@ -314,6 +324,21 @@ class VendorHomeRunTests(unittest.TestCase):
                         if data[4] == vh.CLEAR]
                 self.assertTrue(gaps)
                 self.assertLessEqual(max(gaps), 2 * USB_S + 1e-9, f"CLEAR-to-next gaps up to {max(gaps):.4f} s")
+
+    def test_writes_after_a_clear_are_not_held_by_the_stale_lag(self):
+        # PL136: a CLEAR empties the queue, but the next replies still echo pre-CLEAR IDs (lag ~20), so the
+        # drain wait held the second write after the CLEAR for 40 ms; the 2026-12-11 replay followed it.
+        # SCORBASE's gaps there stay under 29.4 ms (PL129).
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
+            with self.subTest(period_s=period_s):
+                source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+                wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
+                self.assertIsNone(source.error)
+                starts = wire.write_starts
+                gaps = [starts[i + k + 1] - starts[i + k] for i, data in enumerate(wire.sent)
+                        if data[4] == vh.CLEAR for k in (1, 2, 3) if i + k + 1 < len(starts)]
+                self.assertTrue(gaps)
+                self.assertLess(max(gaps), 0.030, f"post-CLEAR gaps up to {max(gaps):.4f} s")
 
     def test_calibrated_controller_completes_home_without_drops_or_replays(self):
         source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)

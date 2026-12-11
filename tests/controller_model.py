@@ -18,7 +18,7 @@ class ControllerModel:
 
     A zero period gives an immediate reply. The DLL trace tests apply to the
     plant on write while lagging only the echo, and the starvation tests can
-    defer CLEAR until it reaches the head of the queue.
+    defer CLEAR to the controller's next cycle, which then drops what queued before it.
     """
 
     def __init__(self, plant=None, first_id=0, *, period_s=CONTROLLER_PERIOD_S, usb_s=USB_S,
@@ -75,7 +75,13 @@ class ControllerModel:
                     break
                 self.next_take += self.period_s
                 continue
-            self._take(self.queue.popleft())
+            data = self.queue.popleft()
+            if self.defer_clear and any(item[4] == vh.CLEAR for item in self.queue):
+                # The arm takes a deferred CLEAR at its next cycle and drops what queued before it: on
+                # 2026-12-11 the echo went 174 -> 193 about 50 ms after a CLEAR sent at lag 19 (PL136).
+                while data[4] != vh.CLEAR:
+                    data = self.queue.popleft()
+            self._take(data)
             self.next_take += self.period_s
             if not self.queue and self.plant is not None and self.period_s and not self.apply_on_write:
                 for axis, (mode, drive) in enumerate(zip(self.plant.mode, self.plant.drive)):
