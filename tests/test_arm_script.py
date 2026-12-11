@@ -57,7 +57,7 @@ class ArmScriptTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):
-        for answers in (iter(["HOME", ""]), iter(["HOME", "HOME_OK", ""])):
+        for answers in (iter(["", "n"]), iter(["", "", "n"])):
             with patch.object(arm.SimulatedScorbot, "start_stream") as start:
                 code, out, _ = run(lambda _prompt, answers=answers: next(answers), "--stream")
             start.assert_not_called()
@@ -66,15 +66,15 @@ class ArmScriptTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_the_log_says_why_a_stream_session_ended(self):
         # 2026-12-11: a stream run ended after Home with no reason in the log (011741).
-        answers = iter(["HOME", "home_ok"])
+        answers = iter(["HOME", "nope"])
         code, out, events = run(lambda _prompt: next(answers), "--stream")
         self.assertEqual(code, 3, out)
-        self.assertIn({"answer": "home_ok", "confirmed": False},
+        self.assertIn({"answer": "nope", "confirmed": False},
                       [{k: row[k] for k in ("answer", "confirmed")} for row in events if row["event"] == "stream_home_check"])
         end = [row for row in events if row["event"] == "session_end"]
         self.assertEqual(len(end), 1, events)
         self.assertEqual(end[0]["outcome"], "declined")
-        self.assertIn("'home_ok', need HOME_OK", end[0]["error"])
+        self.assertIn("typed 'nope'", end[0]["error"])
 
     def test_the_log_says_why_a_session_stopped_on_an_error(self):
         with patch.object(arm.SimulatedScorbot, "vendor_home", side_effect=ScorbotError("command timed out")):
@@ -83,6 +83,26 @@ class ArmScriptTests(unittest.TestCase):
         end = [row for row in events if row["event"] == "session_end"]
         self.assertEqual([(row["outcome"], row["error"]) for row in end],
                          [("stopped", "ScorbotError: command timed out")])
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_enter_alone_runs_home_and_the_stream_and_logs_the_trial(self):
+        code, out, events = run(lambda _prompt: "", "--stream")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Trial result: PASSED", out)
+        self.assertEqual([row["passed"] for row in events if row["event"] == "stream_trial"], [True])
+
+    def test_the_old_words_still_confirm_in_any_case(self):
+        code, out, _ = run(lambda _prompt: "home")
+        self.assertEqual(code, 0, out)
+
+    def test_no_keyboard_never_homes(self):
+        def closed(_prompt):
+            raise EOFError
+        with patch.object(arm.SimulatedScorbot, "vendor_home") as home:
+            code, out, events = run(closed)
+        home.assert_not_called()
+        self.assertEqual(code, 3, out)
+        self.assertEqual([row["confirmed"] for row in events if row["event"] == "home_led_check"], [False])
 
     def test_ctrl_c_at_the_prompt_homes_nothing(self):
         def interrupt(_prompt):

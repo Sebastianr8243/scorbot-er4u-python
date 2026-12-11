@@ -89,7 +89,15 @@ def answer_for(ask, prompt):
     try:
         return ask(prompt).strip()
     except EOFError:
-        return ""
+        return None    # no keyboard (closed or piped input) is never a yes
+
+
+def confirm(robot, event, ask, prompt, word):
+    """Enter (or ``word``, any case) goes on; anything else, or no keyboard, cancels. Logs the answer."""
+    answer = answer_for(ask, f"{prompt} Press Enter to go, or type n then Enter to cancel: ")
+    confirmed = answer is not None and answer.upper() in ("", word)
+    robot._record(event, answer=answer, confirmed=confirmed)
+    return answer, confirmed
 
 
 def follow(stream, motor, target, hold_s):
@@ -111,17 +119,16 @@ def follow(stream, motor, target, hold_s):
 
 
 def stream_check(robot, home, args, target, ask):
-    answer = answer_for(ask, "If Home looked correct and travel is clear, type HOME_OK: ")
-    robot._record("stream_home_check", answer=answer, confirmed=answer == "HOME_OK")
-    if answer != "HOME_OK":
-        raise OperatorDeclined(f"declined after Home (typed {answer!r}, need HOME_OK)")
+    answer, ok = confirm(robot, "stream_home_check", ask, "Did Home look correct, with the travel path clear?",
+                         "HOME_OK")
+    if not ok:
+        raise OperatorDeclined(f"declined after Home (typed {answer!r})")
     motor = args.motor
     print(f"Stream {motor} to {target:+d} counts ({args.delta:+g} degree jog), hold, then return.")
     print("Clear the travel path and keep the physical emergency stop within reach.")
-    answer = answer_for(ask, "Type STREAM to confirm supervised motion: ")
-    robot._record("stream_confirm", answer=answer, confirmed=answer == "STREAM")
-    if answer != "STREAM":
-        raise OperatorDeclined(f"declined before streaming (typed {answer!r}, need STREAM)")
+    answer, ok = confirm(robot, "stream_confirm", ask, "Start the supervised stream?", "STREAM")
+    if not ok:
+        raise OperatorDeclined(f"declined before streaming (typed {answer!r})")
 
     def from_home(state):
         return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in MOTORS}
@@ -145,6 +152,8 @@ def stream_check(robot, home, args, target, ask):
         raise ScorbotError(f"Trial result: FAILED. Reached target: {reached}. Returned: {returned}. "
                            f"Final counts: {final}. Overshoot: {overshoot}. Other motor travel: {other_motion}. "
                            "Review the log before retrying.")
+    robot._record("stream_trial", passed=True, final_counts_from_home=final, overshoot=overshoot,
+                  other_motor_travel=other_motion)
     print(f"Trial result: PASSED. Final counts from Home: {final}.")
 
 
@@ -200,10 +209,9 @@ def main(argv=None, ask=input):
             print("Connected. Counts:", counts(robot))
             print("Controller version (72 reply, unknown if None):", getattr(robot, "controller_version", None))
             robot.enable()
-            answer = answer_for(ask, "If MOTORS and POWER are both green, jaws are empty, and the wrist "
-                                "and gripper path is clear, type HOME (hand on the red stop): ")
-            robot._record("home_led_check", answer=answer, confirmed=answer == "HOME")
-            if answer != "HOME":
+            _, ok = confirm(robot, "home_led_check", ask, "MOTORS and POWER green, jaws empty, wrist and gripper "
+                            "path clear, hand on the red stop? Home next.", "HOME")
+            if not ok:
                 raise OperatorDeclined("MOTORS and POWER LED check or Home declined")
             robot.vendor_home()
             home = robot.get_state()
