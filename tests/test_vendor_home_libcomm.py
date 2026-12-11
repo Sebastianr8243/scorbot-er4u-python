@@ -356,6 +356,29 @@ class VendorHomeRunTests(unittest.TestCase):
                         caught_up = caught_up or (echo - clear_id) % pacing.ID_RING < 128
                 self.assertGreater(zeros, 5)
 
+    def test_settle_polls_keep_the_held_target_until_the_zero(self):
+        # The polls before a 48 run in the old encoder frame: a 0 target there drives the joint (Mode S).
+        def target(data, motor):
+            return int.from_bytes(data[12 + 4 * motor:16 + 4 * motor], "little", signed=True)
+
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+        wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=0.031, defer_clear=True))
+        self.assertIsNone(source.error)
+        checked = 0
+        for index, data in enumerate(wire.sent):
+            if data[4] != vh.SET_POSITION:
+                continue
+            start = index - 1
+            while start > 0 and wire.sent[start][4] == vh.NOP:
+                start -= 1
+            for motor in range(6):
+                if data[5] >> motor & 1:
+                    held = target(wire.sent[start], motor)
+                    for poll in wire.sent[start + 1:index]:
+                        self.assertEqual(target(poll, motor), held, f"poll id {poll[0]} before 48 id {data[0]}")
+                        checked += 1
+        self.assertGreater(checked, 0)
+
     def test_calibrated_controller_completes_home_without_drops_or_replays(self):
         source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
         wire, results = self.run_draining(source, wire=ControllerModel(Plant(), 10))

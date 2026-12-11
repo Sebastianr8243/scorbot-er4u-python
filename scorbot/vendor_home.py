@@ -298,18 +298,25 @@ class _Run:
     def settle(self, axis=None):
         """Poll until the echo reaches the last message sent before this call, as SCORBASE does before every
         ``48`` that follows a ``47`` (40 of 40, PL137). A ``48`` sent before the controller has taken the CLEAR
-        preceded the 2026-12-11 replay of pre-zero setpoints. Bounded by the axis's ``MaxTime``."""
+        preceded the 2026-12-11 replay of pre-zero setpoints. Bounded by the axis's ``MaxTime`` and ``SETTLE_MAX_POLLS``."""
         polls = 0
-        while self.reply.lag is None or self.reply.lag > polls:
+        # A reply with no readable echo keeps the previous lag, so it proves nothing: poll again.
+        while self.reply.echo == 0 or self.reply.lag is None or self.reply.lag > polls:
+            if polls >= SETTLE_MAX_POLLS:
+                raise HomeError(ERR_TIMEOUT, "the controller did not echo the CLEAR before a zero", axis)
             yield from self.cycle()
             if axis is not None:
                 self.check_time(axis)
             polls += 1
-            if polls > SETTLE_MAX_POLLS:
-                break
 
-    def zero(self, mask, axis=None):
+    def zero(self, mask, axis=None, *, target_zero=False):
+        """Settle, then ``48``. With ``target_zero`` the masked setpoints go to 0 only in the ``48`` itself: polls
+        carrying 0 in the old encoder frame would drive the joint before it is zeroed."""
         yield from self.settle(axis)
+        if target_zero:
+            for motor in range(6):
+                if mask >> motor & 1:
+                    self.setp[motor] = 0
         yield from self.send(SET_POSITION, mask)
 
     def hold(self):
@@ -530,9 +537,7 @@ class _Run:
         zero_order = {SHOULDER: (ELBOW, WRIST_M1, WRIST_M2, SHOULDER), ELBOW: (WRIST_M1, WRIST_M2, ELBOW),
                       WRIST_M1: (WRIST_M2, WRIST_M1), WRIST_M2: (WRIST_M1, WRIST_M2)}.get(a, (a,))
         for motor in zero_order:
-            if newer:
-                self.setp[motor] = 0
-            yield from self.zero(1 << motor, a)
+            yield from self.zero(1 << motor, a, target_zero=newer)
             if newer:
                 # Let the controller consume the zero before clearing, even if the link reports no lag.
                 yield from self.drain(a)
@@ -586,8 +591,7 @@ class _Run:
         if self.version < 9:
             yield from self.send(MODE, 0x3F, MODE_T)
         for a in range(6):
-            self.setp[a] = 0
-            yield from self.zero(1 << a)
+            yield from self.zero(1 << a, target_zero=True)
             yield from self.wait(1)
             yield from self.send(CLEAR)
             yield from self.send(MODE, 1 << a, MODE_S)

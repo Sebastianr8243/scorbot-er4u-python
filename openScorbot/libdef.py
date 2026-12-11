@@ -549,7 +549,11 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 	_link["last_write"] = _clock()
 	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
 	if _link["after_clear"]:
-		_link["clear_id"] = x[0]
+		# Only with room below the drop: a CLEAR that keeps a deep queue plus its followers must stay under it.
+		from scorbot.pacing import ID_RING, MAX_TRUSTED_LAG, echo_lag
+		clear_lag = echo_lag(x[0] - 1 or ID_RING, buffer)
+		fits = clear_lag is not None and clear_lag + 1 + CLEAR_FOLLOW_WRITES <= MAX_TRUSTED_LAG
+		_link["clear_id"] = x[0] if fits else None
 	elif queue_target is None:
 		_link["clear_id"] = None
 	try:
