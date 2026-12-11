@@ -53,10 +53,10 @@ _LEADING_CODE_RE = re.compile(r"^(\d+): (.*)$", re.DOTALL)
 
 _CODE_RULES = {
     14: ("home_stopped", "stopped", "Home stopped",
-         "Home was stopped from outside (pendant Abort, a stop request, or session cancel)."),
+         "Home was stopped from outside (pendant Abort, a stop request, or session cancel). The motors were switched off."),
     201: ("impact", "fault", "Impact on a joint",
           "The controller flagged an impact: probably a collision or a stall on the named joint. On "
-          "2026-12-10 the cause was a stale setpoint replayed after a CLEAR (fixed in PR #266)."),
+          "2026-12-10 and 2026-12-11 the cause was the controller replaying old messages after a CLEAR or zero."),
     300: ("emergency", "fault", "Emergency stop active",
           "The controller's emergency input bit turned on (probably the emergency stop was pressed); "
           "the session latched and queued motors off."),
@@ -99,7 +99,7 @@ _RULES = (
      "or unconfirmed end), or homing travelled too far."),
     ("home_stopped", r"\berror 14\b|pendant abort pressed|the session was cancelled",
      "stopped", "Home stopped",
-     "Home was stopped from outside (pendant Abort, a stop request, or session cancel)."),
+     "Home was stopped from outside (pendant Abort, a stop request, or session cancel). The motors were switched off."),
     ("emergency", r"\b300:\s|\berror 300\b|emergency input active|reports an emergency stop",
      "fault", "Emergency stop active",
      "The controller's emergency input bit turned on (probably the emergency stop was pressed); "
@@ -107,7 +107,7 @@ _RULES = (
     ("impact", r"\b201:\s|error 201|impact flag|impactdetect|collision flag",
      "fault", "Impact on a joint",
      "The controller flagged an impact: probably a collision or a stall on the named joint. On "
-     "2026-12-10 the cause was a stale setpoint replayed after a CLEAR (fixed in PR #266)."),
+     "2026-12-10 and 2026-12-11 the cause was the controller replaying old messages after a CLEAR or zero."),
     ("bad_reply", r"\b575:\s|\berror 575\b|unreadable reply|no readable reply",
      "fault", "Unreadable controller reply",
      "A USB reply packet could not be decoded or had an invalid echo lag, so the controller's "
