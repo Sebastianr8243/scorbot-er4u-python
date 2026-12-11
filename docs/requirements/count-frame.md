@@ -47,7 +47,7 @@ low, on both sides of zero: sign byte 128 is count `L + 1` and was sent as `L`; 
 ## Checks with 65535 wrap logic (CT09 and after)
 | Check | Status |
 |---|---|
-| `calibration.signed_count_delta` | Fixed: modulus 65536 (CT09). Every caller passes low words and stays as it is: `scripts/bring_up.py` (3), `homing.py`, `joint_move.py`, `streaming.py`, `stream_control.py`, `robot.py`, `policy_arm.py`, `gripper.py`, `lab/session.py`, `session/analysis.py`, `scripts/fit_calibration.py`, `home_trace_report.py`, `hand_sweep_report.py`, `lab_day.py`. Exact for moves under 32767 counts between the two samples. |
+| `calibration.signed_count_delta` | Fixed: modulus 65536 (CT09). Every caller passes low words and stays as it is: `scripts/bring_up.py` (3), `homing.py`, `streaming.py`, `stream_control.py`, `robot.py`, `policy_arm.py`, `gripper.py`, `lab/session.py`, `session/analysis.py`, `scripts/fit_calibration.py`, `home_trace_report.py`, `hand_sweep_report.py`, `lab_day.py`. Exact for moves under 32767 counts between the two samples. |
 | `streaming.py` absolute setpoint range | Fixed: the 24-bit range (CT08). |
 | `robot.preview_jog` starting counts | Fixed to -65535..65536 (CT11): the legacy jog pair's range, not the controller's. |
 | `simulated.py` count range | Fixed: 24-bit (CT12). |

@@ -15,7 +15,7 @@ import threading
 import traceback
 import warnings
 
-from . import joint_move, limits, nominal, vendor_model
+from . import limits, nominal, vendor_model
 from .calibration import load_calibration, signed_count_delta
 from .errors import MotionStopped, ScorbotError, _WorkerCrashed
 from .gripper import GripperMixin, GripperMove  # noqa: F401  (GripperMove stays importable from here)
@@ -152,8 +152,6 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         self._trace = None
         self._last_state_index = 0
         self._home_counts = None
-        self._prehome_travel = dict.fromkeys(joint_move.JOINTS, 0.0)
-        self._prehome_run = None
         self._motion_lock = threading.RLock()
         self._move_thread = None    # the thread whose joint move is on the wire (see _refuse_if_moving)
         self._state_lock = threading.Lock()
@@ -398,7 +396,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         self._vendor_joint_target = None
         self._vendor_joint_hold = None
         self._idle_hold = None
-        self._reset_prehome()
+        self._stream_resume_from = None
         self._queue_fault_off()
 
     def _queue_fault_off(self, *, force: bool = False) -> None:
@@ -780,16 +778,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
             self._enabled = False
             self._homed = False
             self._home_counts = None
-            self._reset_prehome(keep_travel=True)
-
-    def _reset_prehome(self, *, keep_travel: bool = False) -> None:
-        """Forget the pre-home phase's cumulative target and, unless ``keep_travel``, its
-        travel. The travel bounds the whole session: disabling the motors drops the target
-        (the arm may sag or be moved) but must not reopen the cap."""
-        self._stream_resume_from = None
-        if not keep_travel:
-            self._prehome_travel = dict.fromkeys(joint_move.JOINTS, 0.0)
-        self._prehome_run = None
+            self._stream_resume_from = None
 
     def _consume_stop(self) -> bool:
         """Whether a stop was asked for, clearing it: one step, so a stop that lands in

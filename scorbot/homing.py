@@ -80,7 +80,7 @@ class HomingMixin:
                     raise ScorbotError(self._fault) from exc
             self._home_counts = counts.copy()
             self._homed = True
-            self._reset_prehome()
+            self._stream_resume_from = None
             self._record("home_complete", state=asdict(self._motion_state()))
 
     def _record_home_trace(self, trace, *, failing: bool, joint: str = "home") -> None:
@@ -235,7 +235,7 @@ class HomingMixin:
                 self._homed = True
                 self._gripper_homed = True       # the vendor Home zeroes the gripper (48); the others do not
                 self._vendor_joint_target = ()   # lazily use the vendor's home joints on the first opt-in move
-                self._reset_prehome()
+                self._stream_resume_from = None
                 result = source.result
                 self._record("home_complete", method="vendor", wrist_homed=True, gripper_homed=True,
                              axes=[vendor_home_port.NAMES[a] for a in result.axes_done],
