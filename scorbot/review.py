@@ -6,6 +6,9 @@ the motion was safe or accurate; that is the operator's physical review.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from .faults import format_guidance, guidance_for
 from .pacing import echo_lag
 from .vendor_home import CLEAR
@@ -18,6 +21,17 @@ QUEUE_DROP_LAG = 51       # controller drops its queue at about this lag
 LAG_WARNING_MIN = 45      # lag in [45, 51) warns without failing
 CLEAR_GAP_LIMIT_MS = 20   # write after CLEAR should follow at once (rule from PR #266); host clock ticks every 15.6 ms
 
+
+def read_rows(path: str | Path) -> list[dict]:
+    """Read a UTF-8 JSONL file into a list of dicts, skipping blank lines."""
+    rows = []
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{number}: invalid JSON") from exc
+    return rows
 
 
 def _row_problems(rows: list[dict]):
@@ -74,9 +88,9 @@ def _review_jog(n: int, rows_n: dict[str, dict]):
     planned = result.get("planned") or {}
     measured = result.get("measured") or {}
     for motor in JOINTS:
-        value = measured.get(motor)
         if motor not in measured:
             continue
+        value = measured[motor]
         if value is None:
             problems.append(f"jog {n}: {motor} count change is ambiguous")
         elif motor in planned:
@@ -210,9 +224,8 @@ def home_run_report(rows: list[dict]) -> dict:
                         "(write after CLEAR should follow at once (rule from PR #266); "
                         "log clock has 15.6 ms resolution)")
 
-    for row in rows:
-        if row.get("event") == "sync_worker_crashed":
-            problems.append(f"sync worker crashed: {row.get('error')}")
+    problems.extend(f"sync worker crashed: {row.get('error')}"
+                    for row in rows if row.get("event") == "sync_worker_crashed")
 
     verdict = "PASS" if all(p.startswith("warning:") for p in problems) else "FAIL"
     return {

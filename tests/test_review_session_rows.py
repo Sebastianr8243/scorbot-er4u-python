@@ -4,9 +4,12 @@ A clean review is what lets an operator move on from a lab log, so each message 
 before the function is split into helpers.
 """
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from scorbot.review import review_session_rows
+from scorbot.review import read_rows, review_session_rows
 
 LED_ROWS = [
     {"type": "led_observation", "step": "after_connect"},
@@ -176,6 +179,19 @@ class JogProblems(unittest.TestCase):
     def test_each_jog_is_reported_under_its_own_number(self):
         rows = jog(2, {"base": 5}, {"base": None}) + jog(1, {"base": 5}, {"base": -5})
         self.assertEqual(problems(rows), ["jog 1: base moved opposite to the plan", "jog 2: base count change is ambiguous"])
+
+
+class ReadRowsTests(unittest.TestCase):
+    def test_skips_blank_lines_and_reports_invalid_json_with_line_number(self):
+        with tempfile.TemporaryDirectory() as directory:
+            good = Path(directory) / "good.jsonl"
+            good.write_text("\n" + json.dumps({"a": 1}) + "\n   \n" + json.dumps({"b": 2}) + "\n",
+                            encoding="utf-8")
+            self.assertEqual(read_rows(good), [{"a": 1}, {"b": 2}])
+            bad = Path(directory) / "bad.jsonl"
+            bad.write_text('{"a": 1}\n\n{broken\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, r"bad\.jsonl:3: invalid JSON"):
+                read_rows(bad)
 
 
 if __name__ == "__main__":
