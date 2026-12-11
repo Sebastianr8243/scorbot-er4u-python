@@ -43,7 +43,6 @@ VEC_POS = conf.readData("general", "VEC_POS")
 MAX_COUNT = conf.readData("general", "MAX_COUNT")
 MSG_LEN = conf.readData("general", "MSG_LEN")
 TIME_OUT_W = conf.readData("general", "TIME_OUT_W")
-TIME_OUT_R = conf.readData("general", "TIME_OUT_R")	# once: a file read per reply sat in the write-to-read gap (#304)
 # Reference angle, the starting point after home.
 angRef = conf.readData("general", "angRef")
 posRef = []
@@ -539,16 +538,16 @@ def check(x,epout,epin,buffer, write,read, *, stop_check=None, queue_target=None
 	_link["after_clear"] = queue_target is not None and x[4] == CLEAR
 	try:
 		epout.write(x, TIME_OUT_W)
-		if write:
-			time.sleep(write)
+		time.sleep(write)
 	except Exception as exc:
 		raise RuntimeError(f"USB write failed: {exc}") from exc
 	try:
-		size = epin.read(buffer, TIME_OUT_R)
+		# Read per reply as before #305: with it cached and no sleep(0), the read after a CLEAR came back
+		# partial on the arm (#304, PL135). Keep this write-to-read gap until the cause is known.
+		size = epin.read(buffer, conf.readData('general','TIME_OUT_R'))
 		if size != len(buffer):
 			raise ValueError(f"expected {len(buffer)} bytes, got {size}")
-		if read:	# no sleep(0) yield after a CLEAR (#304)
-			time.sleep(read)
+		time.sleep(read)
 	except Exception as exc:
 		raise RuntimeError(f"USB read failed: {exc}") from exc
 
