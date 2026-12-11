@@ -271,6 +271,9 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         if slow:
             warnings.warn(slow, RuntimeWarning, stacklevel=2)
             self._record("slow_sleep", message=slow)
+        # #304: which Python, and how fine its clocks are (monotonic steps 15.6 ms on Windows before 3.13).
+        self._record("host_clock", python=sys.version, clocks={
+            name: vars(time.get_clock_info(name)) for name in ("monotonic", "perf_counter")})
         usb = self._import_usb() if self.transport == "pyusb" else None
 
         self._legacy("conf").setup()
@@ -924,7 +927,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
                 if trace is not None:
                     packets, dropped = trace.stop()
                     trace_ok = self._record_after_motion("motion_trace", joint=joint, packets=packets,
-                                                         dropped_packets=dropped)
+                                                         dropped_packets=dropped, failed_calls=trace.failed_calls)
             if not trace_ok:
                 raise ScorbotError(self._fault)
             if stopped:

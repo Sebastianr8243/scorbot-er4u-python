@@ -293,7 +293,13 @@ class VendorHomeRunTests(unittest.TestCase):
                     self.assertLessEqual(source.lag_first, pacing.HOME_START_MAX_LAG)
                     self.assertLessEqual(max(wire.lags), 30)
                     self.assertGreater(sum(15 <= lag <= 25 for lag in wire.lags), 0.8 * len(wire.lags))
+                    since_clear = None
                     for data, lag, start, end in zip(wire.sent, wire.lags, wire.write_starts, wire.write_starts[1:]):
+                        follows = since_clear is not None and since_clear < self.libdef.CLEAR_FOLLOW_WRITES - 1
+                        since_clear = 0 if data[4] == vh.CLEAR else None if since_clear is None else since_clear + 1
+                        if follows:
+                            self.assertLess(end - start, 0.030)   # PL136: not held on the stale echo
+                            continue
                         if data[4] == vh.CLEAR:
                             gap = 2 * USB_S       # HP11: the write after a CLEAR follows at once
                         elif lag >= pacing.HOMING_BUFFERS:
@@ -314,6 +320,64 @@ class VendorHomeRunTests(unittest.TestCase):
                         if data[4] == vh.CLEAR]
                 self.assertTrue(gaps)
                 self.assertLessEqual(max(gaps), 2 * USB_S + 1e-9, f"CLEAR-to-next gaps up to {max(gaps):.4f} s")
+
+    def test_writes_after_a_clear_are_not_held_by_the_stale_lag(self):
+        # PL136: a CLEAR empties the queue, but the next replies still echo pre-CLEAR IDs (lag ~20), so the
+        # drain wait held the second write after the CLEAR for 40 ms; the 2026-12-11 replay followed it.
+        # SCORBASE's gaps there stay under 29.4 ms (PL129).
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
+            with self.subTest(period_s=period_s):
+                source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+                wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
+                self.assertIsNone(source.error)
+                starts = wire.write_starts
+                gaps = [starts[i + k + 1] - starts[i + k] for i, data in enumerate(wire.sent)
+                        if data[4] == vh.CLEAR for k in (1, 2, 3) if i + k + 1 < len(starts)]
+                self.assertTrue(gaps)
+                self.assertLess(max(gaps), 0.030, f"post-CLEAR gaps up to {max(gaps):.4f} s")
+
+    def test_a_zero_waits_for_the_clear_to_be_echoed(self):
+        # PL137: SCORBASE polls before every 48 that follows a 47 until the echo reaches the 47 (40 of 40);
+        # on 2026-12-11 ours sent the 48 1.3 ms after the 47, before the catch-up, and the replay followed.
+        for period_s in (CONTROLLER_PERIOD_S, 0.031):
+            with self.subTest(period_s=period_s):
+                source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+                wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=period_s, defer_clear=True))
+                self.assertIsNone(source.error)
+                zeros, clear_id, caught_up = 0, None, True
+                for data, lag in zip(wire.sent, wire.lags):
+                    if data[4] == vh.SET_POSITION and clear_id is not None:
+                        self.assertTrue(caught_up, f"48 id {data[0]} sent before CLEAR id {clear_id} was echoed")
+                        zeros += 1
+                    if data[4] == vh.CLEAR:
+                        clear_id, caught_up = data[0], False
+                    elif clear_id is not None:
+                        echo = (data[0] - lag) % pacing.ID_RING or pacing.ID_RING
+                        caught_up = caught_up or (echo - clear_id) % pacing.ID_RING < 128
+                self.assertGreater(zeros, 5)
+
+    def test_settle_polls_keep_the_held_target_until_the_zero(self):
+        # The polls before a 48 run in the old encoder frame: a 0 target there drives the joint (Mode S).
+        def target(data, motor):
+            return int.from_bytes(data[12 + 4 * motor:16 + 4 * motor], "little", signed=True)
+
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
+        wire, _ = self.run_draining(source, wire=ControllerModel(Plant(), 10, period_s=0.031, defer_clear=True))
+        self.assertIsNone(source.error)
+        checked = 0
+        for index, data in enumerate(wire.sent):
+            if data[4] != vh.SET_POSITION:
+                continue
+            start = index - 1
+            while start > 0 and wire.sent[start][4] == vh.NOP:
+                start -= 1
+            for motor in range(6):
+                if data[5] >> motor & 1:
+                    held = target(wire.sent[start], motor)
+                    for poll in wire.sent[start + 1:index]:
+                        self.assertEqual(target(poll, motor), held, f"poll id {poll[0]} before 48 id {data[0]}")
+                        checked += 1
+        self.assertGreater(checked, 0)
 
     def test_calibrated_controller_completes_home_without_drops_or_replays(self):
         source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)

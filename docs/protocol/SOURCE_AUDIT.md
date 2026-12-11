@@ -69,9 +69,9 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `transport.probe.CONNECT_WARNING` | text | ours | operator warning text | n/a |
 | `robot.VID`, `robot.PID` | `0x09F1`, `0x0007` | vendor | the controller's USB descriptor | `BRING_UP_SEQUENCE.md` step 1; `ULPGC_THESIS_FINDINGS.md` |
 | `pacing.ID_RING` | 255 | legacy | IDs run 1 to 255 (`libdef.countByte1`); the DLL wraps with 255 in its ID arithmetic in two places and 256 in one | `VENDOR_DLL_PROTOCOL.md` section 3 |
-| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 30 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
+| `pacing.MAX_TRUSTED_LAG` | 50 | ours | the largest reply lag the joint-move and jog lead checks believe; above it they fault (the controller dropped its backlog at about 51; a controller slower than the 35 ms paced wait can legitimately pass 21) | PL118, PL117, PL125 |
 | `pacing.QUEUE_LIMIT` | 45 | vendor | `Buffers` | PL03 |
-| `pacing.CONTROLLER_PERIOD_S` | 0.030 s | ours | minimum gap for all writes from connect onward while no stop is pending, above the measured 23.8 to 23.9 ms controller cycle (also `libdef.CONTROLLER_PERIOD`) | PL117, PL126 |
+| `pacing.CONTROLLER_PERIOD_S` | 0.035 s | ours | minimum gap for all writes from connect onward while no stop is pending, above the measured 23.8 to 23.9 ms controller cycle and the ~31 ms PL126 period (also `libdef.CONTROLLER_PERIOD`); 0.030 s until #304, which ran 31-47 ms on the coarse clock | PL117, PL126, PL134 |
 | `pacing.HOME_START_MAX_LAG` | 3 messages | ours | maximum lag accepted on the first reply the vendor Home worker sees | CQ04, PL126 |
 | `pacing.HOMING_BUFFERS` | 20 | vendor | `HomingBuffers`: the queue limit while homing | PL03, PL116 |
 | `pacing.MOTION_BUFFERS` | 4 | vendor | `ManualBuffers`: the queue kept during a vendor joint move (not `Buffers` 45: the backlog dropped at about 51) | PL130 |
@@ -103,6 +103,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `state.COLLISION_MOTORS` | names for bits 0-7 | ours | labels; bit-per-motor reading from the ULPGC thesis p. 57 | `ULPGC_THESIS_FINDINGS.md` |
 | `vendor_home.ZERO24` | `0x7FFFFF` | vendor | count = raw24 - `0x7FFFFF` (`0x1000b160`) | `VENDOR_DLL_PROTOCOL.md` section 6 |
 | `vendor_home.REPLY_MIN_LENGTH` | 60 | ours | the last byte decoded is the impact byte 59 | n/a |
+| `vendor_home.SETTLE_MAX_POLLS` | 60 | ours | most polls before a `48` while waiting for the echo to reach the preceding `47`; SCORBASE needed 3 to 22 | PL137 |
 
 ### Vendor Home (`vendor_home.py`)
 

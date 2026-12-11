@@ -36,6 +36,8 @@ UNUSED_SLOT = 0
 """Unused setpoint slots 6 and 7: raw zero bytes in every PL51 OUT packet."""
 
 NOP, CLEAR, MODE, SLAVE, MOVE, SET_POSITION = 0x0D, 0x47, 0x4F, 0x4C, 0x4D, 0x48
+SETTLE_MAX_POLLS = 60
+"""Most polls ``settle`` sends before a ``48`` (SCORBASE needed 3 to 22, PL137; the controller drops its queue at ~51)."""
 CONTROL_OFF, MOTORS = 0x73, 0x42
 MODE_T, MODE_H, MODE_S = 0x54, 0x48, 0x53
 
@@ -293,6 +295,30 @@ class _Run:
                 pending -= (self.reply.echo - echo) % ID_RING
                 echo = self.reply.echo
 
+    def settle(self, axis=None):
+        """Poll until the echo reaches the last message sent before this call, as SCORBASE does before every
+        ``48`` that follows a ``47`` (40 of 40, PL137). A ``48`` sent before the controller has taken the CLEAR
+        preceded the 2026-12-11 replay of pre-zero setpoints. Bounded by the axis's ``MaxTime`` and ``SETTLE_MAX_POLLS``."""
+        polls = 0
+        # A reply with no readable echo keeps the previous lag, so it proves nothing: poll again.
+        while self.reply.echo == 0 or self.reply.lag is None or self.reply.lag > polls:
+            if polls >= SETTLE_MAX_POLLS:
+                raise HomeError(ERR_TIMEOUT, "the controller did not echo the CLEAR before a zero", axis)
+            yield from self.cycle()
+            if axis is not None:
+                self.check_time(axis)
+            polls += 1
+
+    def zero(self, mask, axis=None, *, target_zero=False):
+        """Settle, then ``48``. With ``target_zero`` the masked setpoints go to 0 only in the ``48`` itself: polls
+        carrying 0 in the old encoder frame would drive the joint before it is zeroed."""
+        yield from self.settle(axis)
+        if target_zero:
+            for motor in range(6):
+                if mask >> motor & 1:
+                    self.setp[motor] = 0
+        yield from self.send(SET_POSITION, mask)
+
     def hold(self):
         self.setp = list(self.reply.counts)
 
@@ -511,9 +537,7 @@ class _Run:
         zero_order = {SHOULDER: (ELBOW, WRIST_M1, WRIST_M2, SHOULDER), ELBOW: (WRIST_M1, WRIST_M2, ELBOW),
                       WRIST_M1: (WRIST_M2, WRIST_M1), WRIST_M2: (WRIST_M1, WRIST_M2)}.get(a, (a,))
         for motor in zero_order:
-            if newer:
-                self.setp[motor] = 0
-            yield from self.send(SET_POSITION, 1 << motor)
+            yield from self.zero(1 << motor, a, target_zero=newer)
             if newer:
                 # Let the controller consume the zero before clearing, even if the link reports no lag.
                 yield from self.drain(a)
@@ -535,7 +559,7 @@ class _Run:
             yield from self.slave_pairs(a)
         yield from self.COARSE[AXES[a].type](self, a)
         if AXES[a].type == 17:
-            yield from self.send(SET_POSITION, 1 << a)
+            yield from self.zero(1 << a, a)
             yield from self.wait(20)
         else:
             if fine:
@@ -549,7 +573,7 @@ class _Run:
         yield from self.axis(SHOULDER, slave=False, fine=False, offset=0)
         yield from self.axis(ELBOW, slave=False, fine=False, offset=0)
         yield from self.gripper_drive(-AXES[GRIPPER].velocity)
-        yield from self.send(SET_POSITION, 1 << GRIPPER)
+        yield from self.zero(1 << GRIPPER)
         yield from self.wait(20)
         yield from self.axis(WRIST_M2, slave=False, fine=False, offset=AXES[WRIST_M2].offset)
         yield from self.axis(WRIST_M1, slave=False, fine=False, offset=0)
@@ -567,8 +591,7 @@ class _Run:
         if self.version < 9:
             yield from self.send(MODE, 0x3F, MODE_T)
         for a in range(6):
-            self.setp[a] = 0
-            yield from self.send(SET_POSITION, 1 << a)
+            yield from self.zero(1 << a, target_zero=True)
             yield from self.wait(1)
             yield from self.send(CLEAR)
             yield from self.send(MODE, 1 << a, MODE_S)
