@@ -223,6 +223,64 @@ class FailureTests(Case):
         self.assertEqual([p[5] for p in tail[1:7]], [1 << n for n in range(6)])
         self.assertTrue(all(p[8:12] == bytes(4) for p in tail[1:7]))
 
+    def test_a_replay_after_the_shoulder_zero_holds_before_impact(self):
+        plant = Plant()
+        original_reply = plant.reply
+        detection_counts = (91, 0, -33, 42, -51, 60)
+        since_zero = None
+        replay_index = None
+        had_impact = False
+        held = False
+        packets = []
+
+        def reply(data):
+            nonlocal since_zero, replay_index, had_impact, held
+            packets.append(data)
+            packet = bytearray(original_reply(data))
+            if since_zero is None:
+                if data[4:6] == bytes((vh.SET_POSITION, 1 << vh.SHOULDER)):
+                    self.assertEqual(data[16:20], bytes(4))
+                    since_zero = 0
+                return bytes(packet)
+            since_zero += 1
+            if since_zero < 6:
+                return bytes(packet)
+            if since_zero == 6:
+                replay_index = len(packets) - 1
+            elif since_zero == 7:
+                hold = vh.encode_out(vh.Out(vh.CLEAR, setpoints=detection_counts), data[0])
+                held = data == hold
+            if 6 <= since_zero <= 8 or not held:
+                # The replay queues these replies. A timely CLEAR with the measured hold prevents the impact.
+                if since_zero == 6:
+                    packet[0] = (packets[-2][0] - 51) % 255 + 1
+                shoulder = {6: 0, 7: 16, 8: 170}.get(since_zero, 323)
+                for motor, count in enumerate(detection_counts):
+                    at = 19 + 5 * motor
+                    packet[at:at + 3] = (vh.ZERO24 + (shoulder if motor == vh.SHOULDER else count)).to_bytes(3, "little")
+                if since_zero >= 9:
+                    packet[59] = 0x02
+                    had_impact = True
+            return bytes(packet)
+
+        with mock.patch.object(plant, "reply", side_effect=reply):
+            robot = self.robot()
+            robot.sim.vendor_plant = plant
+            with self.assertRaises(ScorbotError) as caught:
+                robot.vendor_home(controller_version=14)
+        assert "error 576" in str(caught.exception)
+        self.check_failure(robot, caught.exception, 576,
+                           "controller replayed old messages after a zero (echo jumped back 50); the arm was held; re-run Home")
+        self.assertFalse(had_impact)
+        tail = packets[replay_index + 1:]
+        self.assertEqual([p[4:7] for p in tail], [b"\x47\x00\x00", b"\x4f\x3f\x53", b"\x73\x20\x00", b"\x42\x20\x00"])
+        self.assertTrue(all(p[12:36] == tail[0][12:36] for p in tail))
+        rows = self.events("home_replay")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["messages_since_zero"], 6)
+        self.assertEqual(rows[0]["jump"], 50)
+        self.assertEqual(rows[0]["counts"], list(detection_counts))
+
     def test_an_emergency_input_stops_and_latches(self):
         robot, error = self.fail(hook=lambda n, p: setattr(p, "emergency", n > 200))
         self.check_failure(robot, error, vh.ERR_EMERGENCY, "emergency")

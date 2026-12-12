@@ -92,6 +92,7 @@ Not in the table: the other `ERROR.H` numbers (fatal 1 to 7, power-box 511 to 51
 | 572 | `ERR_TRAVEL` | homing travelled too far | none |
 | 574 | `ERR_GRIPPER` | gripper drive ran out of cycles | none |
 | 575 | `ERR_BAD_REPLY` | unreadable reply during Home | none |
+| 576 | `ERR_REPLAY` | echo jumps back at least 20 IDs within 50 messages of a `48` zero during Home, triggering the jog stop (PL140) | none |
 | 577 | `ERR_USB` | USB link failed during Home | none |
 | 578 | `ERR_LAG` | controller more than `MAX_LAG` messages behind | none |
 

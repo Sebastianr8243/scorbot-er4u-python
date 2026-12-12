@@ -127,10 +127,80 @@ def ring_back(sent, lag):
     return (sent - lag - 1) % 255 + 1
 
 
+class ReplayTests(unittest.TestCase):
+    def test_normal_wrap_zero_and_small_backward_echoes_do_not_stop_home(self):
+        plant, source = Plant(), VendorHomeSource()
+        for sent, echo in ((255, 255), (1, 1), (2, 0), (3, 253), (4, 4)):
+            step = source(reply_with_echo(plant, echo), sent % 255 + 1)
+            self.assertEqual(step[0], "send")
+            self.assertFalse(source.aborting)
+        self.assertEqual(source.lag_max, 5)
+
+    def test_a_replay_before_any_zero_does_not_stop_home(self):
+        plant, source = Plant(), VendorHomeSource()
+        self.assertEqual(source(reply_with_echo(plant, 1), 2)[0], "send")
+        self.assertEqual(source(reply_with_echo(plant, 0), 3)[0], "send")
+        self.assertEqual(source(reply_with_echo(plant, ring_back(1, 3)), 4)[0], "send")
+        step = source(reply_with_echo(plant, ring_back(1, 20)), 5)
+        self.assertEqual(step[0], "send")
+        self.assertFalse(source.aborting)
+        self.assertIsNone(source.replay)
+
+    def drive_with_replay(self, source, messages_since_zero, *, on_message=None):
+        plant = Plant()
+        reply = plant.reply
+        since_zero = None
+
+        def inject(data):
+            nonlocal since_zero
+            packet = reply(data)
+            if since_zero is None:
+                if data[4:6] == bytes((vh.SET_POSITION, 1 << vh.SHOULDER)):
+                    since_zero = 0
+            elif since_zero < messages_since_zero:
+                self.assertNotEqual(data[4], vh.SET_POSITION)
+                since_zero += 1
+                if since_zero == messages_since_zero:
+                    return reply_with_echo_from(packet, ring_back(packet[0], 51))  # 50 behind the previous echo
+            return packet
+
+        plant.reply = inject
+        result = drive(source, plant, on_message=on_message)
+        self.assertEqual(since_zero, messages_since_zero)
+        return result
+
+    def test_a_replay_51_messages_after_a_zero_does_not_stop_home(self):
+        source = VendorHomeSource(version=14)
+        step, _ = self.drive_with_replay(source, 51)
+        self.assertEqual(step, ("end",))
+        self.assertTrue(source.ok)
+        self.assertIsNone(source.replay)
+        self.assertEqual(source.lag_max, 51)
+
+    def test_a_usb_failure_during_replay_stop_leaves_the_hold_unconfirmed(self):
+        source = VendorHomeSource(version=14)
+        clear_at = []
+
+        def fail_clear(n, plant):
+            if source.replay is not None and not clear_at:
+                clear_at.append(n - 1)
+                source.interrupt(vh.ERR_USB, "CLEAR write failed")
+
+        step, sent = self.drive_with_replay(source, 50, on_message=fail_clear)
+        self.assertEqual(step, ("stop",))
+        self.assertEqual(len(clear_at), 1)
+        self.assertEqual([p[4] for p in sent[clear_at[0]:]], [vh.CLEAR, vh.MODE, vh.CONTROL_OFF, vh.MOTORS])
+        self.assertEqual(source.error.code, vh.ERR_REPLAY)
+        self.assertNotIn("the arm was held", str(source.error))
+        self.assertIn("hold could not be confirmed", str(source.error))
+        self.assertEqual(source.replay.jump, 50)
+        self.assertEqual(source.replay.messages_since_zero, 50)
+
+
 class LagTests(unittest.TestCase):
     def test_homing_buffers_paces_late_replies_without_aborting(self):
         plant, source = Plant(), VendorHomeSource(queue_limit=20)
-        for sent, echo in ((1, 0), (2, ring_back(2, 61)), (3, ring_back(3, 100)), (4, 0)):
+        for sent, echo in ((1, 0), (2, ring_back(2, 61)), (42, ring_back(42, 100)), (43, 0)):
             with self.subTest(sent=sent, echo=echo):
                 reply = reply_with_echo(plant, echo)
                 self.assertEqual(source(reply, sent + 1)[0], "send")
@@ -151,9 +221,10 @@ class LagTests(unittest.TestCase):
     def test_the_largest_lag_seen_is_kept(self):
         plant, source = Plant(), VendorHomeSource()
         step = source(reply_with_echo(plant, ring_back(10, 3)), 11)
-        for sent, lag in ((11, 40), (12, 12), (13, 25)):
+        for sent, lag in ((48, 40), (49, 12), (63, 25)):
             step = source(reply_with_echo(plant, ring_back(sent, lag)), sent + 1)
             self.assertEqual(step[0], "send")
+            self.assertFalse(source.aborting)
         self.assertEqual((source.lag_first, source.lag_max), (3, 40))
 
     def test_a_modest_lag_is_just_measured_and_the_home_completes(self):
