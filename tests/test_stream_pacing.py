@@ -140,7 +140,8 @@ class StreamPacingTests(unittest.TestCase):
                 step = prior_limits(speed).max_velocity * CONTROLLER_PERIOD_S
                 sent = max(int.from_bytes(d[12:16], "little", signed=True) for d in wire.sent if d[4] == MOVE)
                 # As PL124: the fault comes at most the queue (and the one chosen setpoint) after the lag-0 one.
-                self.assertLessEqual(sent, self.lead_limit["base"] + (pacing.MOTION_BUFFERS + 1) * step)
+                # The limit is the larger of the degree limit and LEAD_TIME_S at top speed (streaming.lead_allowance).
+                self.assertLessEqual(sent, core.lead_allowance()["base"] + (pacing.MOTION_BUFFERS + 1) * step)
 
 
 if __name__ == "__main__":

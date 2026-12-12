@@ -228,7 +228,8 @@ class StreamCoreBTests(unittest.TestCase):
             else:
                 break
         self.assertTrue(sent)
-        self.assertLessEqual(max(abs(c["base"]) for c in sent), 100)
+        # The allowance is the degree limit or LEAD_TIME_S at top speed, whichever is larger.
+        self.assertLessEqual(max(abs(c["base"]) for c in sent), stream_core.lead_allowance()["base"])
         self.assertEqual((step.action, stream_core.state), ("stop", "faulted"))
         self.assertIn("not following", stream_core.fault)
 

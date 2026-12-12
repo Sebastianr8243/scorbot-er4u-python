@@ -4,6 +4,7 @@
     python scripts/arm.py --simulate   # no arm, no USB
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
     python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
+    python scripts/arm.py --stream --pose pitch=20,roll=45 --acknowledge-supervised-motion   # wrist, or several joints
     python scripts/arm.py --report LOG.jsonl   # health check of a saved Home run log, no USB
 
 Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
@@ -20,11 +21,11 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from openScorbot import motion_profile
-from scorbot import Scorbot, ScorbotError, SimulatedScorbot, limits, nominal, vendor_model, vendor_move
+from scorbot import Scorbot, ScorbotError, SimulatedScorbot, limits, nominal, source_model, vendor_model, vendor_move
 from scorbot.calibration import signed_count_delta
 from scorbot.faults import format_guidance, guidance_for
 from scorbot.review import format_home_run_report, home_run_report
-from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS
+from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS, WRIST_STREAM_MOTORS
 
 JOG_JOINTS = ("base", "shoulder", "elbow")
 JOG_SPEED = 1     # percent
@@ -102,17 +103,17 @@ def confirm(robot, event, ask, prompt, word):
     return answer, confirmed
 
 
-def follow(stream, motor, target, hold_s):
-    """Refresh at 10 Hz and allow up to four seconds without progress."""
+def follow(stream, targets, hold_s):
+    """Refresh at 10 Hz and allow up to four seconds without progress. ``targets``: counts from Home per motor."""
     deadline = time.monotonic() + STREAM_STALL_TIMEOUT_S
     best_error = math.inf
     arrived_at = None
     while True:
-        stream.set_target({motor: target})
+        stream.set_target(targets)
         now = time.monotonic()
         measured = stream.latest_measured
         if arrived_at is None and measured is not None:
-            error = abs(measured[motor] - target)
+            error = max(abs(measured[m] - value) for m, value in targets.items())
             if error < best_error:
                 best_error = error
                 deadline = now + STREAM_STALL_TIMEOUT_S
@@ -126,20 +127,39 @@ def follow(stream, motor, target, hold_s):
         time.sleep(0.1)
 
 
-def stream_check(robot, home, args, target, ask):
+def parse_pose(text):
+    """``base=30,pitch=-10``: degrees from the Home pose per joint. Returns the five motors' counts from Home."""
+    change = {}
+    for part in text.split(","):
+        name, _, value = part.partition("=")
+        name = name.strip()
+        if name not in source_model.JOINTS or name in change:
+            raise ValueError(f"{name!r}: name each of {', '.join(source_model.JOINTS)} at most once")
+        change[name] = float(value)
+        if not math.isfinite(change[name]):
+            raise ValueError(f"{name} must be finite")
+    angles = {joint: source_model.HOME_ANGLES[joint] + change.get(joint, 0.0) for joint in source_model.JOINTS}
+    return source_model.counts_from_angles(angles, nearest=True)
+
+
+def stream_check(robot, home, args, targets, ask):
+    """Stream to ``targets`` (counts from Home per motor), hold, return to Home, and check the result."""
     answer, ok = confirm(robot, "stream_home_check", ask, "Did Home look correct, with the travel path clear?",
                          "HOME_OK")
     if not ok:
         raise OperatorDeclined(f"declined after Home (typed {answer!r})")
-    motor = args.motor
-    print(f"Stream {motor} to {target:+d} counts ({args.delta:+g} degrees) at {args.speed:g}%, hold, then return.")
+    wrist = any(targets.get(m) for m in limits.WRIST_MOTORS)
+    motors = WRIST_STREAM_MOTORS if wrist else MOTORS
+    moving = [m for m in motors if targets.get(m, 0)]
+    what = args.pose if args.pose else f"{args.motor} {args.delta:+g} degrees"
+    print(f"Stream {what} ({ {m: targets[m] for m in moving} } counts) at {args.speed:g}%, hold, then return.")
     print("Clear the travel path and keep the physical emergency stop within reach.")
     answer, ok = confirm(robot, "stream_confirm", ask, "Start the supervised stream?", "STREAM")
     if not ok:
         raise OperatorDeclined(f"declined before streaming (typed {answer!r})")
 
     def from_home(state):
-        return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in MOTORS}
+        return {m: signed_count_delta(state.encoder_counts[m], home.encoder_counts[m]) for m in motors}
 
     before = robot.get_state()
     initial = from_home(before)
@@ -149,25 +169,31 @@ def stream_check(robot, home, args, target, ask):
     if any(abs(value) > limits.DRIFT_COUNTS for value in initial.values()):
         raise ScorbotError(f"Arm moved from Home before the stream: {initial}")
     # Use the measured Home frame and the wrist position the stream will hold.
-    endpoints = {m: signed_count_delta(home.encoder_counts[m], 0) if m in MOTORS
+    endpoints = {m: signed_count_delta(home.encoder_counts[m], 0) if m in motors
                  else before.signed_encoder_counts[m] for m in limits.RECORDED_MOTORS}
-    for delta in (0, target):
-        problem = nominal.vendor_limit_problem({**endpoints, motor: endpoints[motor] + delta})
+    for scale in (0, 1):
+        problem = nominal.vendor_limit_problem({m: endpoints[m] + scale * targets.get(m, 0) for m in endpoints})
         if problem:
             raise ScorbotError(problem)
+    out = {m: targets.get(m, 0) for m in motors}
     with robot.start_stream(travel_cap_deg=args.travel_cap_deg, lead_limit_deg=2.0,
-                            speed_fraction=args.speed / 100) as stream:
-        reached = follow(stream, motor, target, args.hold_s)
-        returned = follow(stream, motor, 0, args.hold_s)
+                            speed_fraction=args.speed / 100, wrist=wrist) as stream:
+        reached = follow(stream, out, args.hold_s)
+        returned = follow(stream, dict.fromkeys(motors, 0), args.hold_s)
     final = from_home(stream.final_state)
-    low, high = sorted((0, target))
-    measured_low, measured_high = stream.measured_bounds[motor]
-    overshoot = max(low - min(measured_low, final[motor]), max(measured_high, final[motor]) - high, 0)
+
+    def overshoot_of(m):
+        low, high = sorted((0, out[m]))
+        measured_low, measured_high = stream.measured_bounds[m]
+        return max(low - min(measured_low, final[m]), max(measured_high, final[m]) - high, 0)
+
+    overshoot = max(overshoot_of(m) for m in moving)
     # Drift of the other motors from where they stood before the stream, not from Home: a joint that settled a
     # few counts after Home is not stream motion (arm-real-20261211T054700, shoulder 11 counts off before it began).
-    other_motion = max(max(initial[m] - stream.measured_bounds[m][0], stream.measured_bounds[m][1] - initial[m],
-                           abs(final[m] - initial[m])) for m in MOTORS if m != motor)
-    if not reached or not returned or abs(final[motor]) > ARRIVED_COUNTS or overshoot > 20 or other_motion > 10:
+    other_motion = max((max(initial[m] - stream.measured_bounds[m][0], stream.measured_bounds[m][1] - initial[m],
+                           abs(final[m] - initial[m])) for m in motors if m not in moving), default=0)
+    if not reached or not returned or max(abs(final[m]) for m in moving) > ARRIVED_COUNTS or overshoot > 20 \
+            or other_motion > 10:
         raise ScorbotError(f"Trial result: FAILED. Reached target: {reached}. Returned: {returned}. "
                            f"Final counts: {final}. Overshoot: {overshoot}. Other motor travel: {other_motion}. "
                            "Review the log before retrying.")
@@ -189,6 +215,8 @@ def main(argv=None, ask=input):
     parser.add_argument("--stream", action="store_true", help="after Home, stream one motor out and back")
     parser.add_argument("--motor", choices=MOTORS, default="base", help="stream motor (default: base)")
     parser.add_argument("--delta", type=float, default=1.0, help="stream displacement in degrees (default: +1)")
+    parser.add_argument("--pose", help="stream several joints, or the wrist: degrees from the Home pose, "
+                        "e.g. base=30,shoulder=-20 or pitch=20,roll=45 (joints: base, shoulder, elbow, pitch, roll)")
     parser.add_argument("--speed", metavar="PCT", type=float, default=DEFAULT_SPEED_FRACTION * 100,
                         help="percent of vendor MaxSpeed (1 to 100, default: %(default)g)")
     parser.add_argument("--hold-s", type=float, default=1.0, help="seconds to hold at the target and Home (0.2 to 5)")
@@ -216,17 +244,28 @@ def main(argv=None, ask=input):
             parser.error("--hold-s must be 0.2 through 5")
         if args.travel_cap_deg is not None and not 0 < args.travel_cap_deg < math.inf:
             parser.error("--travel-cap-deg must be a positive finite number")
-        # Keep the stream trial's legacy signs and count scale without planning a legacy jog.
-        order = Scorbot._JOG_CODES[args.motor][0 if args.delta >= 0 else 1]
-        direction = motion_profile.MOTOR_DIRECTIONS[order][MOTORS.index(args.motor)]
-        count_target = round(round(abs(args.delta) * motion_profile.COUNTS_PER_DEGREE[args.motor], 2), 0) * direction
-        nominal_target = dict.fromkeys(limits.RECORDED_MOTORS, 0)
-        nominal_target[args.motor] = count_target
-        if problem := nominal.vendor_limit_problem(nominal_target):
-            parser.error(f"--delta: {problem}")
-        target = int(count_target)
-        if abs(target) <= 2 * ARRIVED_COUNTS:
-            parser.error("--delta must plan more than 10 counts")
+        if args.pose:
+            try:
+                targets = parse_pose(args.pose)
+            except ValueError as exc:
+                parser.error(f"--pose: {exc}")
+            if problem := nominal.vendor_limit_problem(targets):
+                parser.error(f"--pose: {problem}")
+            if max(abs(v) for v in targets.values()) <= 2 * ARRIVED_COUNTS:
+                parser.error("--pose must plan more than 10 counts on some motor")
+        else:
+            # Keep the stream trial's legacy signs and count scale without planning a legacy jog.
+            order = Scorbot._JOG_CODES[args.motor][0 if args.delta >= 0 else 1]
+            direction = motion_profile.MOTOR_DIRECTIONS[order][MOTORS.index(args.motor)]
+            count_target = round(round(abs(args.delta) * motion_profile.COUNTS_PER_DEGREE[args.motor], 2), 0) * direction
+            nominal_target = dict.fromkeys(limits.RECORDED_MOTORS, 0)
+            nominal_target[args.motor] = count_target
+            if problem := nominal.vendor_limit_problem(nominal_target):
+                parser.error(f"--delta: {problem}")
+            target = int(count_target)
+            if abs(target) <= 2 * ARRIVED_COUNTS:
+                parser.error("--delta must plan more than 10 counts")
+            targets = {args.motor: target}
         if find_spec("ruckig") is None:
             parser.error("Streaming needs the planning extra. Install with pip install -e .[planning]")
 
@@ -235,7 +274,7 @@ def main(argv=None, ask=input):
             for joint in JOG_JOINTS:
                 jog(robot, joint, ask)
         if args.stream:
-            stream_check(robot, home, args, target, ask)
+            stream_check(robot, home, args, targets, ask)
 
     return run_session(args, ask, after_home)
 
