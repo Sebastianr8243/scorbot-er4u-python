@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (LeRobot 0.7.1, 2026-12-12)
+
+- The LeRobot plugin is checked against lerobot 0.7.1 in simulation (`lerobot-teleoperate`, `lerobot-record` 2 episodes, `lerobot-replay`, `examples/lerobot_sim_check.py`); no plugin code change. The two keyboard-teleop tests now expect steps from home, where the teleop starts since #291 (CI skips them without `pynput`).
+
 ## Unreleased (vendor Home replay stop, 2026-12-11)
 
 - Within 50 messages of a `48` zero, a backward echo jump of at least 20 IDs makes Vendor Home clear the queue, hold all six axes at the detection reply's counts, record `home_replay`, and fail with error 576. Unverified on the arm.
