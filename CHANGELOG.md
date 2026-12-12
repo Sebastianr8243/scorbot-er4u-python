@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (vendor Home replay stop, 2026-12-11)
+
+- Within 50 messages of a `48` zero, a backward echo jump of at least 20 IDs makes Vendor Home clear the queue, hold all six axes at the detection reply's counts, record `home_replay`, and fail with error 576. Unverified on the arm.
+
 ## Unreleased (stream speed and travel)
 
 - Supervised streams accept deltas within the vendor encoder and joint windows and `--speed` from 1 to 100% (default 25%). Keyboard jogging starts at 20%.

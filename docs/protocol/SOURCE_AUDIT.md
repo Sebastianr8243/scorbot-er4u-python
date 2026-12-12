@@ -121,6 +121,8 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `vendor_home.GRIPPER_MAX_CYCLES` | 120 | vendor | gripper countdown `0x78` (`0x1000d693`) | PL20, PL21 |
 | `vendor_home.ERR_EMERGENCY`, `vendor_home.ERR_IMPACT`, `vendor_home.ERR_TIMEOUT` | 300, 201, 561 | vendor | the per-axis routine's errors | `VENDOR_HOMING_TRACE.md` section 3 |
 | `vendor_home.ERR_TRAVEL`, `vendor_home.ERR_BAD_REPLY`, `vendor_home.ERR_USB` | 572, 575, 577 | ours | our fault codes, in 570 to 579, a block the vendor's own list leaves unused | PL60 |
+| `vendor_home.ERR_REPLAY` | 576 | ours | aborts Home after the legacy jog stop for a backward echo jump within the post-zero window | PL60, PL140 |
+| `vendor_home.REPLAY_JUMP`, `vendor_home.REPLAY_ZERO_WINDOW` | 20 IDs, 50 messages | ours | minimum backward jump and maximum distance from the last `48` for the replay stop, based on the two recorded jumps of about 48–50 IDs at 6 and 12 messages after a zero | PL140 |
 | `vendor_home.ERR_STOPPED` | 14 | ours | the worker's `STOPPED`, added to `openScorbot/libcomm.py` in `2612bd1`; not a vendor number (the vendor's aborted Home is 569) | PL60 |
 | `vendor_home.PLANNER_FACTOR`, `vendor_home.PLANNER_TICK_S`, `vendor_home.PLANNER_SETTLE_CYCLES` | 0.2, `pacing.PLANNER_PERIOD_S` (24 ms), 3 | vendor | `OffsetAx` speed factor, planner tick, cycles after the drain (`VENDOR_PLANNER_MOVE.md` sections 2, 5, 6). The 3 is read, not recorded | every homing planner move's setpoints equal the lab DLL's on the fake (`tests/test_vendor_planner_move.py`); not on the arm |
 | `vendor_home.MAX_SPEED`, `vendor_home.MAX_ACCEL` | 6500 / 15000, 11000 / 50000 | vendor | `ER4Ax1-6.ini` `MaxSpeed`, `MaxAccel` | n/a |

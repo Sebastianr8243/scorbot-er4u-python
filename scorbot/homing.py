@@ -132,8 +132,11 @@ class HomingMixin:
         ``HOME_START_MAX_LAG`` messages. The red physical stop is the
         operator's safety; there are no typed confirmations. Once Home starts, an error, stop request or interrupt
         sends the vendor's stop (``47``, ``4D 0`` to every motor, hold the setpoints, ``4F FF
-        53``), then switches the motors off and latches a fault: the counters may be partly
-        zeroed, so build a new ``Scorbot`` before going on. ``request_stop`` ends it that way.
+        53``). An echo jump backward by at least 20 IDs within 50 messages of a ``48`` triggers
+        the legacy jog stop and error 576. The jog stop holds all axes at the detection reply's
+        counts from the ``47`` onward. Both paths switch the motors off and latch a fault:
+        the counters may be partly zeroed, so build a new ``Scorbot`` before going on.
+        ``request_stop`` ends it that way.
         Not an emergency stop: it needs a live USB link and a responsive worker, and the arm
         coasts; the physical stop is authoritative. Never run on the arm.
         """
@@ -186,6 +189,10 @@ class HomingMixin:
                 message = self._vendor_home_failure(source, exc)
                 self._latch_fault(message)
                 error = source.error
+                if source.replay is not None:
+                    # Preserve the Home failure if writing diagnostics fails.
+                    with contextlib.suppress(Exception):
+                        self._record("home_replay", method="vendor", **asdict(source.replay))
                 self._record("home_failed", method="vendor", error=message,
                              code=getattr(error, "code", None), axis=getattr(error, "axis", None),
                              messages=source.messages, lag_first=source.lag_first, lag_max=source.lag_max)

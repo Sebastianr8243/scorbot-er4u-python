@@ -38,6 +38,8 @@ UNUSED_SLOT = 0
 NOP, CLEAR, MODE, SLAVE, MOVE, SET_POSITION = 0x0D, 0x47, 0x4F, 0x4C, 0x4D, 0x48
 SETTLE_MAX_POLLS = 60
 """Most polls ``settle`` sends before a ``48`` (SCORBASE needed 3 to 22, PL137; the controller drops its queue at ~51)."""
+REPLAY_JUMP = 20
+REPLAY_ZERO_WINDOW = 50
 CONTROL_OFF, MOTORS = 0x73, 0x42
 MODE_T, MODE_H, MODE_S = 0x54, 0x48, 0x53
 
@@ -61,6 +63,8 @@ ERR_EMERGENCY, ERR_IMPACT, ERR_TIMEOUT = 300, 201, 561
 ERR_TRAVEL = 572  # Used by the post-Home joint move.
 ERR_BAD_REPLY, ERR_STOPPED = 575, 14
 """A reply that cannot be read; a stop or cancel asked for from outside (14 is the legacy ``STOPPED``)."""
+ERR_REPLAY = 576
+"""Home stopped after an echo jumped back at least 20 IDs within 50 messages of a ``48``."""
 ERR_USB = 577
 """The USB link failed part-way (raised by the worker through ``VendorHomeSource.interrupt``)."""
 
@@ -175,6 +179,13 @@ def planner_setpoints(start, target):
 
 
 @dataclass(frozen=True)
+class ReplayEvent:
+    jump: int
+    counts: tuple
+    messages_since_zero: int
+
+
+@dataclass(frozen=True)
 class Out:
     """One message to the controller; the setpoint table rides along on every one."""
     cmd: int
@@ -185,6 +196,8 @@ class Out:
     aborting: bool = False
     """True for every message of an abort (the home's own, after a fault): the caller must not throw a
     second error into it, or the stop messages are cut short."""
+    replay: ReplayEvent | None = None
+    """Diagnostics carried with the first stop message; never encoded on the wire."""
 
 
 @dataclass(frozen=True)
@@ -258,18 +271,38 @@ class _Run:
         self.axis_t0 = first.now
         self.active_axis = None
         self.aborting = False
+        self.newest_echo = None  # enabled by run() for Home, which owns replay detection
+        self.last_zero = None
 
     # --- primitives ---------------------------------------------------------------------------
-    def send(self, cmd, mask=0, arg16=0, arg32=0):
-        self.reply = yield Out(cmd, mask, arg16, arg32, tuple(self.setp), self.aborting)
+    def send(self, cmd, mask=0, arg16=0, arg32=0, *, replay=None):
+        if cmd == SET_POSITION:
+            self.last_zero = self.cycles + 1
+        self.reply = yield Out(cmd, mask, arg16, arg32, tuple(self.setp), self.aborting, replay)
         self.cycles += 1
         if self.reply.emergency and not self.aborting:
             raise HomeError(ERR_EMERGENCY, "emergency input active")
         if self.reply.pendant_abort and not self.aborting:
             raise HomeError(ERR_STOPPED, "pendant Abort pressed")
+        if not self.aborting and self.newest_echo is not None:
+            jump = self.replay_jump(self.reply.echo)
+            since_zero = None if self.last_zero is None else self.cycles - self.last_zero
+            # A replay soon after a 48 can resend old-frame setpoints. PL140 also records a harmless jump.
+            if jump >= REPLAY_JUMP and since_zero is not None and since_zero <= REPLAY_ZERO_WINDOW:
+                yield from self.stop_replay(jump, since_zero)
         if self.version > 8 and self.active_axis is not None and not self.aborting:
             self.check_impact(self.active_axis)
         return self.reply
+
+    def replay_jump(self, echo):
+        if not 1 <= echo <= ID_RING:
+            return 0
+        advance = (echo - self.newest_echo) % ID_RING
+        # Use the shorter direction around the ring. A small stale reply can't move the watermark back.
+        if not 1 <= self.newest_echo <= ID_RING or advance <= ID_RING // 2:
+            self.newest_echo = echo
+            return 0
+        return ID_RING - advance
 
     def cycle(self):
         return self.send(NOP)
@@ -614,13 +647,27 @@ class _Run:
         self.hold()                       # after the drives are off, so the setpoints do not pull anything back
         yield from self.send(MODE, 0xFF, MODE_S)
 
+    def stop_replay(self, jump, since_zero):
+        event = ReplayEvent(jump, self.reply.counts, since_zero)
+        self.aborting = True
+        self.hold()
+        # The legacy jog stop holds the same snapshot on every message (PL125).
+        yield from self.send(CLEAR, replay=event)
+        yield from self.send(MODE, 0x3F, MODE_S)
+        yield from self.send(CONTROL_OFF, 0x20)
+        yield from self.send(MOTORS, 0x20)
+        raise HomeError(ERR_REPLAY, f"controller replayed old messages after a zero (echo jumped back {jump}); "
+                        "the arm was held; re-run Home", self.active_axis)
+
     def run(self, axes):
+        self.newest_echo = self.reply.echo
         try:
             if self.reply.pendant_abort:
                 raise HomeError(ERR_STOPPED, "pendant Abort pressed")
             return (yield from self.home(axes))
-        except HomeError:
-            yield from self.abort()
+        except HomeError as error:
+            if error.code != ERR_REPLAY:
+                yield from self.abort()
             raise
 
     def home(self, axes):

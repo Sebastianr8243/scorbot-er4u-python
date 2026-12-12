@@ -79,6 +79,7 @@ class VendorHomeSource:
         self.last_reply = None       # the latest reply that decoded, kept for an abort that meets bad ones
         self.result = None           # HomeResult after ("end",)
         self.error = None            # the HomeError or other exception after ("stop",)
+        self.replay = None           # event sent with the first replay-stop packet, even if USB then fails
         self._thrown = False         # whether ``interrupted`` has been thrown into the generator yet
         self.aborting = False        # the last message the generator gave out belonged to its abort
         self.abandoned = False       # the worker gave up on a dead link before the abort could finish
@@ -229,10 +230,16 @@ class VendorHomeSource:
             self.result = stop.value
             return ("end",)
         except vh.HomeError as error:
+            if self.replay is not None and (self.interrupted is not None or self.bad_while_aborting):
+                detail = self.interrupted[1] if self.interrupted is not None else self.bad_while_aborting
+                error = vh.HomeError(error.code, f"controller replayed old messages (echo jumped back {self.replay.jump}); "
+                                     f"hold could not be confirmed: {detail}; re-run Home", error.axis)
             self.error = self.error or error
             return ("stop",)
         self.aborting = bool(out.aborting)
         self.messages += 1
+        if out.replay is not None:
+            self.replay = out.replay
         return self._send(out, sequence)
 
     @staticmethod

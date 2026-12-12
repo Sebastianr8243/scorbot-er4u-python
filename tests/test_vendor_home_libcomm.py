@@ -390,6 +390,29 @@ class VendorHomeRunTests(unittest.TestCase):
         lag_max = max(wire.lags)
         self.assertLess(lag_max, CONTROLLER_HOLDS, f"model Home lag_max={lag_max}")
 
+    def test_replay_stop_bypasses_the_link_pacing_gap(self):
+        wire = ControllerModel(Plant(), 10, period_s=0)
+        read = wire.read
+        detected_at = []
+
+        def read_with_replay(buffer, timeout=None):
+            size = read(buffer, timeout)
+            if not detected_at and len(wire.sent) >= 2 and wire.sent[-2][4] == vh.SET_POSITION:
+                buffer[0] = (wire.sent[-2][0] - 51) % vh.ID_RING + 1
+                detected_at.append((len(wire.sent), wire.now))
+            return size
+
+        source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS)
+        with mock.patch.object(wire, "read", side_effect=read_with_replay):
+            _, results = self.run_draining(source, wire=wire)
+        self.assertEqual(results.get_nowait(), 1)
+        self.assertEqual(source.error.code, vh.ERR_REPLAY)
+        [(clear_at, detected_time)] = detected_at
+        self.assertEqual(wire.sent[clear_at][4], vh.CLEAR)
+        self.assertEqual(source.replay.messages_since_zero, 1)
+        self.assertAlmostEqual(wire.write_starts[clear_at] - detected_time, pacing.PC_PERIOD_S / 2)
+        self.assertAlmostEqual(wire.write_starts[clear_at + 1] - wire.write_starts[clear_at], 2 * USB_S)
+
     def test_delaying_the_write_after_clear_replays_a_stale_setpoint(self):
         source = VendorHomeSource(version=14, queue_limit=pacing.HOMING_BUFFERS, check_start_lag=True)
         check = self.libdef.check
