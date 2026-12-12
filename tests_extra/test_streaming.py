@@ -358,8 +358,10 @@ class SdkStreamTests(SimulatedRobotCase):
                 with self.assertRaises(ScorbotError) as caught:
                     stream.close()
                 self.assertIn("not following", str(caught.exception))
-                self.assertTrue(all(abs(m1) + abs(m2) <= 2 * 2.0 * 27.9
-                                    for *_, m1, m2 in robot.sim.stream_sent))
+                # ST10 (2026-12-12): the pitch-plus-roll limit plus LEAD_TIME_S at top speed on each wrist motor.
+                from scorbot.streaming import LEAD_TIME_S, prior_limits
+                bound = 2 * 2.0 * 27.9 + 2 * LEAD_TIME_S * prior_limits().max_velocity
+                self.assertTrue(all(abs(m1) + abs(m2) <= bound for *_, m1, m2 in robot.sim.stream_sent))
 
     def test_a_wrist_stream_checks_the_pitch_limit_on_the_streamed_wrist(self):
         # Source model, not measured: home pitch is -88.8 degrees and its limit -109.65, so
@@ -443,8 +445,10 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assert_latched(robot)
         self.assertIn("stream_fault", self.events())
         self.assertEqual(self.events().count("stream_fault"), 1)
-        # the command never ran ahead of the stuck arm by more than 2 degrees of lead
-        self.assertLessEqual(max(abs(step[0]) for step in robot.sim.stream_sent), 2 * 142)
+        # The command never ran ahead of the stuck arm by more than 2 degrees plus LEAD_TIME_S at top speed (ST10).
+        from scorbot.streaming import LEAD_TIME_S, prior_limits
+        self.assertLessEqual(max(abs(step[0]) for step in robot.sim.stream_sent),
+                             2 * 142 + LEAD_TIME_S * prior_limits().max_velocity)
 
     def test_r6_a_fault_latches_the_session_even_if_the_caller_never_ends_the_stream(self):
         robot = self.robot()

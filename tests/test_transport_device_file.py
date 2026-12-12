@@ -157,11 +157,14 @@ class TimeoutTests(unittest.TestCase):
 
     def test_a_cancel_that_arrives_too_early_is_repeated_until_the_read_ends(self):
         api = FakeApi(block=True, lose_cancels=2)
+        device = link(api)
+        self.addCleanup(device.close)
         started = time.monotonic()
         with self.assertRaises(TimeoutError):
-            link(api).endpoint_in.read(bytearray(64), 30)
+            device.endpoint_in.read(bytearray(64), 30)
         self.assertLess(time.monotonic() - started, 2.0)
-        self.assertEqual(len([c for c in api.calls if c[0] == "cancel"]), 3)
+        # The watchdog can retry again before the unblocked reader runs and disarms.
+        self.assertGreaterEqual(len([c for c in api.calls if c[0] == "cancel"]), 3)
 
     def test_an_empty_read_that_took_the_whole_timeout_is_the_drivers_timeout_not_a_retry(self):
         # ERUSB.sys waits 5 s for the controller itself, then completes the read with STATUS_TIMEOUT and no
@@ -182,6 +185,191 @@ class TimeoutTests(unittest.TestCase):
         time.sleep(0.05)
         self.assertFalse([c for c in api.calls if c[0] == "cancel"])
 
+    def test_many_timed_calls_share_one_watchdog_thread(self):
+        # #304: a new thread per USB call (about 66 a second in Home) put Thread.start() on the sender's path.
+        api = FakeApi([bytes(64)] * 50)
+        device = link(api)
+        with mock.patch.object(df.threading, "Thread", wraps=threading.Thread) as made:
+            for _ in range(50):
+                device.endpoint_out.write(bytes(64), 1500)
+                device.endpoint_in.read(bytearray(64), 1500)
+        self.assertLessEqual(made.call_count, 1)
+        device.close()
+
+    def test_a_blocked_read_and_a_blocked_write_each_keep_their_own_deadline(self):
+        # PL32: a stop can be written from another thread while a read blocks; both calls block here.
+        api = PerThreadApi()
+        device = link(api)
+        results = {}
+
+        def call(name, fn, timeout_ms):
+            results[name + "_tid"] = threading.get_native_id()
+            started = time.perf_counter()
+            try:
+                fn(timeout_ms)
+            except TimeoutError:
+                results[name] = time.perf_counter() - started
+
+        reader = threading.Thread(target=call, args=("read", lambda t: device.endpoint_in.read(bytearray(64), t), 60))
+        writer = threading.Thread(target=call, args=("write", lambda t: device.endpoint_out.write(bytes(64), t), 250))
+        reader.start()
+        self.assertTrue(api.blocked.wait(1.0))
+        writer.start()
+        reader.join(3.0)
+        writer.join(3.0)
+        self.assertIn("read", results)
+        self.assertIn("write", results)
+        self.assertGreaterEqual(results["write"], 0.25)
+        self.assertLess(results["read"], results["write"])
+        self.assertEqual(api.cancelled, {results["read_tid"], results["write_tid"]})
+        device.close()
+
+    def test_arming_does_not_wait_for_a_slow_cancel(self):
+        # #306 review: OpenThread/CancelSynchronousIo/CloseHandle must not run under the watchdog's lock.
+        api = PerThreadApi(slow_cancel=True)
+        device = link(api)
+        reader = threading.Thread(target=lambda: self.assertRaises(TimeoutError, device.endpoint_in.read,
+                                                                    bytearray(64), 20))
+        reader.start()
+        self.assertTrue(api.cancel_started.wait(2.0))
+        api.block_writes = False
+        started = time.perf_counter()
+        device.endpoint_out.write(bytes(64), 1500)
+        self.assertLess(time.perf_counter() - started, 0.5)
+        api.release_cancel.set()
+        reader.join(3.0)
+        self.assertFalse(reader.is_alive())
+        device.close()
+
+    def test_a_failing_cancel_is_retried_and_later_timeouts_still_work(self):
+        api = FakeApi(block=True)
+        failures = [RuntimeError("OpenThread failed")]
+        original = api.cancel_io
+
+        def cancel(thread_id):
+            if failures:
+                raise failures.pop()
+            original(thread_id)
+
+        api.cancel_io = cancel
+        device = link(api)
+        with self.assertLogs(level="ERROR"):
+            with self.assertRaises(TimeoutError):
+                device.endpoint_in.read(bytearray(64), 30)
+        api.unblock.clear()
+        with self.assertRaises(TimeoutError):
+            device.endpoint_in.read(bytearray(64), 30)
+        device.close()
+
+    def test_a_due_job_can_disarm_while_another_jobs_cancel_is_in_flight(self):
+        cancel_started = threading.Event()
+        release_cancel = threading.Event()
+
+        def cancel(_thread_id):
+            cancel_started.set()
+            release_cancel.wait(5)
+
+        watchdog = df._Watchdog(cancel)
+        self.addCleanup(watchdog.close)
+        with watchdog._cond:
+            first = watchdog.arm(1500)
+            second = watchdog.arm(1500)
+            now = time.perf_counter()
+            first.deadline, second.deadline = now - 2, now - 1
+        self.addCleanup(watchdog.disarm, first)
+        self.addCleanup(watchdog.disarm, second)
+        self.addCleanup(release_cancel.set)
+        self.assertTrue(cancel_started.wait(2.0))
+        with watchdog._cond:
+            self.assertTrue(first.cancelling)
+            self.assertFalse(second.cancelling)
+            watchdog.disarm(second)
+
+    def test_a_crashed_watchdog_fails_the_armed_call_and_later_calls(self):
+        api = FakeApi(block=True)
+
+        def cancel(_thread_id):
+            raise SystemExit("watchdog crashed")
+
+        api.cancel_io = cancel
+        device = link(api)
+        self.addCleanup(device.close)
+        with mock.patch.object(threading, "excepthook", side_effect=lambda _: api.unblock.set()):
+            with self.assertRaisesRegex(df.DeviceLinkError, "watchdog thread has stopped") as caught:
+                device.endpoint_in.read(bytearray(64), 30)
+        self.assertIsInstance(caught.exception.__cause__, SystemExit)
+        for timeout in (1500, None):
+            with self.subTest(timeout=timeout):
+                with self.assertRaisesRegex(df.DeviceLinkError, "watchdog thread has stopped"):
+                    device.endpoint_out.write(bytes(64), timeout)
+        self.assertEqual(api.sent, [])
+
+    def test_a_timeout_that_is_not_finite_is_refused(self):
+        device = link(FakeApi([bytes(64)] * 2))
+        for value in (float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                device.endpoint_in.read(bytearray(64), value)
+
+    def test_a_call_that_ended_is_never_cancelled_later(self):
+        api = FakeApi([bytes(64)] * 3)
+        device = link(api)
+        for _ in range(3):
+            device.endpoint_in.read(bytearray(64), 30)
+        time.sleep(0.1)
+        self.assertFalse([c for c in api.calls if c[0] == "cancel"])
+        device.close()
+
+    def test_close_keeps_an_armed_deadline_then_stops_the_watchdog(self):
+        api = FakeApi(block=True)
+        device = link(api)
+        outcome = []
+        reader = threading.Thread(target=lambda: outcome.append(
+            self.assertRaises(TimeoutError, device.endpoint_in.read, bytearray(64), 80)))
+        reader.start()
+        while not [c for c in api.calls if c[0] == "read"]:
+            time.sleep(0.005)
+        watchdog = device._watchdog._thread
+        device.close()
+        reader.join(3.0)
+        self.assertEqual(len(outcome), 1, "the armed read was not cancelled after close")
+        watchdog.join(2.0)
+        self.assertFalse(watchdog.is_alive())
+
+
+class PerThreadApi(FakeApi):
+    """Reads (and writes, while ``block_writes``) block until their own thread is cancelled."""
+
+    def __init__(self, *, slow_cancel=False):
+        super().__init__()
+        self.events = {}
+        self.cancelled = set()
+        self.blocked = threading.Event()
+        self.block_writes = True
+        self.slow_cancel = slow_cancel
+        self.cancel_started = threading.Event()
+        self.release_cancel = threading.Event()
+
+    def _block(self):
+        event = self.events.setdefault(threading.get_native_id(), threading.Event())
+        self.blocked.set()
+        event.wait(5)
+        raise df.Win32Error(df.ERROR_OPERATION_ABORTED, "aborted")
+
+    def read_file(self, handle, size):
+        self._block()
+
+    def write_file(self, handle, data):
+        if self.block_writes:
+            self._block()
+        return len(data)
+
+    def cancel_io(self, thread_id):
+        if self.slow_cancel:
+            self.cancel_started.set()
+            self.release_cancel.wait(5)
+        self.cancelled.add(thread_id)
+        self.events.setdefault(thread_id, threading.Event()).set()
+
 
 class CloseTests(unittest.TestCase):
     def test_close_is_idempotent_and_use_afterwards_fails(self):
@@ -194,6 +382,26 @@ class CloseTests(unittest.TestCase):
             device.endpoint_out.write(bytes(64), 1500)
         with self.assertRaises(df.DeviceLinkError):
             device.endpoint_in.read(bytearray(64), 1500)
+
+    def test_a_call_cannot_arm_after_close_even_if_it_already_has_the_handle(self):
+        api = FakeApi([bytes(64)])
+        device = link(api)
+        self.addCleanup(device.close)
+        device.endpoint_in.read(bytearray(64), 1500)
+        watchdog = device._watchdog._thread
+        live = device._live
+
+        def close_after_getting_handle():
+            handle = live()
+            device.close()
+            watchdog.join(2.0)
+            self.assertFalse(watchdog.is_alive())
+            return handle
+
+        with mock.patch.object(device, "_live", side_effect=close_after_getting_handle):
+            with self.assertRaisesRegex(df.DeviceLinkError, "device link is closed"):
+                device.endpoint_out.write(bytes(64), 1500)
+        self.assertEqual(api.sent, [])
 
 
 if __name__ == "__main__":
