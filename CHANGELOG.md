@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (LeRobot 0.7.1, 2026-12-12)
+
+- The LeRobot plugin is checked against lerobot 0.7.1 in simulation (`lerobot-teleoperate`, `lerobot-record` 2 episodes, `lerobot-replay`, `examples/lerobot_sim_check.py`); no plugin code change. The two keyboard-teleop tests now expect steps from home, where the teleop starts since #291 (CI skips them without `pynput`).
+
 ## Unreleased (stream following check scales with speed; wrist and multi-joint trials, 2026-12-12)
 
 - The stream's "arm is not following" check now allows its degree limit plus 0.2 s at the motor's fastest commanded speed over the last 0.2 s (`streaming.LEAD_TIME_S`); at rest it is the degree limit alone. Before, fast streams and the wrist (few counts per degree) faulted only for moving fast: a 60-degree pitch at 50% speed faulted on the simulated arm. A stall mid-move is still caught within about 0.2 s. Unverified on the arm.

@@ -8,11 +8,13 @@ Checked 2026-11-01 against `lerobot` 0.6.1 (Python 3.12.2, torch 2.11.0 CPU, `le
 
 Re-checked 2026-12-10 against `lerobot` 0.7.0 (Python 3.12, torch 2.15.0 CPU, `datasets` 5.2.0, `av` 15.1.0) with no plugin code change: `examples/lerobot_sim_check.py` passed all six checks with and without `--cameras` (mujoco), and `tests_extra/test_lerobot_scorbot_plugin.py` passed (58 passed, 3 skipped). Same limits as above.
 
+Re-checked 2026-12-12 against `lerobot` 0.7.1, upgraded in place in `lerobot-stack2` (`pip install "lerobot[dataset]==0.7.1"`; torch 2.11.0 CPU, `datasets` 4.8.5 and `huggingface_hub` 1.33.0 kept, `transformers` not installed) with no plugin code change: plugin tests 71 passed with `-n 2` (with `pynput`); `lerobot-teleoperate` (scripted, 5 s at 10 Hz), `lerobot-record` (2 episodes of 3 s, local only) and `lerobot-replay` exited 0; `examples/lerobot_sim_check.py` passed all six checks without cameras. With `--cameras` it passed 1 of 3 runs: the others hit the simulator's 0.5 s reply timeout or a short episode under CPU load, and the 0.7.0 venv failed 3 of 3 the same way on the same code. In 0.7.1 Trackio settings belong to `lerobot-train` only; `lerobot-record` rejects `--trackio.enable=false`. Same limits as above.
+
 ## Install and check (a separate venv, never the lab `.venv`)
 
 ```powershell
 py -3.12 -m venv "$env:USERPROFILE\envs\lerobot-stack2"
-& "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install "lerobot[dataset]==0.7.0"
+& "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install "lerobot[dataset]==0.7.1"
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install -e ".[planning]"
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" -m pip install -e plugins/lerobot_robot_scorbot --no-deps   # LeRobot finds lerobot_robot_* by name
 & "$env:USERPROFILE\envs\lerobot-stack2\Scripts\python.exe" examples/lerobot_sim_check.py                             # all checks passed, exit 0
@@ -207,7 +209,7 @@ When a vendor window rejects a frame, PolicyArm holds only the joints whose own 
 ## Not done yet
 
 - **The gripper is binary and blocking.** Open or closed only, no width or force; each change stalls the loop for the vendor move plus a stream restart. Unverified on the arm. Teleop: `scorbot_joint_keys` opens with o and closes with c; `scorbot_joint_scripted` takes an optional sixth number per waypoint (0 to 100).
-- `examples/lerobot_sim_check.py` was last run against lerobot 0.7.0 with the five joints and the gripper on 2026-12-10, with and without `--cameras`: all six checks passed. Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
+- `examples/lerobot_sim_check.py` was last run against lerobot 0.7.1 with the five joints and the gripper on 2026-12-12: all six checks passed without cameras; with `--cameras` 1 of 3 runs passed (simulator reply timeout under load; 0.7.0 passed 0 of 3 on the same code). Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
 - Twin block contact (the arm and jaw are posed, not simulated).
 - The real-arm path (explicit opt-in, unverified on the arm), real cameras with this robot, training, a policy run through `lerobot-record --policy.path`.
 
