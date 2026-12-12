@@ -113,12 +113,14 @@ class StreamCoreTests(unittest.TestCase):
         self.assertEqual(last.action, "stop")
         self.assertEqual(core.state, "faulted")
         self.assertIn("not following", core.fault)
-        # nothing that was sent led the arm by more than the limit, not even by a step
+        # Nothing sent led the arm by more than the allowance: the limit plus LEAD_TIME_S at the commanded speed
+        # (ST10, 2026-12-12), and the stream's speed never passes its top speed.
+        from scorbot.streaming import LEAD_TIME_S, prior_limits
+        bound = LEAD["base"] + LEAD_TIME_S * prior_limits().max_velocity
         sent = [r for r in records if r.action == "send"]
         self.assertTrue(sent)
-        self.assertLessEqual(max(abs(r.commanded["base"] - r.measured["base"]) for r in sent),
-                             LEAD["base"])
-        self.assertLessEqual(max(abs(r.lead["base"]) for r in records), LEAD["base"])
+        self.assertLessEqual(max(abs(r.commanded["base"] - r.measured["base"]) for r in sent), bound)
+        self.assertLessEqual(max(abs(r.lead["base"]) for r in records), bound)
         self.assertEqual(core.step(arm.counts, 99.0).action, "stop")
 
     def test_r4_target_outside_the_travel_cap_is_refused_and_changes_nothing(self):

@@ -51,7 +51,7 @@ class ArmScriptTests(unittest.TestCase):
         with patch("scorbot.streaming.MAX_STREAM_STEPS", 1):
             code, out, events = run(lambda _prompt: next(answers), "--stream", "--delta", "5")
         self.assertEqual(code, 0, out)
-        self.assertIn("+709 counts (+5 degrees)", out)
+        self.assertIn("base +5 degrees ({'base': 709} counts)", out)
         self.assertIn("Trial result: PASSED", out)
         trace = next(row for row in events if row["event"] == "stream_trace")
         self.assertGreater(trace["dropped_steps"], 0)
@@ -68,6 +68,40 @@ class ArmScriptTests(unittest.TestCase):
                     run(lambda _prompt: "", "--stream", "--motor", motor, "--delta", delta)
                 self.assertEqual(refused.exception.code, 2)
                 self.assertIn(limit, err.getvalue())
+                session.assert_not_called()
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_pose_streams_the_wrist_out_and_back_at_full_speed(self):
+        # 2026-12-12 desk check: a 60-degree pitch at 50% faulted "not following" under the 2-degree lead limit.
+        code, out, events = run(lambda _prompt: "", "--stream", "--pose", "pitch=60", "--speed", "100", "--hold-s", "0.2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Trial result: PASSED", out)
+        self.assertEqual([row["wrist"] for row in events if row["event"] == "stream_start"], [True])
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_pose_streams_several_joints_together(self):
+        code, out, events = run(lambda _prompt: "", "--stream", "--pose",
+                                "base=-30,shoulder=-30,elbow=-30,pitch=-20,roll=45", "--speed", "50", "--hold-s", "0.2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Trial result: PASSED", out)
+
+    def test_parse_pose_gives_opposite_wrist_counts_for_pitch_and_equal_for_roll(self):
+        pitch = arm.parse_pose("pitch=20")
+        roll = arm.parse_pose("roll=20")
+        self.assertEqual((pitch["base"], pitch["shoulder"], pitch["elbow"]), (0, 0, 0))
+        self.assertEqual(pitch["wrist_motor_1"], -pitch["wrist_motor_2"])
+        self.assertEqual(roll["wrist_motor_1"], roll["wrist_motor_2"])
+        self.assertNotEqual(pitch["wrist_motor_1"], 0)
+
+    def test_pose_rejects_bad_names_repeats_and_tiny_moves_before_connecting(self):
+        for pose, message in (("wrist=3", "name each of"), ("base=1,base=2", "name each of"),
+                              ("base=nan", "must be finite"), ("base=0.01", "more than 10 counts")):
+            with self.subTest(pose=pose), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--pose", pose)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn(message, err.getvalue())
                 session.assert_not_called()
 
     def test_stream_rejects_out_of_range_speed(self):
@@ -94,7 +128,7 @@ class ArmScriptTests(unittest.TestCase):
             def update_measurement(_):
                 stream.latest_measured = {"base": 10 * clock.sleep.call_count}
             stream.set_target.side_effect = update_measurement
-            self.assertTrue(arm.follow(stream, "base", 70, 1))
+            self.assertTrue(arm.follow(stream, {"base": 70}, 1))
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):
