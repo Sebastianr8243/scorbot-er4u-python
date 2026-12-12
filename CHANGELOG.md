@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (trail time in the follow report; next-visit checklist, 2026-12-12)
+
+- `scripts/follow_report.py` also prints each moving joint's worst trail in seconds and the share of the stream's lead allowance it used (100% faults), so a lab run shows whether `streaming.LEAD_TIME_S` fits. The two real 25% base streams of 2026-12-11 used about 7%.
+- `docs/lab/LAB_CHECKLIST.md` adds the next visit's steps: stream-start twitch, trail, wrist and multi-joint trials at 25%, calibration D1 to D3, SCORBASE wrist and gripper capture.
+- README: the Home 201 failures are the controller's replay (#324, #306), not a stale reply.
+
 ## Unreleased (stream following check scales with speed; wrist and multi-joint trials, 2026-12-12)
 
 - The stream's "arm is not following" check now allows its degree limit plus 0.2 s at the motor's fastest commanded speed over the last 0.2 s (`streaming.LEAD_TIME_S`); at rest it is the degree limit alone. Before, fast streams and the wrist (few counts per degree) faulted only for moving fast: a 60-degree pitch at 50% speed faulted on the simulated arm. A stall mid-move is still caught within about 0.2 s. Unverified on the arm.

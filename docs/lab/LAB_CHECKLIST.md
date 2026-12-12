@@ -32,6 +32,11 @@ Driver package notes (`Driver/ERUSB.inf`, `ERUSB.sys` from private repo, desk-re
    3. Direction check: keep the vendor model (no measuring); note on the [record sheet](LAB_RECORD_SHEET.md) whether +1 degree matches the vendor model for each joint.
    4. Home 3 more times; log each lag max.
    5. Stream: `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion`.
+   6. Stream-start twitch (PL138 fix, unverified on the arm): the stream check above prints `Other motor travel`. Pass: under 5 counts (before the fix the shoulder twitched 23 to 55 counts at each stream start).
+   7. Trail: `& $vpy scripts\follow_report.py logs\<run>.controller.jsonl`. Write each joint's `trail` and `% of the lead allowance` on the record sheet. Desk logs at 25% read about 7%; over 50% means the lead check is close to faulting a healthy arm, so report it before raising speed.
+   8. Wrist and several joints at 25% (from #325, desk only so far): `--stream --speed 25 --pose pitch=20`, then `--pose roll=45`, then `--pose base=10,shoulder=10,elbow=10`, each with `--acknowledge-supervised-motion`. Raise to 50% only after all three pass.
+   9. Calibration D1 to D3 ([PHYSICAL_CALIBRATION.md](PHYSICAL_CALIBRATION.md) "Vendor math to test at the bench"): counts after three Homes, link angles after Home, counts per degree with signs. D6 (wrist mixing) only after step 8 passes.
+   10. SCORBASE wrist and gripper capture, last: close every Stack 2 script first (one controller owner), then [USB_CAPTURE.md](USB_CAPTURE.md) recipe A with a wrist pitch jog, a roll jog, gripper open and close in place of the base jog. Keep the `.pcapng` local (Intelitek traffic is not committed).
 4. Stream only after the ladder passes and vendor Home sets encoder zero. Travel uses the vendor limits (USBC.dll EncLimit / ROB_4u.INI, unmeasured; no extra default cap; optional `--travel-cap-deg` adds a bound). The 5 degree jog ceiling and stream lead/step/speed limits still apply.
 
 Any fault latches the session: create a new instance; do not force-close.

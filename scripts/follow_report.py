@@ -6,7 +6,9 @@ Reads each stream in the log (``stream_start`` to its ``stream_trace`` of every 
 per motor that moved, prints: the worst lag (commanded minus measured counts on send steps, or the stream's own
 lead, whichever is larger) in counts and degrees against the stream's lead limit; the peak measured speed over any
 0.25 s against the vendor MaxSpeed at that speed; the worst overshoot past the end of any leg of the command (out, back); how long the arm took to
-settle within 5 counts of it after the command stopped moving; and the stream fault, if any.
+settle within 5 counts of it after the command stopped moving; the worst trail in seconds and the share of the
+stream's lead allowance (degree limit plus LEAD_TIME_S of speed) it used, which says whether LEAD_TIME_S is right;
+and the stream fault, if any.
 
 Lag is sampled once per 24 ms step and includes the one step the command is planned ahead of the reply, so even a
 perfect follower shows some: run the same move with ``--simulate`` and compare. Degrees use the vendor prior
@@ -25,7 +27,7 @@ if str(ROOT) not in sys.path:      # run as a script
     sys.path.insert(0, str(ROOT))
 
 from scorbot.review import read_rows  # noqa: E402
-from scorbot.streaming import MOTORS, VENDOR_MAX_SPEED_COUNTS_S  # noqa: E402
+from scorbot.streaming import LEAD_TIME_S, MOTORS, VENDOR_MAX_SPEED_COUNTS_S  # noqa: E402
 
 MOVED_COUNTS = 5        # ours: a motor whose command spans more than this moved (scripts/arm.py's ARRIVED_COUNTS)
 SETTLED_COUNTS = 5      # ours: within this of the last command is settled (scripts/arm.py's ARRIVED_COUNTS)
@@ -100,6 +102,25 @@ def _settle_s(times, commanded, measured):
     return None if settled == len(measured) else times[settled] - times[stop]
 
 
+def _trail(times, commanded, leads, limit_counts):
+    """Worst trail in seconds (|lead| over the fastest commanded speed in the last LEAD_TIME_S) and the worst share
+    of the stream's lead allowance used (degree limit plus LEAD_TIME_S at that speed, as streaming.lead_allowance;
+    100% faults). Speeds come from consecutive logged commands, so this approximates the stream's own numbers."""
+    speeds = [0.0] + [abs(commanded[i] - commanded[i - 1]) / (times[i] - times[i - 1]) if times[i] > times[i - 1]
+                      else 0.0 for i in range(1, len(times))]
+    trail_s, used, k = 0.0, 0.0, 0
+    for i, t in enumerate(times):
+        while times[k] < t - LEAD_TIME_S:
+            k += 1
+        fastest = max(speeds[k:i + 1])
+        lead = abs(leads[i])
+        if fastest:
+            trail_s = max(trail_s, lead / fastest)
+        if limit_counts:
+            used = max(used, lead / (limit_counts + LEAD_TIME_S * fastest))
+    return trail_s, 100 * used
+
+
 def _segment(steps, motor, fraction, per_degree, lead_limit_deg):
     times = [s["host_monotonic_ns"] / 1e9 for s in steps]
     commanded = [s["commanded"][motor] for s in steps]
@@ -112,11 +133,14 @@ def _segment(steps, motor, fraction, per_degree, lead_limit_deg):
     overshoot = _overshoot(commanded, measured)
     peak, limit = _peak_speed(times, measured), VENDOR_MAX_SPEED_COUNTS_S * fraction
     scale = per_degree[motor]
+    trail_s, allowance_pct = _trail(times, commanded, [s["lead"][motor] for s in steps],
+                                    (lead_limit_deg or 0) * scale)
     return {"motor": motor, "speed_pct": round(fraction * 100, 2), "steps": len(steps),
             "worst_lag_counts": lag, "worst_lag_deg": lag / scale, "lead_limit_deg": lead_limit_deg,
             "peak_counts_s": peak, "limit_counts_s": limit, "peak_pct_of_limit": 100 * peak / limit,
             "peak_deg_s": peak / scale, "overshoot_counts": overshoot, "overshoot_deg": overshoot / scale,
-            "settle_s": _settle_s(times, commanded, measured)}
+            "settle_s": _settle_s(times, commanded, measured),
+            "worst_trail_s": trail_s, "allowance_used_pct": allowance_pct}
 
 
 def analyse(rows, per_degree):
@@ -145,6 +169,7 @@ def _line(r):
             f"lag {r['worst_lag_counts']:>4} counts = {r['worst_lag_deg']:.2f} deg (lead limit {r['lead_limit_deg']} deg)  "
             f"peak {r['peak_counts_s']:>5.0f} counts/s = {r['peak_pct_of_limit']:.0f}% of {r['limit_counts_s']:.0f}  "
             f"overshoot {r['overshoot_counts']} counts  settle {settle}  "
+            f"trail {r['worst_trail_s']:.2f} s, {r['allowance_used_pct']:.0f}% of the lead allowance  "
             f"fault {r['fault'] or 'none'}")
 
 
