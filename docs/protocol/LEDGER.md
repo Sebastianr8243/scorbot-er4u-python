@@ -2,9 +2,15 @@
 
 One row per claim Stack 2 relies on, with how we know it. Started 2026-10-31. Add a row when a result lands; never delete one, mark it wrong instead.
 
-**Status:** `reversed` (read from the DLL's code), `desk` (the DLL or Stack 2 seen doing it against `tools/usbc_fake`), `arm` (a bench log on the real arm). **Level** is the `docs/STATUS.md` evidence scale: the DLL on the fake or its disassembly is E3, Stack 2 on the fake alone is E2. Nothing here is `arm` yet.
+**Status:** `reversed` (read from the DLL's code), `desk` (the DLL or Stack 2 seen doing it against `tools/usbc_fake`), `arm` (a bench log on the real arm). **Level** is the `docs/STATUS.md` evidence scale: the DLL on the fake or its disassembly is E3, Stack 2 on the fake alone is E2.
 
 **Two DLL builds.** Addresses are from the SDK Release `USBC.dll` (sha256 `1f7a5fca...390f0`, 471,040 bytes), the one opened in Ghidra. The desk runs use the lab tree's `USBC.dll` (sha256 `6118465d...bd821`). Older docs cite a third, the 2018 build, whose addresses differ again (its gripper routine is `0x1000d943`, this one's `0x1000d693`). The DLL, the decompiled code and the raw recordings stay outside the repo.
+
+## Supervised arm trials
+
+| ID | Claim | Status | Level | Source |
+|---|---|---|---|---|
+| PL140 | 2026-12-11 on `7e9b40c`: the shoulder stream went +115 counts and back with zero overshoot, other motors within 4 counts, and a 20.9 ms maximum USB call. `scripts/keys.py` ran 66 Q/W/E velocity jogs, all ended `stop`, with a clean Esc exit. Larger deltas and speeds unverified on the arm. | arm | E4 | `arm-real-20261211T051906`, `arm-real-20261211T052054` |
 
 ## Link and pacing
 

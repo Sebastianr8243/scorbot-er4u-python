@@ -4,9 +4,17 @@
 
 - Within 50 messages of a `48` zero, a backward echo jump of at least 20 IDs makes Vendor Home clear the queue, hold all six axes at the detection reply's counts, record `home_replay`, and fail with error 576. Unverified on the arm.
 
+## Unreleased (stream speed and travel)
+
+- Supervised streams accept deltas within the vendor encoder and joint windows and `--speed` from 1 to 100% (default 25%). Keyboard jogging starts at 20%.
+
 ## Unreleased (clearer start here guide, 2026-12-11)
 
 - Updated `START_HERE_WINDOWS.md` with `.venv` `arm.py` commands, an early `--simulate` line, consistent Python 3.13 wording, Enter-to-confirm prompts, `device_file` vs. `pyusb` driver scope, and simulation-only LeRobot status.
+
+## Unreleased (plain error messages, 2026-12-11)
+
+- Added `severity` (`refused`, `stopped`, `fault`) and per-severity numbered steps to `scorbot.faults.Guidance`, expanded `guidance_for` to cover vendor Home, move, stream, limit, USB, and stop errors, and wired `scripts/arm.py` and `scripts/keys.py` to print it.
 
 ## Unreleased (newcomer README, 2026-12-11)
 
