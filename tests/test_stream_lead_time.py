@@ -32,21 +32,31 @@ def follow_with_delay(stream_core, target, delay_steps, steps=400):
 
 @unittest.skipUnless(HAS_RUCKIG, "needs ruckig")
 class LeadTimeTests(unittest.TestCase):
-    def test_allowance_is_the_degree_limit_or_lead_time_at_top_speed_whichever_is_larger(self):
-        from scorbot.streaming import LEAD_TIME_S
-        slow = core(lead=1000.0, speed=0.1)
-        self.assertEqual(slow.lead_allowance()["base"], 1000.0)
-        fast = core(lead=100.0, speed=1.0)
-        self.assertAlmostEqual(fast.lead_allowance()["base"], fast._input.max_velocity[0] * LEAD_TIME_S)
+    def test_at_rest_the_allowance_is_the_degree_limit(self):
+        self.assertEqual(core(lead=100.0, speed=1.0).lead_allowance()["base"], 100.0)
 
-    def test_speeding_up_widens_the_allowance_and_slowing_down_never_narrows_it(self):
-        stream_core = core(lead=100.0, speed=0.25)
-        at_quarter = stream_core.lead_allowance()["base"]
-        stream_core.set_speed(1.0)
-        at_full = stream_core.lead_allowance()["base"]
-        self.assertGreater(at_full, at_quarter)
-        stream_core.set_speed(0.1)
-        self.assertEqual(stream_core.lead_allowance()["base"], at_full)
+    def test_moving_widens_the_allowance_and_it_returns_to_the_degree_limit_after_the_command_stops(self):
+        from scorbot.streaming import LEAD_TIME_S
+        stream_core = core(lead=100.0, speed=1.0)
+        widest = 0.0
+        for index in range(400):
+            stream_core.set_target({"base": 3000}, index * PERIOD)
+            step = stream_core.step(stream_core._commanded, index * PERIOD)   # a perfect follower
+            widest = max(widest, stream_core.lead_allowance()["base"])
+        self.assertNotEqual(step.state, "faulted", step.fault)
+        self.assertGreater(widest, 100.0 + 0.5 * 6500 * LEAD_TIME_S)
+        self.assertEqual(stream_core.lead_allowance()["base"], 100.0)
+
+    def test_a_stuck_arm_with_a_small_target_still_faults_once_the_command_rests(self):
+        # The command leads by the whole 3-degree target once it stops: past the 2-degree limit.
+        stream_core = core(lead=284.0, speed=0.25)
+        stuck = {m: 0 for m in ARM}
+        for index in range(200):
+            stream_core.set_target({"base": 426}, index * PERIOD)
+            if stream_core.step(stuck, index * PERIOD).action != "send":
+                break
+        self.assertEqual(stream_core.state, "faulted")
+        self.assertIn("not following", stream_core.fault)
 
     def test_an_arm_trailing_by_0_1_s_at_full_speed_does_not_fault(self):
         # Before: a 2-degree limit (284 base counts) faulted once the base trailed 0.1 s at 6500 counts/s.
@@ -71,7 +81,6 @@ class LeadTimeTests(unittest.TestCase):
             sent.append(step.commanded["base"])
         self.assertEqual(step.state, "faulted")
         self.assertIn("not following", stream_core.fault)
-        self.assertLessEqual(max(sent), stream_core.lead_allowance()["base"])
         # From rest the command ramps up under the jerk limit, so filling LEAD_TIME_S at top speed takes longer.
         self.assertLessEqual(len(sent) * PERIOD, 0.75, "an arm stalled from rest is caught within 0.75 s")
 

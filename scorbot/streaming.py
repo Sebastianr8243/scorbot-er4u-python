@@ -46,10 +46,11 @@ VENDOR_MAX_ACCEL_COUNTS_S2 = 11000.0  # ER4AxN.ini MaxAccel, counts/s^2 (ledger 
 VENDOR_PEAK_ACCEL_COUNTS_S2 = VENDOR_MAX_ACCEL_COUNTS_S2 / 1.5
 DEFAULT_SPEED_FRACTION = 0.25     # ours: start at a quarter of the vendor limit
 LEAD_TIME_S = 0.2
-"""Ours: how far in time the arm may trail the command before the stream faults. The base trailed a
+"""Ours: how long the arm may trail a moving command before the stream faults. The base trailed a
 planned move by about 0.1 s on the real arm (2026-12-10 stream trial); this is twice that. A motor's
-lead limit is the larger of its degree limit and this time at the stream's top speed, so a fast stream,
-or a motor with few counts per degree (the wrist), does not fault merely for moving fast."""
+lead allowance is its degree limit plus this time at the fastest it was commanded over the last
+LEAD_TIME_S, so a fast move, or a motor with few counts per degree (the wrist), does not fault merely
+for moving fast, and once the command comes to rest the allowance is the degree limit again."""
 STREAM_ORDER = 21                 # openScorbot/libcomm.py:STREAM
 MAX_STREAM_STEPS = 20000          # step records kept for the log (8 minutes at 24 ms)
 TRACKING, HOLDING, STOPPED, FAULTED, ENDED = "tracking", "holding", "stopped", "faulted", "ended"
@@ -181,7 +182,8 @@ class StreamCore:
         velocity = _whole_count_velocity(limits.max_velocity, period_s)
         self._input.max_velocity = [velocity] * len(self.motors)
         self._step_limit = [math.floor(velocity * period_s + 1e-9)] * len(self.motors)
-        self._lead_velocity = velocity     # the highest top speed this stream has had, counts/s
+        # |commanded counts per second| per motor over the last LEAD_TIME_S, newest last.
+        self._recent_speed = deque(maxlen=max(1, math.ceil(LEAD_TIME_S / period_s)))
         self._input.max_acceleration = [limits.max_acceleration] * len(self.motors)
         self._input.max_jerk = [limits.max_jerk] * len(self.motors)
         self._target = {m: float(start[m]) for m in self.motors}
@@ -234,8 +236,6 @@ class StreamCore:
                 raise StreamRefused(f"the stream is {self.state}; its speed is fixed")
             velocity = _whole_count_velocity(limits.max_velocity, self.period_s)
             self._input.max_velocity = [velocity] * len(self.motors)
-            # Never shrink the lead allowance mid-stream: the arm may still trail a faster move.
-            self._lead_velocity = max(self._lead_velocity, velocity)
             step_limit = math.floor(velocity * self.period_s + 1e-9)
             self._step_limit = [max(current, step_limit) for current in self._step_limit]
             # Never lower acceleration or jerk mid-stream: with less jerk, an acceleration already
@@ -265,23 +265,25 @@ class StreamCore:
             self.fault = reason
         self.state = FAULTED
 
-    def _leads_too_far(self, lead: dict) -> bool:
+    def _leads_too_far(self, lead: dict, extra: dict | None = None) -> bool:
         """Any motor past its lead limit, or, on a wrist stream, pitch or roll past theirs.
 
         A wrist motor's limit is pitch's plus roll's, and pitch is half the wrist motors' difference,
         roll half their sum, so each stays within half that limit exactly when |m1| + |m2| is within it.
         """
-        allowed = self.lead_allowance()
+        allowed = self.lead_allowance(extra)
         if any(abs(lead[m]) > allowed[m] for m in self.motors):
             return True
-        # Both wrist motors can trail at full speed at once, so their sum gets twice the time allowance.
-        wrist_limit = max(self.lead_limit.get("wrist_motor_1", 0), 2 * self._lead_velocity * LEAD_TIME_S)
-        return self.motors == WRIST_STREAM_MOTORS and \
-            abs(lead["wrist_motor_1"]) + abs(lead["wrist_motor_2"]) > wrist_limit
+        # The wrist pair: the shared degree limit of pitch and roll plus both motors' time allowances.
+        return self.motors == WRIST_STREAM_MOTORS and abs(lead["wrist_motor_1"]) + abs(lead["wrist_motor_2"]) > \
+            self.lead_limit["wrist_motor_1"] + sum(allowed[m] - self.lead_limit[m] for m in limits.WRIST_MOTORS)
 
-    def lead_allowance(self) -> dict[str, float]:
-        """Per motor, counts the command may lead the arm: the degree limit, or LEAD_TIME_S at top speed."""
-        return {m: max(self.lead_limit[m], self._lead_velocity * LEAD_TIME_S) for m in self.motors}
+    def lead_allowance(self, extra: dict | None = None) -> dict[str, float]:
+        """Per motor, counts the command may lead the arm: the degree limit plus LEAD_TIME_S at the fastest
+        commanded speed over the last LEAD_TIME_S (``extra``: one more period's speeds, not yet recorded)."""
+        speeds = list(self._recent_speed) + ([extra] if extra else [])
+        return {m: self.lead_limit[m] + LEAD_TIME_S * max((v[m] for v in speeds), default=0.0)
+                for m in self.motors}
 
     def _decelerate(self) -> None:
         self._input.control_interface = self._velocity_interface
@@ -357,11 +359,13 @@ class StreamCore:
             # Checked before it is sent: the limit bounds every setpoint, so a
             # stalled arm is never asked for one more step past it.
             ahead = {m: proposed[m] - followed[m] for m in self.motors}
-            if self._leads_too_far(ahead):
+            speed = {m: abs(proposed[m] - self._commanded[m]) / self.period_s for m in self.motors}
+            if self._leads_too_far(ahead, speed):
                 self._fault(f"the arm is not following: the next command would lead by "
                             f"{ahead} counts")
                 return result(STOP)
             self._commanded = proposed
+            self._recent_speed.append(speed)
             self._sent.append(dict(proposed))
             if self._finish_requested and outcome == Result.Finished and all(
                     self._commanded[m] == round(p) for m, p in zip(self.motors, self._output.new_position)):

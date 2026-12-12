@@ -167,7 +167,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 |---|---|---|---|---|
 | `streaming.DEFAULT_PERIOD_S` | `pacing.PLANNER_PERIOD_S` (0.024) | vendor | `PCPeriod` x `USBCPeriod` = 16 x 1.5 ms (`0x10014eff`, tick `0x10025c6c`) | `VENDOR_DLL_PROTOCOL.md` section 11.6 |
 | `streaming.VENDOR_MAX_SPEED_COUNTS_S` | 6500 | vendor | `ER4AxN.ini MaxSpeed`; counts/s is inferred | `VENDOR_DLL_PROTOCOL.md` sections 11.5, 11.6 |
-| `streaming.LEAD_TIME_S` | 0.2 s | ours | how long the arm may trail the stream command; twice the ~0.1 s the base trailed on the real arm (2026-12-10 stream trial). A motor's lead limit is the larger of its degree limit and this time at top speed | `scorbot/streaming.py` |
+| `streaming.LEAD_TIME_S` | 0.2 s | ours | how long the arm may trail the stream command; twice the ~0.1 s the base trailed on the real arm (2026-12-10 stream trial). A motor's lead allowance is its degree limit plus this time at its fastest commanded speed over the last 0.2 s | `scorbot/streaming.py` |
 | `streaming.STREAM_ORDER` | 21 | ours | internal worker order code, added to `openScorbot/libcomm.py` in `f4b0613` (2026-10-04); never on the wire | n/a |
 | `streaming.DEFAULT_HOLD_TIMEOUT_S`, `streaming.PERIOD_RANGE_S`, `streaming.HOLD_TIMEOUT_RANGE_S` | 0.5, 0.01-0.05, 0.05-2.0 | ours | stream safety: hold when targets stop; the accepted range | n/a |
 | `streaming.DEFAULT_REPLY_TIMEOUT_S` | 0.5 s | ours | fault when the controller echo stops advancing, including delayed worker steps; same accepted range as the target hold timeout | n/a |

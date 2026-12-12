@@ -2,7 +2,7 @@
 
 ## Unreleased (stream following check scales with speed; wrist and multi-joint trials, 2026-12-12)
 
-- The stream's "arm is not following" check now allows the larger of its degree limit and 0.2 s at the stream's top speed (`streaming.LEAD_TIME_S`). Before, fast streams and the wrist (few counts per degree) faulted only for moving fast: a 60-degree pitch at 50% speed faulted on the simulated arm. A stall mid-move is still caught within about 0.2 s. Unverified on the arm.
+- The stream's "arm is not following" check now allows its degree limit plus 0.2 s at the motor's fastest commanded speed over the last 0.2 s (`streaming.LEAD_TIME_S`); at rest it is the degree limit alone. Before, fast streams and the wrist (few counts per degree) faulted only for moving fast: a 60-degree pitch at 50% speed faulted on the simulated arm. A stall mid-move is still caught within about 0.2 s. Unverified on the arm.
 - `arm.py --stream --pose base=30,pitch=-10,...` streams several joints, or the wrist, out and back with the same checks as a one-motor trial. Unverified on the arm.
 
 ## Unreleased (vendor Home replay stop, 2026-12-11)
