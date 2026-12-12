@@ -8,7 +8,7 @@ from importlib.util import find_spec
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scorbot import ScorbotError, limits
 from scripts import arm
@@ -48,18 +48,136 @@ class ArmScriptTests(unittest.TestCase):
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_moves_out_and_back(self):
         answers = iter(["HOME", "HOME_OK", "STREAM"])
-        code, out, events = run(lambda _prompt: next(answers), "--stream")
+        with patch("scorbot.streaming.MAX_STREAM_STEPS", 1):
+            code, out, events = run(lambda _prompt: next(answers), "--stream", "--delta", "5")
+        self.assertEqual(code, 0, out)
+        self.assertIn("base +5 degrees ({'base': 709} counts)", out)
+        self.assertIn("Trial result: PASSED", out)
+        trace = next(row for row in events if row["event"] == "stream_trace")
+        self.assertGreater(trace["dropped_steps"], 0)
+        self.assertEqual([row["speed_fraction"] for row in events if row["event"] == "stream_start"], [0.25])
+        check = [row for row in events if row["event"] == "stream_pre_check"]
+        self.assertEqual([row["tolerance_counts"] for row in check], [limits.DRIFT_COUNTS])
+
+    def test_stream_rejects_each_vendor_window_before_connecting(self):
+        for motor, delta, limit in (("shoulder", "20", "EncLimit"), ("shoulder", "5", "ROB_4u"),
+                                    ("base", "1e308", "EncLimit")):
+            with self.subTest(motor=motor, delta=delta), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--motor", motor, "--delta", delta)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn(limit, err.getvalue())
+                session.assert_not_called()
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_pose_streams_the_wrist_out_and_back_at_full_speed(self):
+        # 2026-12-12 desk check: a 60-degree pitch at 50% faulted "not following" under the 2-degree lead limit.
+        code, out, events = run(lambda _prompt: "", "--stream", "--pose", "pitch=60", "--speed", "100", "--hold-s", "0.2")
         self.assertEqual(code, 0, out)
         self.assertIn("Trial result: PASSED", out)
-        self.assertIn("stream_trace", {row["event"] for row in events})
+        self.assertEqual([row["wrist"] for row in events if row["event"] == "stream_start"], [True])
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_pose_streams_several_joints_together(self):
+        code, out, events = run(lambda _prompt: "", "--stream", "--pose",
+                                "base=-30,shoulder=-30,elbow=-30,pitch=-20,roll=45", "--speed", "50", "--hold-s", "0.2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Trial result: PASSED", out)
+
+    def test_parse_pose_gives_opposite_wrist_counts_for_pitch_and_equal_for_roll(self):
+        pitch = arm.parse_pose("pitch=20")
+        roll = arm.parse_pose("roll=20")
+        self.assertEqual((pitch["base"], pitch["shoulder"], pitch["elbow"]), (0, 0, 0))
+        self.assertEqual(pitch["wrist_motor_1"], -pitch["wrist_motor_2"])
+        self.assertEqual(roll["wrist_motor_1"], roll["wrist_motor_2"])
+        self.assertNotEqual(pitch["wrist_motor_1"], 0)
+
+    def test_pose_rejects_bad_names_repeats_and_tiny_moves_before_connecting(self):
+        for pose, message in (("wrist=3", "name each of"), ("base=1,base=2", "name each of"),
+                              ("base=nan", "must be finite"), ("base=0.01", "more than 10 counts")):
+            with self.subTest(pose=pose), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--pose", pose)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn(message, err.getvalue())
+                session.assert_not_called()
+
+    def test_stream_rejects_out_of_range_speed(self):
+        for speed in ("0", "101"):
+            with self.subTest(speed=speed), patch.object(arm, "run_session") as session:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as refused:
+                    run(lambda _prompt: "", "--stream", "--speed", speed)
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn("--speed must be 1 through 100", err.getvalue())
+                session.assert_not_called()
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_stream_logs_and_uses_selected_speed(self):
+        code, out, events = run(lambda _prompt: "", "--stream", "--speed", "60", "--hold-s", "0.2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([row["speed_fraction"] for row in events if row["event"] == "stream_start"], [0.6])
+        self.assertEqual([row["speed_percent"] for row in events if row["event"] == "stream_trial"], [60])
+
+    def test_stream_allows_more_than_four_seconds_while_making_progress(self):
+        with patch.object(arm, "time") as clock:
+            clock.monotonic.side_effect = range(10)
+            stream = Mock()
+            def update_measurement(_):
+                stream.latest_measured = {"base": 10 * clock.sleep.call_count}
+            stream.set_target.side_effect = update_measurement
+            self.assertTrue(arm.follow(stream, {"base": 70}, 1))
 
     @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
     def test_stream_requires_both_confirmations(self):
-        for answers in (iter(["HOME", ""]), iter(["HOME", "HOME_OK", ""])):
+        for answers in (iter(["", "n"]), iter(["", "", "n"])):
             with patch.object(arm.SimulatedScorbot, "start_stream") as start:
                 code, out, _ = run(lambda _prompt, answers=answers: next(answers), "--stream")
             start.assert_not_called()
             self.assertEqual(code, 3, out)
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_the_log_says_why_a_stream_session_ended(self):
+        # 2026-12-11: a stream run ended after Home with no reason in the log (011741).
+        answers = iter(["HOME", "nope"])
+        code, out, events = run(lambda _prompt: next(answers), "--stream")
+        self.assertEqual(code, 3, out)
+        self.assertIn({"answer": "nope", "confirmed": False},
+                      [{k: row[k] for k in ("answer", "confirmed")} for row in events if row["event"] == "stream_home_check"])
+        end = [row for row in events if row["event"] == "session_end"]
+        self.assertEqual(len(end), 1, events)
+        self.assertEqual(end[0]["outcome"], "declined")
+        self.assertIn("typed 'nope'", end[0]["error"])
+
+    def test_the_log_says_why_a_session_stopped_on_an_error(self):
+        with patch.object(arm.SimulatedScorbot, "vendor_home", side_effect=ScorbotError("command timed out")):
+            code, _, events = run(lambda _prompt: "HOME")
+        self.assertEqual(code, 1)
+        end = [row for row in events if row["event"] == "session_end"]
+        self.assertEqual([(row["outcome"], row["error"]) for row in end],
+                         [("stopped", "ScorbotError: command timed out")])
+
+    @unittest.skipUnless(find_spec("ruckig"), "streaming needs the planning extra")
+    def test_enter_alone_runs_home_and_the_stream_and_logs_the_trial(self):
+        code, out, events = run(lambda _prompt: "", "--stream")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Trial result: PASSED", out)
+        self.assertEqual([row["passed"] for row in events if row["event"] == "stream_trial"], [True])
+
+    def test_the_old_words_still_confirm_in_any_case(self):
+        code, out, _ = run(lambda _prompt: "home")
+        self.assertEqual(code, 0, out)
+
+    def test_no_keyboard_never_homes(self):
+        def closed(_prompt):
+            raise EOFError
+        with patch.object(arm.SimulatedScorbot, "vendor_home") as home:
+            code, out, events = run(closed)
+        home.assert_not_called()
+        self.assertEqual(code, 3, out)
+        self.assertEqual([row["confirmed"] for row in events if row["event"] == "home_led_check"], [False])
 
     def test_ctrl_c_at_the_prompt_homes_nothing(self):
         def interrupt(_prompt):

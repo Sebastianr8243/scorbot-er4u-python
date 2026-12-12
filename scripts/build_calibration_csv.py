@@ -73,7 +73,7 @@ def build_rows(logs: dict[str, list[dict]], readings: list[dict]) -> list[dict]:
     robots = {fact["robot_id"] for fact in facts.values()}
     if len(robots) > 1:
         raise ReadingsError(f"The logs are from different robot ids: {sorted(robots)}")
-    if len({name for name in logs}) != len(logs):
+    if len(set(logs)) != len(logs):
         raise ReadingsError("Two logs have the same name")
     home_angles = {}
     for reading in readings:
@@ -87,10 +87,9 @@ def build_rows(logs: dict[str, list[dict]], readings: list[dict]) -> list[dict]:
         where = f"readings line {number}"
         name, joint, role = reading["log"], reading["joint"], reading["role"]
         point = str(reading["point"]).strip()
-        if point != "home":
-            if not point.isdigit() or str(int(point)) != point:
-                raise ReadingsError(f"{where}: point must be 'home' or a step number like 3, "
-                                    f"not {point!r}")
+        if point != "home" and (not point.isdigit() or str(int(point)) != point):
+            raise ReadingsError(f"{where}: point must be 'home' or a step number like 3, "
+                                f"not {point!r}")
         if name not in facts:
             raise ReadingsError(f"{where}: log {name!r} was not passed with --log "
                                 f"(have {sorted(facts)})")

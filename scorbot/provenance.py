@@ -14,7 +14,6 @@ _SOURCE_FILES = (
     "scorbot/gripper.py",
     "scorbot/homing.py",
     "scorbot/io.py",
-    "scorbot/joint_move.py",
     "scorbot/limits.py",
     "scorbot/nominal.py",
     "scorbot/pacing.py",

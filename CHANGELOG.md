@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased (stream following check scales with speed; wrist and multi-joint trials, 2026-12-12)
+
+- The stream's "arm is not following" check now allows its degree limit plus 0.2 s at the motor's fastest commanded speed over the last 0.2 s (`streaming.LEAD_TIME_S`); at rest it is the degree limit alone. Before, fast streams and the wrist (few counts per degree) faulted only for moving fast: a 60-degree pitch at 50% speed faulted on the simulated arm. A stall mid-move is still caught within about 0.2 s. Unverified on the arm.
+- `arm.py --stream --pose base=30,pitch=-10,...` streams several joints, or the wrist, out and back with the same checks as a one-motor trial. Unverified on the arm.
+
+## Unreleased (vendor Home replay stop, 2026-12-11)
+
+- Within 50 messages of a `48` zero, a backward echo jump of at least 20 IDs makes Vendor Home clear the queue, hold all six axes at the detection reply's counts, record `home_replay`, and fail with error 576. Unverified on the arm.
+
+## Unreleased (stream speed and travel)
+
+- Supervised streams accept deltas within the vendor encoder and joint windows and `--speed` from 1 to 100% (default 25%). Keyboard jogging starts at 20%.
+
+## Unreleased (clearer start here guide, 2026-12-11)
+
+- Updated `START_HERE_WINDOWS.md` with `.venv` `arm.py` commands, an early `--simulate` line, consistent Python 3.13 wording, Enter-to-confirm prompts, `device_file` vs. `pyusb` driver scope, and simulation-only LeRobot status.
+
+## Unreleased (plain error messages, 2026-12-11)
+
+- Added `severity` (`refused`, `stopped`, `fault`) and per-severity numbered steps to `scorbot.faults.Guidance`, expanded `guidance_for` to cover vendor Home, move, stream, limit, USB, and stop errors, and wired `scripts/arm.py` and `scripts/keys.py` to print it.
+
+## Unreleased (newcomer README, 2026-12-11)
+
+- Rewrote `README.md` for newcomers with real-arm status, comparison table, and `.venv` commands, and added a Mermaid architecture diagram to `docs/STACK2_SDK.md`.
+
+## Unreleased (smaller offline log tools, 2026-12-11)
+
+- Moved shared `read_rows` into `scorbot.review` (re-exported by `vendor_check` and `usb_trace`) and simplified duplicate log-tool helpers with unchanged CLI flags and output.
+
+## Unreleased (keyboard control, 2026-12-11)
+
+- Add `scripts/keys.py` for Windows. Confirm Home once, then hold a key to jog base, shoulder or elbow, with gripper keys and logged jog outcomes.
+- Velocity jogs use the full vendor speed range and limit window. The host duration cap, travel margin and following-error threshold were removed. The renew deadline, controller impact faults and stop paths still apply. Unverified on the arm.
+
+## Unreleased (Enter to confirm in scripts/arm.py, 2026-12-11)
+
+- Each `scripts/arm.py` confirmation now takes Enter; `n` cancels, and closed or piped input never confirms. The old words (`HOME`, `HOME_OK`, `STREAM`) still work in any case. A passing stream trial writes a `stream_trial` row.
+
+## Unreleased (no spin while a motion takes the sequence byte, 2026-12-11)
+
+- `libcomm.execute` sleeps 1 ms between looks for the sequence byte instead of spinning; the spin starved the idle thread before every jog and stream, and the stream start twitched the shoulder up to 55 counts (LEDGER PL138).
+
 ## Unreleased (no drain wait after a CLEAR in Home, #304, 2026-12-11)
 
 - `libdef.check` no longer holds the first 4 writes after a queued CLEAR for the 40 ms drain gap because of the stale pre-CLEAR echo; that gap preceded the replay and wrist impact on 766834d (LEDGER PL136).
@@ -56,7 +98,6 @@
 
 - A failed log write after a motion (the packet trace of a jog, velocity jog, gripper or vendor joint move, or a command's completion row) now latches a fault instead of escaping as a raw OSError that skipped the post-motion checks (`Scorbot._record_after_motion`, the pattern `_end_stream` already used). A failed `stream_fault` row no longer skips the stream's cleanup.
 - Streaming and `PolicyArm.connect` read counts per degree with `_counts_per_degree`, so a robot built with `max_jog_degrees` below 1 can stream.
-- `joint_move` imports `ARM_MOTORS` and the settle band (`DRIFT_COUNTS`) from `limits` instead of redefining them.
 - `lab_day.gripper_span` skips a log line cut off mid-write, so step G reports bring_up's real failure.
 - `scorbot doctor` enumerates USB once (the driver check reuses the preflight rows).
 

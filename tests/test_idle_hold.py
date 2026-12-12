@@ -242,7 +242,7 @@ class RobotIdleHoldTests(unittest.TestCase):
         robot._home_counts = dict.fromkeys(JOINTS, START)
         robot._vendor_joint_target = (0.0,) * 5
         robot._idle_hold, robot._vendor_joint_hold = b"\x01" * 24, b"\x02" * 32
-        robot._prehome_travel["base"] = 1.0
+        robot._stream_resume_from = {"route": "test"}
         robot._calibration = Calibration("fake", "0" * 64, {"shoulder": JointCalibration(
             "shoulder", START, 0.0, 100.0, -10.0, 10.0, 5, 1.0, 1.0)})
         controller = FollowingController()
@@ -263,7 +263,7 @@ class RobotIdleHoldTests(unittest.TestCase):
         self.assertIsNone(robot._enabled)
         self.assertFalse(robot._homed)
         self.assertIsNone(robot._home_counts)
-        self.assertEqual(robot._prehome_travel, dict.fromkeys(robot._prehome_travel, 0.0))
+        self.assertIsNone(robot._stream_resume_from)
 
     def test_jog_calibration_error_latches_the_fault_and_drops_holds(self):
         self.calibration_fault(jog=True)

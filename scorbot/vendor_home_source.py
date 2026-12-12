@@ -27,6 +27,7 @@ None of this is an emergency stop: it needs a live USB link and a responsive wor
 """
 
 import dataclasses
+import logging
 import time
 
 from . import vendor_home as vh
@@ -78,6 +79,7 @@ class VendorHomeSource:
         self.last_reply = None       # the latest reply that decoded, kept for an abort that meets bad ones
         self.result = None           # HomeResult after ("end",)
         self.error = None            # the HomeError or other exception after ("stop",)
+        self.replay = None           # event sent with the first replay-stop packet, even if USB then fails
         self._thrown = False         # whether ``interrupted`` has been thrown into the generator yet
         self.aborting = False        # the last message the generator gave out belonged to its abort
         self.abandoned = False       # the worker gave up on a dead link before the abort could finish
@@ -120,7 +122,9 @@ class VendorHomeSource:
                 return 0.0
             return next_read_delay(echo_lag(sent_id, bytes(reply_bytes)), self.queue_limit, PC_PERIOD_S)
         except Exception:
-            return 0.0
+            # Slow, not fast: an unexpected error here must not send Home's next message at full speed.
+            logging.getLogger(__name__).exception("Home pacing failed; using the slow delay")
+            return PC_PERIOD_S / 2   # next_read_delay's slow wait, without calling what may have just failed
 
     def _measure_lag(self, reply_bytes, sequence):
         """Sent ID minus the ID the reply echoes, on the 1..255 ring; ``None`` if the reply echoes nothing usable."""
@@ -226,10 +230,16 @@ class VendorHomeSource:
             self.result = stop.value
             return ("end",)
         except vh.HomeError as error:
+            if self.replay is not None and (self.interrupted is not None or self.bad_while_aborting):
+                detail = self.interrupted[1] if self.interrupted is not None else self.bad_while_aborting
+                error = vh.HomeError(error.code, f"controller replayed old messages (echo jumped back {self.replay.jump}); "
+                                     f"hold could not be confirmed: {detail}; re-run Home", error.axis)
             self.error = self.error or error
             return ("stop",)
         self.aborting = bool(out.aborting)
         self.messages += 1
+        if out.replay is not None:
+            self.replay = out.replay
         return self._send(out, sequence)
 
     @staticmethod

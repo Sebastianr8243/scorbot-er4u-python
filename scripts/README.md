@@ -1,6 +1,6 @@
 # scripts/
 
-Offline analysis tools, Windows setup and `arm.py`, the one supervised launcher for the arm. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
+Offline analysis tools, Windows setup and launchers for supervised arm sessions. Root rules in [../CONTRIBUTING.md](../CONTRIBUTING.md) apply.
 
 Several scripts are reachable as `scorbot lab watch`, `scorbot lab summary` or `scorbot analyze ...` (`scorbot lab --help`, `scorbot analyze --help` list them); `scorbot` passes flags through unchanged. `arm.py` has no `scorbot` command: run it directly.
 
@@ -11,7 +11,8 @@ A new script gets a row in the table below and in the README's "Scripts and exam
 | `stream_soak.py` | Streaming soak on the desk fake, E2, unverified on the arm | `--minutes` (default 10), `--logs`, optional repeatable `--fault late/stale/impact/drop-write/drop-read`, `--seed` | Real SDK/legacy workers through `device_file` with an injected fake API and the pipe plant; no native handle. Refuses `--online` and non-fake paths. Healthy time is split across five fresh enable/Home/stream sessions; setup and fault observation add time. Packet JSONL and one PASS/FAIL per fault; exit 1 on failure. All five desk faults pass with a reply watchdog and exact stream holds; fake Home uses a packet clock and setup skips cancellation timer threads; see [requirements](../docs/requirements/stream-soak.md) |
 | `setup_lerobot.py` | Build the separate LeRobot 0.7.0 venv, install the repo/plugin, run the simulator check | `--venv PATH` (default `~/envs/lerobot-stack2`) | Run with Python 3.12; `--dry-run` prints commands only, `--skip-check` omits the simulator check. No hardware access |
 | `ai_commands.py` | Print LeRobot ACT/SmolVLA training and lab-PC rollout commands | CLI arguments only | Never runs training, SSH, cameras or the arm; shared record safety declarations and shutdown return disabled |
-| `arm.py` | Connect, confirm both green LEDs, then vendor Home | `--logs` folder (default `logs`) | `--simulate` rehearses without USB. `--jog` moves each of base, shoulder and elbow +1 degree and back at speed 1%. `--stream` checks one motor out and back, with typed confirmations and a displacement of at most 1 degree. Real streaming requires `--acknowledge-supervised-motion`. `--report LOG` prints a health check of a saved Home run log without connecting to the arm (exit 0 on PASS, 1 otherwise). |
+| `arm.py` | Connect, confirm both green LEDs, then vendor Home | `--logs` folder (default `logs`) | `--simulate` rehearses without USB. `--jog` moves each of base, shoulder and elbow +1 degree and back at speed 1%. `--stream` checks one motor out and back within the vendor windows (`--delta` defaults to +1 degree, `--speed` defaults to 25%). Real streaming requires `--acknowledge-supervised-motion`. `--report LOG` prints a health check of a saved Home run log without connecting to the arm (exit 0 on PASS, 1 otherwise). |
+| `keys.py` | Confirm vendor Home, then jog with keyboard hold and release | Interactive Windows console, `--transport`, `--simulate`, `--logs` | Base, shoulder, elbow and gripper. See [Keyboard control](../docs/lab/RUN_THE_ARM.md#keyboard-control). Unverified on the arm |
 | `read_timeout_check.py` | Lab step T (`docs/lab/LAB_CHECKLIST.md`): open the driver link the way `device_file` does, write nothing, read once, print how long it took. Pass is a timeout that took 4 to 6 s, the driver's own (any other ending fails) (`docs/protocol/LEDGER.md` PL30, PL31) | the controller, read only | **Opens the controller** only with `--online`, sends no packet, so it commands nothing. Tested against a fake kernel32; never run on the arm |
 | `check_docs.py` | Fails on broken documentation: names or tool references that do not belong in the repo, control characters in Markdown, a mistyped venv path, duplicate requirement IDs, links to missing files. Runs in CI and as a pre-commit hook | git-tracked files | Standard library only; exits 1 on any problem |
 | `fit_calibration.py` | Fit per-arm counts/degree from physical angle measurements | measurements CSV, limits JSON | Writes with `open("x")` (refuses to overwrite). Prints scale warnings vs legacy scale; warnings never block |
@@ -61,6 +62,6 @@ Scripts use `$ErrorActionPreference = 'Stop'`, resolve the repo root from `$PSSc
 
 ## Do not
 
-- Do not import `openScorbot` protocol modules or open a device from an analysis script. `arm.py` is the supervised SDK launcher exception. (`fit_calibration.py` imports only `openScorbot.motion_profile`, pure.)
+- Do not import `openScorbot` protocol modules or open a device from an analysis script. `arm.py` and `keys.py` are supervised SDK launchers. (`fit_calibration.py` imports only `openScorbot.motion_profile`, pure.)
 - Do not overwrite outputs; use exclusive create.
 - Do not have a review or fit script emit "safe", "calibrated" or "validated" language beyond what its checks prove.

@@ -20,13 +20,12 @@ import sys
 
 try:
     from scripts import review_lab_logs as review
-    from scripts.vendor_check import read_rows
 except ImportError:  # Run as a script: scripts/ itself is on sys.path.
     import review_lab_logs as review
-    from vendor_check import read_rows
 
 from scorbot.nominal import VENDOR_COUNTS_PER_DEGREE
 from scorbot.pendant import decode_pendant
+from scorbot.review import read_rows
 
 MOVED_COUNTS = 5            # a joint that changed by fewer counts than this did not move
 SCALE_WARN_RATIO = 0.5      # observed / prior outside [0.5, 2] gets a flag
@@ -163,13 +162,11 @@ def summarize(path, phone):
     else:
         lines = [f"{name}  not a record this tool knows"]
         report = {"problems": ["unknown record type"]}
-    if report.get("operator_observation"):
-        seen = report["operator_observation"].get("direction_and_displacement")
-        if seen:
-            lines.append(f"  you saw: {seen}")
+    seen = (report.get("operator_observation") or {}).get("direction_and_displacement")
+    if seen:
+        lines.append(f"  you saw: {seen}")
     lines.extend(pendant_events(rows))
-    for problem in report["problems"]:
-        lines.append(f"  PROBLEM: {problem}")
+    lines.extend(f"  PROBLEM: {problem}" for problem in report["problems"])
     return lines, report["problems"]
 
 

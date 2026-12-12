@@ -14,10 +14,10 @@ packets in this file, not a statement that anything is safe or calibrated.
 
 import argparse
 from collections import Counter
-import json
 from pathlib import Path
 import statistics
 
+from scorbot.review import read_rows
 from scorbot.state import COUNT_ZERO
 
 MESSAGE_LENGTH = 64
@@ -39,17 +39,6 @@ ECHO_WINDOW = 256      # how many earlier OUT messages an IN may refer to
 # this (2026-12-10 Home: the gripper crossed zero in a 320-count step).
 MAX_ZERO_STEP = 4096
 MATCHES, CONTRADICTED, NOT_SEEN = "matches", "CONTRADICTED", "not seen"
-
-
-def read_rows(path):
-    rows = []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
-        if line.strip():
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{path}:{number}: invalid JSON") from exc
-    return rows
 
 
 def _payloads(rows):

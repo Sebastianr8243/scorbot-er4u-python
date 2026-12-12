@@ -1,12 +1,10 @@
 # Stack 2 bring-up ladder
 
-Stack 2 is our own USB protocol and has never moved the arm. Hardware behaviour is unverified.
-The red physical stop is the only emergency stop. Software stop/disable needs a responsive link.
-Connecting energises then releases the motors briefly; the operator must be present and clear of the arm.
+Hardware behaviour is unverified. **The red physical stop is the only emergency stop**; software stop/disable requires a live link. Connecting briefly energises and releases the motors; the operator must be present and clear of the arm.
 
 ## Desk rehearsal (no USB or device access)
 
-Run from the repo root in PowerShell with the shared venv:
+Run from the repo root in PowerShell:
 
 ```powershell
 $env:PYTHONPATH = $PWD
@@ -14,19 +12,11 @@ $env:PYTHONPATH = $PWD
 .\.venv\Scripts\python.exe scripts/arm.py --simulate --jog --stream --logs rehearsal\arm
 ```
 
-Every simulated line and JSONL row says SIMULATED. DryLink uses the existing Plant's real
-64-byte packet replies, including plain status polls. DryScorbot overrides `_open_link()`;
-the real `connect()`, handshake and legacy workers run unchanged. The motion ladder then
-uses SimulatedScorbot with the same SDK gates. This does not verify hardware acceptance.
-`--latency-ms` models dry-link reply availability only, default 0; it does not pace the motion simulator.
-Fake latency is never evidence about the controller. The thesis mean of 16.9 ms is one idle capture.
+All output and JSONL rows are marked `SIMULATED`. `DryLink` uses `Plant`'s 64-byte packet replies (including status polls), `DryScorbot` overrides `_open_link()` so real `connect()`, handshake, and legacy workers run unchanged, and motion uses `SimulatedScorbot` with the same SDK gates. This does not verify hardware acceptance. `--latency-ms` (default `0`) delays dry-link replies only, not the motion simulator. Fake latency is never controller evidence (the thesis `16.9 ms` mean is one idle capture).
 
 ## Lab commands (operator present, supervised only)
 
-Lab-PC prep and the driver restore steps: [LAB_CHECKLIST.md](LAB_CHECKLIST.md).
-Close SCORBASE and vendor tools; only one program may own the controller. Secure the base,
-start near home, clear the entire arm/wrist path, empty the jaws and put a hand at the red stop.
-Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture alongside the log.
+Complete prep in [LAB_CHECKLIST.md](LAB_CHECKLIST.md) sections 2 and 3 first (close SCORBASE and vendor tools, secure the base, start near home, clear the path, empty the jaws, and keep a hand on the red stop). Log real runs under `logs` (never `rehearsal`) and record a USBPcap capture.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scorbot.transport.probe --transport device_file --online
@@ -35,37 +25,27 @@ Keep real runs under `logs`, separate from `rehearsal`. Record a USBPcap capture
 .\.venv\Scripts\python.exe scripts/arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
 ```
 
-`--transport device_file` selects Intelitek's ERUSB driver; `pyusb` selects WinUSB/libusb; `auto` tries `device_file` and falls back only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME` to Home. `--stream` then asks for `HOME_OK` and `STREAM`; on the real arm it also needs `--acknowledge-supervised-motion`. On an error it prints what it probably means and what to do.
+`--transport device_file` uses Intelitek's ERUSB driver, `pyusb` uses WinUSB/libusb, and `auto` falls back to `pyusb` only when the device name is missing. Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green, then waits for you to type `HOME`. `--stream` then asks for `HOME_OK` and `STREAM`; on the real arm it also needs the `--acknowledge-supervised-motion` flag. Errors print the probable cause and what to do.
 
 ## Order and PASS
 
-1. Probe: full `Scorbot.connect()` handshake (motor-on then motor-off), one decoded snapshot.
-   Standalone probe prints raw hex, counts and switch bits, then closes.
-   `probe --online --reads 200 --log logs\probe-reads.jsonl` also times 200 idle replies (gap min/median/p95/max in ms,
-   echo-lag histogram; `None` means the reply echoed no usable ID). It sends nothing beyond the handshake.
-2. Connect and enable motors: `scripts/arm.py` connects, enables motors, and asks you to confirm the MOTORS and POWER LEDs are green.
-3. HOME: type `HOME` to run `vendor_home` (the vendor's sequence, including wrist and gripper).
-4. Optional `--jog`: moves base, shoulder, and elbow +1 degree and back (vendor planner, speed 1), one Enter each.
-5. Optional `--stream` (real arm: with `--acknowledge-supervised-motion`): type `HOME_OK`, then `STREAM`, for one motor out and back after Home.
-6. Disconnect cleanly at exit. Check the MOTORS LED independently.
+1. **Probe:** Runs `Scorbot.connect()` handshake (motor-on then motor-off) and one snapshot (raw hex, counts, switch bits). Add `--online --reads 200 --log logs\probe-reads.jsonl` to time 200 idle replies (gap min/median/p95/max ms, echo-lag histogram; `None` means no usable echoed ID). The probe sends nothing beyond the handshake.
+2. **Connect and enable:** `scripts/arm.py` connects, enables motors, and prompts to confirm green MOTORS and POWER LEDs.
+3. **HOME:** Type `HOME` to run `vendor_home` (includes wrist and gripper).
+4. **Optional `--jog`:** Moves base, shoulder, and elbow +1 degree and back (vendor planner, speed 1), one Enter each.
+5. **Optional `--stream`** (real arm: with `--acknowledge-supervised-motion`): Type `HOME_OK`, then `STREAM` to move one motor out and back.
+6. **Disconnect:** Exit cleanly and verify the MOTORS LED independently.
 
 ## Abort and record
 
-Any exception, refusal, corrupt/stale state, unexpected counts, collision or interrupt aborts the
-ladder at once, latches the session, and attempts existing disconnect cleanup. No later move runs.
-Use the physical stop for unexpected motion, LED disagreement or a blocked link. Do not retry in
-the same session. Inspect the log and capture before starting a new instance. Never raise limits.
-For every step write operator initials, arm/controller/driver identity, starting pose, log and
-capture paths, before/after counts, switches, LEDs, physical direction/angle, PASS/FAIL and surprise.
-JSONL is exclusively created and flushed before action/status output; the final line gives its path.
-If a vendor Home packet trace exists, the runner prints how to export it with `usb_trace.py from-log`.
-Export the vendor capture with `usb_trace.py export capture.pcapng --device N --out vendor-trace.jsonl`,
-then `usb_trace.py compare vendor-trace.jsonl home-trace.jsonl`. Compare only the same data source.
-Never mix real and SIMULATED sessions or compare their timing.
+Any exception, refusal, corrupt/stale state, unexpected counts, collision, or interrupt aborts immediately, latches the session, and attempts disconnect cleanup. No later move runs. Hit the red stop on unexpected motion, LED mismatch, or a blocked link. Do not retry in the same session or raise limits; inspect the log and capture first.
+
+Record operator initials, arm/controller/driver identity, start pose, log and capture paths, before/after counts, switches, LEDs, physical direction/angle, PASS/FAIL, and surprises. JSONL logs are created exclusively and flushed before output (final line prints the path). Never mix or compare real and `SIMULATED` sessions.
+
+Trace comparison tools: `usb_trace.py from-log` (exports vendor Home trace if present), `usb_trace.py export capture.pcapng --device N --out vendor-trace.jsonl`, and `usb_trace.py compare vendor-trace.jsonl home-trace.jsonl` (compare same data source only).
 
 ## Open unknowns
 
-- ERUSB and `CancelSynchronousIo`: read from the driver (2026-10-31, `docs/protocol/LEDGER.md` PL30 to PL32), a read waits about 5 s inside the driver and the cancel almost certainly cannot end it sooner; `device_file` raises that empty read as a timeout. Unverified on the arm: lab step T measures it.
-- What happens when the stream stops? No controller timeout figure exists. Stop is host-side;
-  never depend on a controller watchdog to cut power.
-- Zadig/WinUSB breaks the Intelitek vendor path until its driver is restored. Prefer ERUSB first.
+- **ERUSB and `CancelSynchronousIo`:** Driver disassembly (2026-10-31, `docs/protocol/LEDGER.md` PL30 to PL32) suggests a ~5 s read wait inside ERUSB that cannot be cancelled sooner (`device_file` raises it as a timeout). Unverified on the arm; lab step T measures this.
+- **Stream stop:** No controller timeout is known; stop is host-side. Never rely on a controller watchdog.
+- **Driver choice:** Prefer ERUSB first; Zadig/WinUSB breaks Intelitek software until restored.
