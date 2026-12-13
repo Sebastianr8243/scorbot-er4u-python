@@ -836,21 +836,22 @@ class WithLerobotTests(unittest.TestCase):
         from lerobot_robot_scorbot.teleop import ScorbotJointKeysConfig
         teleop = ScorbotJointKeys(ScorbotJointKeysConfig())
         with mock.patch.object(type(teleop), "is_connected", new_callable=mock.PropertyMock, return_value=True):
+            base, pitch = HOME_OBS["base.pos"] + 0.5, HOME_OBS["pitch.pos"] + 0.5     # one step from home
             teleop.event_queue.put(("A", True))
-            self.assertEqual(teleop.get_action()["base.pos"], 0.5)
+            self.assertEqual(teleop.get_action()["base.pos"], base)
             teleop.event_queue.put(("a", False))
-            self.assertEqual(teleop.get_action()["base.pos"], 0.5)
-            self.assertEqual(teleop.get_action()["base.pos"], 0.5)
+            self.assertEqual(teleop.get_action()["base.pos"], base)
+            self.assertEqual(teleop.get_action()["base.pos"], base)
 
             teleop.event_queue.put((SimpleNamespace(name="shift"), True))
             teleop.event_queue.put((None, True))
             teleop.event_queue.put(("t", True))
-            self.assertEqual(teleop.get_action()["pitch.pos"], 0.5)
+            self.assertEqual(teleop.get_action()["pitch.pos"], pitch)
             self.assertTrue(teleop.current_pressed["shift"])
             self.assertNotIn(None, teleop.current_pressed)
             teleop.event_queue.put(("T", False))
-            self.assertEqual(teleop.get_action()["pitch.pos"], 0.5)
-            self.assertEqual(teleop.get_action()["pitch.pos"], 0.5)
+            self.assertEqual(teleop.get_action()["pitch.pos"], pitch)
+            self.assertEqual(teleop.get_action()["pitch.pos"], pitch)
             self.assertEqual(teleop.current_pressed, {"a": False, "shift": True, "t": False})
 
     @unittest.skipUnless(find_spec("pynput"), "LeRobot's keyboard teleoperator needs pynput even to construct")
@@ -896,11 +897,12 @@ class WithLerobotTests(unittest.TestCase):
         teleop.current_pressed = {"a": True, "t": True, "o": True, "d": False}
         with mock.patch.object(teleop, "_drain_pressed_keys", return_value=None) as drain, \
                 mock.patch.object(type(teleop), "is_connected", new_callable=mock.PropertyMock, return_value=True):
-            self.assertEqual(teleop.get_action(), {"base.pos": 0.5, "shoulder.pos": 0.0, "elbow.pos": 0.0,
-                                                   "pitch.pos": 0.5, "roll.pos": 0.0, "gripper.pos": 100.0})
+            def stepped(n):     # the teleop starts at home; a and t step base and pitch, o opens the jaw
+                return {**HOME_OBS, "base.pos": HOME_OBS["base.pos"] + 0.5 * n,
+                        "pitch.pos": HOME_OBS["pitch.pos"] + 0.5 * n, "gripper.pos": 100.0}
+            self.assertEqual(teleop.get_action(), stepped(1))
             drain.assert_called_once_with()
-            self.assertEqual(teleop.get_action(), {"base.pos": 1.0, "shoulder.pos": 0.0, "elbow.pos": 0.0,
-                                                   "pitch.pos": 1.0, "roll.pos": 0.0, "gripper.pos": 100.0})
+            self.assertEqual(teleop.get_action(), stepped(2))
             last = to_action(dict(teleop._target))
         with mock.patch.object(type(teleop), "is_connected", new_callable=mock.PropertyMock, return_value=False):
             self.assertEqual(teleop.get_action(), last)

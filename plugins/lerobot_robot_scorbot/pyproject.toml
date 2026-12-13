@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lerobot_robot_scorbot"
 version = "0.3.0"
-description = "LeRobot robot and joint teleoperators for the ScorBot ER-4U (simulator only); checked against lerobot 0.6.1 and 0.7.0"
+description = "LeRobot robot and joint teleoperators for the ScorBot ER-4U (simulator only); checked against lerobot 0.6.1, 0.7.0 and 0.7.1"
 requires-python = ">=3.12"
 license = {text = "GPL-3.0-or-later"}
 # LeRobot finds packages named lerobot_robot_*. Install with --no-deps into a separate
