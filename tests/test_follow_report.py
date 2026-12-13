@@ -57,6 +57,18 @@ class FollowReportTests(unittest.TestCase):
         steps[10]["lead"]["base"] = -200
         self.assertEqual(self.one(stream(steps))["worst_lag_counts"], 200)
 
+    def test_trail_time_and_the_share_of_the_lead_allowance(self):
+        steps = ramp(30, 10, 0)              # 10 counts per 24 ms: 416.7 counts/s
+        for s in steps[5:30]:
+            s["lead"]["base"] = 42           # 0.1 s behind at that speed
+        steps[-1]["lead"]["base"] = 142      # at rest: only the 2 degree limit (284 counts) applies
+        r = self.one(stream(steps))
+        self.assertAlmostEqual(r["worst_trail_s"], 42 / (10 / 0.024))
+        self.assertAlmostEqual(r["allowance_used_pct"], 50.0)      # 142 of 284 at rest beats 42 of 367 moving
+        steps[-1]["lead"]["base"] = 0
+        self.assertAlmostEqual(self.one(stream(steps))["allowance_used_pct"],
+                               100 * 42 / (284 + follow_report.LEAD_TIME_S * 10 / 0.024))
+
     def test_peak_speed_is_measured_and_set_against_the_vendor_limit(self):
         r = self.one(stream(ramp(40, 24, 0)))       # 24 counts per 24 ms is 1000 counts/s
         self.assertAlmostEqual(r["peak_counts_s"], 1000, delta=1)
