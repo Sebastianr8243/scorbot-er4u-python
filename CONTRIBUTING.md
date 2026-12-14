@@ -103,6 +103,8 @@ CI (`.github/workflows/tests.yml`): Windows with Python 3.13 and Ubuntu with Pyt
 - Claims about hardware must say "unverified" unless a bench trace exists. Say so in code comments and docs too.
 - Tests use `unittest`. Optional deps skip (`hypothesis`, `roboticstoolbox`, `usb`).
 - Commits: imperative sentence-case subject, no prefix, body explains why. No AI attribution lines, in commits or pull requests.
+- Changelog: add `changes/<branch>.md` with your bullet(s); do not edit `CHANGELOG.md` in a pull request (see `changes/README.md`). Merging: after "merge", `gh pr merge N --squash --auto` merges once the required check is green; branches need not be up to date with main.
+- Changelog: add `changes/<branch>.md` with your bullet(s); do not edit `CHANGELOG.md` in a pull request (see `changes/README.md`). Merging: after "merge", `gh pr merge N --squash --auto` merges once the required check is green; branches need not be up to date with main.
 - Do not push or open PRs unless asked.
 
 ## Where to look
