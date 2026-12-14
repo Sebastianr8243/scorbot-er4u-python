@@ -227,6 +227,13 @@ class SheetTests(unittest.TestCase):
         real.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.assertTrue(any("mixed" in p for p in self.sheet(paths + [real])[1]))
 
+    def test_a_failed_arm_py_run_is_a_sheet_problem(self):
+        path = self.dir / "arm-real-20261211T024916.jsonl"
+        write_rows(path, [{"event": "home_start", "controller_version": 14},
+                          {"event": "home_failed", "error": "Vendor home failed on the base (error 201)"}])
+        self.assertTrue(any(p.startswith("arm-real-20261211T024916.jsonl: home failed")
+                            for p in self.sheet([path])[1]))
+
     def test_cli_sheet_mode_prints_rows_and_exit_code(self):
         paths = self.copy("base.jsonl")
         with contextlib.redirect_stdout(io.StringIO()) as out:

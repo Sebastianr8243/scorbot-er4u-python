@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (arm.py --report reads jog steps and streams, 2026-12-14)
+
+- `arm.py --report LOG` also prints one line per `jog_step` (expected vs measured counts per motor, ok) and per stream (how it ended; the `stream_trial` result with overshoot and other-motor travel), plus a failed `session_end`, and its PASS/FAIL covers them; a Home-only log reads as before. `scripts/lab_summary.py` (and the `--sheet` problems) now recognise arm.py logs through the same report instead of calling them unknown.
+
 ## Unreleased (LeRobot 0.7.1, 2026-12-12)
 
 - The LeRobot plugin is checked against lerobot 0.7.1 in simulation (`lerobot-teleoperate`, `lerobot-record` 2 episodes, `lerobot-replay`, `examples/lerobot_sim_check.py`); no plugin code change. The two keyboard-teleop tests now expect steps from home, where the teleop starts since #291 (CI skips them without `pynput`).
