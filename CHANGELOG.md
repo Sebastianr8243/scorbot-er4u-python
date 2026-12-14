@@ -6,6 +6,7 @@
 
 ## Unreleased (LeRobot 0.7.1, 2026-12-12)
 
+- The LeRobot plugin loads optional per-arm calibration, warns when falling back to unmeasured vendor priors, and logs the calibration source hash per episode. Unverified on the arm.
 - The LeRobot plugin is checked against lerobot 0.7.1 in simulation (`lerobot-teleoperate`, `lerobot-record` 2 episodes, `lerobot-replay`, `examples/lerobot_sim_check.py`); no plugin code change. The two keyboard-teleop tests now expect steps from home, where the teleop starts since #291 (CI skips them without `pynput`).
 
 ## Unreleased (trail time in the follow report; next-visit checklist, 2026-12-12)

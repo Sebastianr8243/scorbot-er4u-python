@@ -16,6 +16,7 @@ registers an exit hook and stops the arm on any error or Ctrl+C inside its calls
 """
 
 import atexit
+import logging
 import math
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -96,6 +97,7 @@ class ScorbotRobotConfig(RobotConfig):
     step_limit: str = "fixed"       # "speed": the step per action follows speed_pct (PolicyArm)
     log_dir: Path = Path("rehearsal/lerobot")
     robot_id: str = "lab-er4u-1"
+    calibration_path: str | None = None
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
 
 
@@ -138,10 +140,17 @@ class ScorbotRobot(Robot):
 
     @property
     def is_calibrated(self) -> bool:
-        return True     # counts per degree is a vendor prior; calibration is this repository's own process
+        return self.config.simulate or self.calibration_source_sha256 != "none"
+
+    @property
+    def calibration_source_sha256(self) -> str:
+        calibration = self._arm.robot._calibration if self._arm is not None else None
+        return calibration.source_sha256 if calibration is not None else "none"
 
     def calibrate(self) -> None:
-        pass
+        print("See docs/lab/PHYSICAL_CALIBRATION.md (rows D1-D3). Fit the measurements with "
+              "scorbot analyze fit-calibration --measurements measurements.csv --limits limits.json "
+              "--robot-id ROBOT_ID --output calibration.json, then set --robot.calibration_path.")
 
     def configure(self) -> None:
         pass
@@ -154,14 +163,21 @@ class ScorbotRobot(Robot):
         log = Path(self.config.log_dir) / f"lerobot-{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:8]}.jsonl"
         try:
             if self.config.simulate:
-                controller = SimulatedScorbot(log_path=log, robot_id=self.config.robot_id)
+                controller = SimulatedScorbot(log_path=log, robot_id=self.config.robot_id,
+                                              calibration_path=self.config.calibration_path)
             else:
                 # Before connecting: LeRobot connects outside its own cleanup. A Ctrl+C or error outside
                 # our calls ends the program, and this hook stops the arm then (worker threads are daemons).
                 # No SIGINT handler: stopping from inside one could cut into a command the main thread is sending.
                 atexit.register(self.disconnect)
                 self._exit_hook = True
-                controller = Scorbot(log_path=log, robot_id=self.config.robot_id, transport=self.config.transport)
+                controller = Scorbot(log_path=log, robot_id=self.config.robot_id, transport=self.config.transport,
+                                     calibration_path=self.config.calibration_path)
+                if self.config.calibration_path is None:
+                    logging.getLogger(__name__).warning(
+                        "ScorBot %s has no physical calibration file. Joint angles use unmeasured vendor priors.",
+                        self.config.robot_id,
+                    )
             arm = PolicyArm(controller,
                             speed_pct=self.config.speed_pct,
                             step_limit=self.config.step_limit, wrist=True)
