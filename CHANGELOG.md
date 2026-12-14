@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (follow report covers the wrist, 2026-12-14)
+
+- `scripts/follow_report.py` reports the two wrist motors of a wrist stream, so the `--pose pitch=...` and `roll=...` trials of the next lab visit print lag, trail and overshoot. Before, it read only base, shoulder and elbow.
+
 ## Unreleased (LeRobot 0.7.1, 2026-12-12)
 
 - The LeRobot plugin loads optional per-arm calibration, warns when falling back to unmeasured vendor priors, and logs the calibration source hash per episode. Unverified on the arm.
