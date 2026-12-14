@@ -13,6 +13,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from scorbot import ScorbotError, limits, nominal, vendor_home as vh, vendor_manual as vm
@@ -22,9 +23,11 @@ from scorbot.simulated import SimulatedScorbot
 from scorbot.vendor_home_source import VendorHomeSource
 
 try:
+    from tests.controller_model import ControllerModel
     from tests.desk_wire import record_gripper
     from tests.vendor_home_plant import Plant
 except ImportError:                                     # plain `unittest discover -s tests`
+    from controller_model import ControllerModel
     from desk_wire import record_gripper
     from vendor_home_plant import Plant
 
@@ -516,11 +519,19 @@ class Simulated(unittest.TestCase):
 
     def test_the_deadline_ends_it_and_renew_then_says_so(self):
         """VJ07: an expired handle cannot renew; collecting it leaves no fault."""
-        jog = self.robot.start_velocity_jog("base", 20, deadline_s=0.2)
-        time.sleep(0.8)
-        with self.assertRaisesRegex(ScorbotError, "deadline"):
-            jog.renew()
-        after = jog.stop()
+        clock = ControllerModel()
+        controller = vm.JogControl
+        with mock.patch.object(vm, "JogControl", new=lambda deadline_s:
+                               controller(deadline_s, clock=clock.monotonic)), \
+                mock.patch("scorbot.simulated.time", SimpleNamespace(
+                    monotonic_ns=time.monotonic_ns, sleep=clock.sleep)):
+            jog = self.robot.start_velocity_jog("base", 20, deadline_s=0.2)
+            deadline = time.monotonic() + 3
+            while not jog.done and time.monotonic() < deadline:
+                time.sleep(0)
+            with self.assertRaisesRegex(ScorbotError, "deadline"):
+                jog.renew()
+            after = jog.stop()
         self.assertEqual(jog.reason, "deadline")
         self.assertLess(after.signed_encoder_counts["base"], -50)
         self.assertIsNone(self.robot._fault)

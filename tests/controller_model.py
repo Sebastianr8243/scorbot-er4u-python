@@ -59,6 +59,9 @@ class ControllerModel:
     def monotonic(self):
         return self.now
 
+    def monotonic_ns(self):
+        return round(self.now * 1_000_000_000)
+
     def _take(self, data):
         self.echo = data[0]
         if data[4] != vh.CLEAR:

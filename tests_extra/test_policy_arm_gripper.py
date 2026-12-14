@@ -5,6 +5,7 @@ from importlib.util import find_spec
 import json
 from pathlib import Path
 import tempfile
+from threading import Event
 from time import monotonic, sleep
 import unittest
 from unittest import mock
@@ -133,7 +134,16 @@ class PolicyArmGripperTests(unittest.TestCase):
             with self.assertRaises(ConnectionError):
                 method()
         self.assertEqual(arm.robot.sim.commands, [])
-        arm.connect()
+        picked_up = Event()
+        run_stream = arm.robot.sim._stream
+
+        def signal_start(source):
+            picked_up.set()  # the worker already recorded the queued stream
+            return run_stream(source)
+
+        with mock.patch.object(arm.robot.sim, "_stream", new=signal_start):
+            arm.connect()
+            self.assertTrue(picked_up.wait(3))
         for flags in ((False, False), (True, False), (False, True)):
             arm.robot._homed, arm.robot._gripper_homed = flags
             before = list(arm.robot.sim.commands)
