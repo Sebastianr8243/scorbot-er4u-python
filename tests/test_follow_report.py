@@ -11,7 +11,7 @@ from unittest import mock
 
 from scripts import follow_report
 
-PER_DEGREE = {"base": 142, "shoulder": 115, "elbow": 113}
+PER_DEGREE = {"base": 142, "shoulder": 115, "elbow": 113, "wrist_motor_1": 28, "wrist_motor_2": 28}
 MS = 1_000_000
 
 
@@ -68,6 +68,16 @@ class FollowReportTests(unittest.TestCase):
         steps[-1]["lead"]["base"] = 0
         self.assertAlmostEqual(self.one(stream(steps))["allowance_used_pct"],
                                100 * 42 / (284 + follow_report.LEAD_TIME_S * 10 / 0.024))
+
+    def test_a_wrist_stream_reports_the_wrist_motors(self):
+        steps = ramp(30, 10, 0)
+        for s in steps:
+            for part in ("commanded", "measured", "lead"):
+                s[part]["wrist_motor_1"] = s[part]["base"]
+                s[part]["wrist_motor_2"] = -s[part]["base"]
+            s["target"]["wrist_motor_1"] = s["target"]["wrist_motor_2"] = 0.0
+        motors = {r["motor"] for r in follow_report.analyse(stream(steps), PER_DEGREE)}
+        self.assertEqual(motors, {"base", "wrist_motor_1", "wrist_motor_2"})
 
     def test_peak_speed_is_measured_and_set_against_the_vendor_limit(self):
         r = self.one(stream(ramp(40, 24, 0)))       # 24 counts per 24 ms is 1000 counts/s
