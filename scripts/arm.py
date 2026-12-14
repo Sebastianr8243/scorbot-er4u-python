@@ -5,7 +5,7 @@
     python scripts/arm.py --jog        # after Home: base, shoulder, elbow +1 degree and back, one Enter each
     python scripts/arm.py --stream --acknowledge-supervised-motion   # after Home: one bounded stream out and back
     python scripts/arm.py --stream --pose pitch=20,roll=45 --acknowledge-supervised-motion   # wrist, or several joints
-    python scripts/arm.py --report LOG.jsonl   # health check of a saved Home run log, no USB
+    python scripts/arm.py --report LOG.jsonl   # health check of a saved run log (Home, jog steps, streams), no USB
 
 Home waits for a typed HOME after you confirm the MOTORS and POWER LEDs are green.
 
@@ -24,7 +24,7 @@ from openScorbot import motion_profile
 from scorbot import Scorbot, ScorbotError, SimulatedScorbot, limits, nominal, source_model, vendor_model, vendor_move
 from scorbot.calibration import signed_count_delta
 from scorbot.faults import format_guidance, guidance_for
-from scorbot.review import format_home_run_report, home_run_report
+from scorbot.review import arm_run_report, format_home_run_report
 from scorbot.streaming import DEFAULT_SPEED_FRACTION, MOTORS, WRIST_STREAM_MOTORS
 
 JOG_JOINTS = ("base", "shoulder", "elbow")
@@ -231,7 +231,7 @@ def main(argv=None, ask=input):
     if args.report:
         rows = [json.loads(line) for line in Path(args.report).read_text(encoding="utf-8").splitlines()
                 if line.strip()]
-        report = home_run_report(rows)
+        report = arm_run_report(rows)
         print(format_home_run_report(report))
         return 0 if report["verdict"] == "PASS" else 1
 

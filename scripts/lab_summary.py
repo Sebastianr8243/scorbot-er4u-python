@@ -4,7 +4,8 @@
     python scripts/lab_summary.py logs/*.jsonl --sheet [--phone base=1.2]   # the record sheet, row by row
     python scripts/lab_summary.py logs/lab-<UTC time>/lab-day.jsonl --sheet   # an old lab-day index: steps and velocity jogs too
 
-Reads record_raw_state records, the records of the removed policy_loop (#290), and the jog and stream records of
+Reads scripts/arm.py run logs (Home, jog steps and streams, through the same report as arm.py --report),
+record_raw_state records, the records of the removed policy_loop (#290), and the jog and stream records of
 the removed bench_joint and bench_stream that older lab logs hold (it tells them apart itself)
 and reuses the reviewers in review_lab_logs.py. Per jog it says which way the counts went for a
 positive request, how many counts came back per commanded degree against the vendor prior, and
@@ -25,10 +26,11 @@ except ImportError:  # Run as a script: scripts/ itself is on sys.path.
 
 from scorbot.nominal import VENDOR_COUNTS_PER_DEGREE
 from scorbot.pendant import decode_pendant
-from scorbot.review import read_rows
+from scorbot.review import arm_run_report, format_home_run_report, read_rows
 
 MOVED_COUNTS = 5            # a joint that changed by fewer counts than this did not move
 SCALE_WARN_RATIO = 0.5      # observed / prior outside [0.5, 2] gets a flag
+ARM_EVENTS = {"home_led_check", "home_start", "jog_step", "stream_start", "session_end"}   # rows an arm.py run log holds
 
 
 def kind_of(rows):
@@ -42,7 +44,18 @@ def kind_of(rows):
         return "bench"
     if "sample" in types:
         return "idle"
+    if ARM_EVENTS & {r.get("event") for r in rows}:
+        return "arm"
     return "unknown"
+
+
+def arm_report(rows):
+    """(lines, failing problems) for an arm.py log, from the arm.py --report check (warnings print, never fail)."""
+    report = arm_run_report(rows)
+    failing = [p for p in report["problems"] if not p.startswith("warning:")]
+    text = format_home_run_report(report).splitlines()
+    return [f"ARM run (scripts/arm.py): {report['verdict']}"] + [f"  {line}" for line in text
+                                                                 if line not in failing], failing
 
 
 def bench_lines(report, phone):
@@ -154,6 +167,10 @@ def summarize(path, phone):
         res = report["result"]
         lines = [f"{name}  STREAM {report['motor']} {report['requested_delta_deg']:+g} deg, out and back: "
                  f"{'passed' if res.get('passed') else 'DID NOT PASS'}"]
+    elif kind == "arm":
+        lines, problems = arm_report(rows)
+        lines[0] = f"{name}  {lines[0]}"
+        report = {"problems": problems}
     elif kind == "policy":
         report = policy_report(path, rows)
         lines = [f"{name}  POLICY {report['steps']} steps, {report['clamped']} clamped, "

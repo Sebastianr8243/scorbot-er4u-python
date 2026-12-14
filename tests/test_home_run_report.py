@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from scorbot.faults import format_guidance, guidance_for
-from scorbot.review import format_home_run_report, home_run_report
+from scorbot.review import arm_run_report, format_home_run_report, home_run_report
 from scripts import arm
 
 
@@ -223,6 +223,117 @@ class HomeRunReportTests(unittest.TestCase):
             self.assertIn("Verdict: PASS", out_pass.getvalue())
             self.assertEqual(code_fail, 1, out_fail.getvalue())
             self.assertIn("Verdict: FAIL", out_fail.getvalue())
+
+
+HOME_ROWS = [
+    {"event": "home_start", "controller_version": 14},
+    {"event": "home_complete", "seconds": 77.0, "cycles": 4513, "lag_first": 1, "lag_max": 22},
+]
+ZERO = {"base": 0, "shoulder": 0, "elbow": 0, "wrist_motor_1": 0, "wrist_motor_2": 0, "gripper": 0}
+
+
+def jog_step(joint="base", leg="out", expected=None, measured=None, ok=True, **extra):
+    """A jog_step row as arm.py writes it (shape from arm-real-20261211T024916)."""
+    row = {"event": "jog_step", "joint": joint, "leg": leg, "speed_percent": 1, "total_ms": 362, "ok": ok}
+    if expected is not None:
+        row.update(expected=ZERO | expected, measured=ZERO | measured)
+    return row | extra
+
+
+STREAM_START = {"event": "stream_start", "speed_fraction": 0.25, "wrist": False,
+                "start_counts_from_home": {"base": 1, "shoulder": 2, "elbow": 6}}
+STREAM_TRIAL = {"event": "stream_trial", "passed": True, "speed_percent": 25.0, "overshoot": 3,
+                "other_motor_travel": 2, "final_counts_from_home": {"base": 0, "shoulder": 1, "elbow": 0}}
+
+
+class ArmRunReportTests(unittest.TestCase):
+    def report_text(self, rows):
+        report = arm_run_report(rows)
+        return report, format_home_run_report(report)
+
+    def test_home_only_log_reads_exactly_as_before(self):
+        self.assertEqual(format_home_run_report(arm_run_report(HOME_ROWS)),
+                         format_home_run_report(home_run_report(HOME_ROWS)))
+
+    def test_each_jog_step_gets_a_line_with_expected_and_measured_counts(self):
+        rows = HOME_ROWS + [
+            jog_step("base", "out", {"base": -141}, {"base": -146, "shoulder": -6, "elbow": 2}),
+            jog_step("base", "back", {"base": 141}, {"base": 146, "elbow": -2}),
+        ]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "PASS")
+        self.assertIn("Jog base out: ok; counts expected/measured base -141/-146, shoulder 0/-6, elbow 0/2",
+                      text)
+        self.assertIn("Jog base back: ok; counts expected/measured base 141/146, elbow 0/-2", text)
+        self.assertTrue(text.endswith("Verdict: PASS"))
+
+    def test_a_jog_step_that_missed_its_target_fails(self):
+        rows = HOME_ROWS + [jog_step("elbow", "out", {"elbow": 113}, {"elbow": 60}, ok=False)]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("Jog elbow out: FAILED; counts expected/measured elbow 113/60", text)
+        self.assertIn("jog elbow out: counts missed the vendor target", text)
+
+    def test_a_jog_step_that_raised_fails_with_its_error(self):
+        rows = HOME_ROWS + [jog_step("shoulder", "back", ok=False, error="ScorbotError: link lost")]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("Jog shoulder back: FAILED (ScorbotError: link lost)", text)
+
+    def test_a_passed_stream_trial_gets_one_line_and_passes(self):
+        rows = HOME_ROWS + [STREAM_START, {"event": "stream_trace"}, {"event": "stream_complete"}, STREAM_TRIAL]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "PASS", text)
+        self.assertIn("Stream 1: complete; trial PASSED at 25%, overshoot 3, other-motor travel 2, "
+                      "final counts from Home base 0, shoulder 1, elbow 0", text)
+
+    def test_a_stream_with_no_trial_row_warns_but_does_not_fail(self):
+        # arm-real-20261211T025719: written before arm.py logged stream_trial.
+        rows = HOME_ROWS + [STREAM_START, {"event": "stream_trace"}, {"event": "stream_complete"}]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "PASS")
+        self.assertIn("Stream 1: complete; no stream_trial row", text)
+        self.assertTrue(any(p.startswith("warning:") and "stream 1" in p for p in report["problems"]))
+
+    def test_a_stream_fault_fails(self):
+        rows = HOME_ROWS + [STREAM_START, {"event": "stream_fault", "error": "Stream fault: arm is not following"},
+                            {"event": "stream_trace"},
+                            {"event": "session_end", "outcome": "stopped",
+                             "error": "ScorbotError: Stream fault: arm is not following"}]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("Stream 1: FAULT: Stream fault: arm is not following", text)
+        self.assertIn("Session: stopped: ScorbotError: Stream fault: arm is not following", text)
+
+    def test_a_failed_trial_check_fails_through_session_end(self):
+        error = ("ScorbotError: Trial result: FAILED. Reached target: True. Returned: True. Final counts: "
+                 "{'base': 0}. Overshoot: 31. Other motor travel: 2. Review the log before retrying.")
+        rows = HOME_ROWS + [STREAM_START, {"event": "stream_complete"},
+                            {"event": "session_end", "outcome": "stopped", "error": error}]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("Stream 1: complete; no stream_trial row", text)
+        self.assertIn(f"Session: stopped: {error}", text)
+
+    def test_a_stopped_stream_and_a_refused_stream_fail(self):
+        rows = HOME_ROWS + [{"event": "stream_refused_not_home", "counts_from_home": {"base": 40}},
+                            STREAM_START, {"event": "stream_stopped", "reason": "operator"}]
+        report, text = self.report_text(rows)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("Stream 1: stopped (operator)", text)
+        self.assertTrue(any("stream_refused_not_home" in p for p in report["problems"]))
+
+    def test_arm_main_report_prints_jog_lines_and_fails_on_a_bad_step(self):
+        rows = HOME_ROWS + [jog_step("base", "out", {"base": -141}, {"base": 20}, ok=False)]
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "jog.jsonl"
+            write_jsonl(log, rows)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = arm.main(["--report", str(log)])
+        self.assertEqual(code, 1)
+        self.assertIn("Jog base out: FAILED", out.getvalue())
+        self.assertIn("Verdict: FAIL", out.getvalue())
 
 
 if __name__ == "__main__":

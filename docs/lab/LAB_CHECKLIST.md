@@ -28,7 +28,7 @@ Driver package notes (`Driver/ERUSB.inf`, `ERUSB.sys` from private repo, desk-re
 2. `probe --transport auto --online --reads 200 --log logs\probe-reads.jsonl` (connect pulses motors briefly; stay clear). Expect ~16 to 25 ms gaps and `None` count 0 (non-zero means missing echoed ID).
 3. If probe passes, run in order with operator at red stop (stop on first FAIL; unverified until logged):
    1. Home: `& $vpy scripts\arm.py --transport device_file` (LED check, type `HOME`), then `& $vpy scripts\arm.py --report logs\<run>.jsonl` (PASS/FAIL; lag 45-50 warns of little margin before ~51 drop).
-   2. Jog: `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (logs speed, ms, and `jog_step` expected/measured counts + `ok`).
+   2. Jog: `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (one line per `jog_step`: expected/measured counts per motor and `ok`).
    3. Direction check: keep the vendor model (no measuring); note on the [record sheet](LAB_RECORD_SHEET.md) whether +1 degree matches the vendor model for each joint.
    4. Home 3 more times; log each lag max.
    5. Stream: `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion`.
@@ -57,7 +57,7 @@ Start, Home, 1-degree jogs, streaming (`scripts/arm.py`; details in [BRING_UP_RU
 
 ```powershell
 & $vpy scripts\arm.py --transport device_file                  # Home (real arm, Intelitek's driver)
-& $vpy scripts\arm.py --report logs\<run>.jsonl                # Home PASS/FAIL and lag max (45-50 warning); jog_step rows are in the log
+& $vpy scripts\arm.py --report logs\<run>.jsonl                # Home, jog steps and stream trials, one PASS/FAIL; lag max (45-50 warning)
 & $vpy scripts\arm.py --transport device_file --jog            # Home, then base, shoulder, elbow +1 degree and back (one Enter each)
 & $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion   # Home, then streaming check (HOME_OK, STREAM)
 & $vpy scripts\arm.py --simulate --jog --stream                # no arm
@@ -103,7 +103,7 @@ Run one step at a time. The operator is at the red stop and runs every command. 
    - (d) base +5 deg: signed count change (~-709 counts).
    Pass: all four within a few percent. Close Scorbase before step 2. **STOP.**
 2. **Home x3.** `& $vpy scripts\arm.py --transport device_file` (LED check, `HOME`), then `& $vpy scripts\arm.py --report logs\arm-real-<time>.jsonl`. Pass: `Verdict: PASS`; log `Lag max N of 51` (45 to 50 warning). Repeat 3 times (row 18). Only success so far: lag max 48 of 51, `arm-real-20261210T030026.jsonl`. **STOP** after each.
-3. **Jog 1 deg.** `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (checks Home only) and `Select-String '"jog_step"' logs\arm-real-<time>.jsonl` (`total_ms`, `expected`, `measured`, `ok`). Pass: Home PASS, all `jog_step` `ok` true, measured sign matches expected (base +1 deg ~-141 counts). Rows 11, 19. **STOP.**
+3. **Jog 1 deg.** `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (Home plus one `Jog <joint> <leg>` line per step: `ok`, expected/measured counts). Pass: `Verdict: PASS`, every jog line `ok`, measured sign matches expected (base +1 deg ~-141 counts). Rows 11, 19. **STOP.**
 4. **Short SDK stream.** `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion` (`HOME`, `HOME_OK`, `STREAM`; base +1 deg out/back), then `& $vpy scripts\follow_report.py logs\arm-real-<time>.jsonl`. Pass: `Trial result: PASSED`, `fault none`, lag under lead limit (row 20). **STOP.**
 5. **LeRobot smoke, jaw held.** Close other Stack 2 tools first (the plugin runs Home and starts its stream on connect). Command is a **placeholder until the sim rehearsal (#298)**; its shape, from the plugin README: `python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true --robot.log_dir=logs/lerobot-real ... --dataset.root=logs/<smoke> --dataset.num_episodes=1 ... 2>&1 | Tee-Object logs\<smoke>.record.log`, then `& $vpy scripts\dataset_audit.py logs\<smoke> --record-log logs\<smoke>.record.log`. Keep the controller log (`logs\lerobot-real`), record log, and dataset. Pass: no fault and the audit has no FAIL (row 21). **STOP.**
 

@@ -243,6 +243,88 @@ def home_run_report(rows: list[dict]) -> dict:
     }
 
 
+def _counts_text(expected: dict, measured: dict) -> str:
+    """Expected/measured counts for each motor where either is nonzero."""
+    motors = [m for m in expected if expected.get(m) or measured.get(m)]
+    return ", ".join(f"{m} {expected.get(m)}/{measured.get(m)}" for m in motors)
+
+
+def _jog_line(row: dict) -> str:
+    what = f"Jog {row.get('joint')} {row.get('leg')}: {'ok' if row.get('ok') else 'FAILED'}"
+    if row.get("error"):
+        return f"{what} ({row['error']})"
+    return f"{what}; counts expected/measured {_counts_text(row.get('expected') or {}, row.get('measured') or {})}"
+
+
+def _stream_runs(rows: list[dict]) -> list[dict]:
+    """One dict per stream_start: how the stream ended, and arm.py's stream_trial row after it."""
+    runs: list[dict] = []
+    for row in rows:
+        event = row.get("event")
+        if event == "stream_start":
+            runs.append({"end": None, "error": None, "trial": None})
+        elif runs and event in ("stream_complete", "stream_stopped", "stream_fault") and runs[-1]["end"] is None:
+            runs[-1]["end"] = event
+            runs[-1]["error"] = row.get("error") if event == "stream_fault" else row.get("reason")
+        elif runs and event == "stream_trial":
+            runs[-1]["trial"] = row
+    return runs
+
+
+def _stream_line(number: int, run: dict) -> str:
+    end, trial = run["end"], run["trial"]
+    if end == "stream_fault":
+        return f"Stream {number}: FAULT: {run['error']}"
+    if end == "stream_stopped":
+        return f"Stream {number}: stopped ({run['error']})"
+    if end is None:
+        return f"Stream {number}: started, no end row"
+    if trial is None:
+        return f"Stream {number}: complete; no stream_trial row (log from before 2026-12-11 03:06 UTC, or stopped)"
+    final = trial.get("final_counts_from_home") or {}
+    speed = trial.get("speed_percent")
+    speed = f"{speed:g}" if isinstance(speed, (int, float)) else speed
+    return (f"Stream {number}: complete; trial {'PASSED' if trial.get('passed') else 'FAILED'} at "
+            f"{speed}%, overshoot {trial.get('overshoot')}, other-motor travel "
+            f"{trial.get('other_motor_travel')}, final counts from Home "
+            + ", ".join(f"{m} {v}" for m, v in final.items()))
+
+
+def arm_run_report(rows: list[dict]) -> dict:
+    """home_run_report plus arm.py's jog_step rows, stream trials and session end, in one PASS/FAIL."""
+    report = home_run_report(rows)
+    motion_lines: list[str] = []
+    problems: list[str] = []
+    for row in rows:
+        if row.get("event") == "jog_step":
+            motion_lines.append(_jog_line(row))
+            if not row.get("ok"):
+                problems.append(f"jog {row.get('joint')} {row.get('leg')}: "
+                                + (row.get("error") or "counts missed the vendor target"))
+        elif str(row.get("event")).startswith("stream_refused"):
+            far = row.get("counts_from_home")
+            problems.append(f"{row['event']}: {far}" if far else row["event"])
+    for number, run in enumerate(_stream_runs(rows), 1):
+        motion_lines.append(_stream_line(number, run))
+        if run["end"] in ("stream_fault", "stream_stopped", None):
+            problems.append(f"stream {number}: {run['end'] or 'no end row'}: {run['error']}")
+        elif run["trial"] is None:
+            problems.append(f"warning: stream {number} has no stream_trial row: check the session end")
+        elif not run["trial"].get("passed"):
+            problems.append(f"stream {number}: trial did not pass")
+    end = next((r for r in reversed(rows) if r.get("event") == "session_end"), None)
+    if end is not None and end.get("outcome") != "declined" and end.get("error"):
+        motion_lines.append(f"Session: {end.get('outcome')}: {end['error']}")
+        problems.append(f"session {end.get('outcome')}: {end['error']}")
+        report["error"] = report["error"] or end["error"]
+    elif end is not None:
+        motion_lines.append(f"Session: {end.get('outcome')}" + (f": {end['error']}" if end.get("error") else ""))
+    report["motion_lines"] = motion_lines
+    report["problems"] = report["problems"] + problems
+    report["verdict"] = "PASS" if all(p.startswith("warning:") for p in report["problems"]) else "FAIL"
+    return report
+
+
 def format_home_run_report(report: dict) -> str:
     """Format a home_run_report dict as a short one-page text summary."""
     result = report.get("result") or "unknown"
@@ -277,6 +359,7 @@ def format_home_run_report(report: dict) -> str:
     else:
         lines.append(f"CLEARs {clears}, longest gap to next write n/a")
 
+    lines.extend(report.get("motion_lines") or [])
     lines.extend(report.get("problems") or [])
     lines.append(f"Verdict: {report.get('verdict', 'FAIL')}")
 
