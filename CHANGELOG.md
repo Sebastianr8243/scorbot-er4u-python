@@ -1,5 +1,7 @@
 # Changelog
 
+New entries go in `changes/<branch>.md` (see `changes/README.md`), not here.
+
 ## Unreleased (follow report covers the wrist, 2026-12-14)
 
 - `scripts/follow_report.py` reports the two wrist motors of a wrist stream, so the `--pose pitch=...` and `roll=...` trials of the next lab visit print lag, trail and overshoot. Before, it read only base, shoulder and elbow.
