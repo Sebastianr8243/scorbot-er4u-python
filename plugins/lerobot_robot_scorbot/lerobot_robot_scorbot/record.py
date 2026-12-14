@@ -1,5 +1,4 @@
-"""``lerobot-record`` plus one log line per recorded episode: how many frames the Scorbot step guard clamped
-(``scorbot: episode N: K clamped frames``).
+"""``lerobot-record`` plus one log line per recorded episode with the clamp count and calibration source hash.
 
     python -m lerobot_robot_scorbot.record <the same arguments as lerobot-record>
 
@@ -32,8 +31,8 @@ def main():
         if dataset is not None:     # the reset phase records nothing
             # total_episodes is the index LeRobot gives the episode being recorded; scripts/dataset_audit.py
             # reads this line (a re-recorded episode logs again and the last line counts).
-            logging.info("scorbot: episode %d: %d clamped frames", dataset.meta.total_episodes,
-                         robot.clamped_frames - before)
+            logging.info("scorbot: episode %d: %d clamped frames, calibration_source_sha256=%s",
+                         dataset.meta.total_episodes, robot.clamped_frames - before, robot.calibration_source_sha256)
 
     lerobot_record.record_loop = record_loop
     lerobot_record.main()
