@@ -10,6 +10,13 @@ import time
 from types import SimpleNamespace
 from unittest import mock
 
+from scorbot.vendor_home_source import VendorHomeSource
+
+try:
+    from tests.controller_model import ControllerModel
+except ImportError:
+    from controller_model import ControllerModel
+
 _real_sleep = time.sleep  # captured before any test patches time.sleep
 
 
@@ -18,3 +25,20 @@ def skip_link_waits(case, libdef):
     threads still take turns without spinning the test thread out."""
     case.enterContext(mock.patch.object(libdef, "CONTROLLER_PERIOD", 0))
     case.enterContext(mock.patch.object(libdef, "time", SimpleNamespace(sleep=lambda seconds: _real_sleep(0))))
+
+
+def use_dry_clock(case, robot):
+    """Run the fake wire and its controller deadlines on packet time."""
+    wire = ControllerModel()
+    libdef = robot._legacy("libdef")
+    case.enterContext(mock.patch.object(libdef, "time", wire))
+    case.enterContext(mock.patch.object(libdef, "_clock", wire.monotonic))
+    case.enterContext(mock.patch("scorbot.dry_link.time", wire))
+    for name in ("libcomm", "libsync"):
+        # Keep yielding at the handoff between command and idle workers.
+        case.enterContext(mock.patch.object(robot._legacy(name), "time", SimpleNamespace(
+            monotonic=wire.monotonic, sleep=lambda seconds: _real_sleep(0))))
+    case.enterContext(mock.patch("scorbot.homing.VendorHomeSource", new=lambda **kwargs:
+        VendorHomeSource(clock=wire.monotonic, **kwargs)))
+    case.enterContext(mock.patch("scorbot.streaming.time", wire))
+    case.enterContext(mock.patch("scorbot.stream_control.time", wire))

@@ -66,6 +66,7 @@ def test_expired_reply_boundary_excludes_its_already_transmitted_write():
     assert wire.boundary == 1
 
 
+@pytest.mark.slow(reason="Runs the desk soak through real threaded reply gaps and checks its wall time")
 def test_each_fault_prevents_further_motion(tmp_path):
     folder = tmp_path
     started = time.monotonic()

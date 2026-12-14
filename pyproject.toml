@@ -40,6 +40,7 @@ packages = ["scorbot", "scorbot.transport", "openScorbot"]
 testpaths = ["tests"]
 # Runs the existing unittest tests unchanged; -n auto spreads them over CPU cores.
 addopts = "-n auto --durations=5"
+markers = ["slow(reason): requires elapsed wall time"]
 # Windows has no SIGALRM: the thread method turns a hang into a traceback.
 timeout = 300
 timeout_method = "thread"

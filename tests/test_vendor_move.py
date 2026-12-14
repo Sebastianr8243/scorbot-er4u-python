@@ -11,15 +11,18 @@ The fake arm is our model, so this says what the DLL sends, not how the arm foll
 import ast
 import json
 import math
-import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 from scorbot import Scorbot, ScorbotError, MotionStopped, vendor_home as vh, vendor_move as vm
 from scorbot.dry_link import DryScorbot
 from scorbot.vendor_home_source import VendorHomeSource
+
+try:
+    from tests.link_waits import use_dry_clock
+except ImportError:
+    from link_waits import use_dry_clock
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "dll_lab_move_joint.json").read_text(encoding="utf-8"))
@@ -138,19 +141,8 @@ class OptIn(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def setUp(self):
-        real_sleep = time.sleep
-        # sleep(0) only yields: a scaled sleep is ~16 ms per call on Windows before Python 3.11.
-        patch = mock.patch("time.sleep", lambda seconds: real_sleep(0))
-        patch.start()
-        self.addCleanup(patch.stop)
         self.robot = DryScorbot(command_timeout=30)
-        # Packet bytes are the subject here; keep scheduler yields only in the worker loops.
-        for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
-                                         SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
-                           monotonic=time.monotonic, sleep=lambda seconds: None))):
-            target.start()
-            self.addCleanup(target.stop)
+        use_dry_clock(self, self.robot)
         self.robot.connect()
         self.addCleanup(self.robot.disconnect)
         self.robot.STOP_SETTLE_INTERVAL_S = 0.001

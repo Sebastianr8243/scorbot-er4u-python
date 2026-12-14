@@ -17,7 +17,7 @@ from unittest import mock
 from scorbot import Scorbot
 from scorbot.dry_link import DryLink, DryScorbot
 from scorbot.transport.device_file import DeviceLinkError
-from tests.link_waits import skip_link_waits
+from tests.link_waits import skip_link_waits, use_dry_clock
 from tests.test_stream_usb_error import FailWritesWire, Source, answer
 
 
@@ -142,7 +142,7 @@ class OffGroupTests(LegacyCase):
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class SessionFaultTests(unittest.TestCase):
     def setUp(self):
-        skip_link_waits(self, DryScorbot()._legacy("libdef"))   # the subject is the off order, not pacing
+        use_dry_clock(self, DryScorbot())
 
     def queued_offs(self, spy):
         return [c for c in spy.call_args_list if c.args[0] == [16, 1, 1]]

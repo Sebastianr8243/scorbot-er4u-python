@@ -23,6 +23,11 @@ from scorbot.robot import Scorbot
 from scorbot.state import ENCODER_OFFSETS
 from scorbot.streaming import StreamRefused
 
+try:
+    from tests.link_waits import use_dry_clock
+except ImportError:
+    from link_waits import use_dry_clock
+
 STEPS = 20          # setpoints the source asks for
 FAIL_AT = 6         # the write that fails (1-based, counted from the stream's first write)
 
@@ -424,17 +429,8 @@ class LegacyStreamTests(unittest.TestCase):
 class SdkStreamTests(unittest.TestCase):
     def setUp(self):
         from scorbot.dry_link import DryScorbot
-        real_sleep = time.sleep
-        patch = mock.patch("time.sleep", lambda seconds: real_sleep(0))
-        patch.start()
-        self.addCleanup(patch.stop)
         self.robot = DryScorbot(command_timeout=30)
-        for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
-                                         SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
-                           monotonic=time.monotonic, sleep=lambda seconds: None))):
-            target.start()
-            self.addCleanup(target.stop)
+        use_dry_clock(self, self.robot)
         self.robot.connect()
         self.addCleanup(self.robot.disconnect)
         self.robot.STOP_SETTLE_INTERVAL_S = 0.001
