@@ -738,14 +738,16 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
         except Exception:
             pass  # a log failure must not hide the stop, which already happened
 
-    def _wait_for_rest(self, before: RobotState) -> tuple[RobotState, bool]:
+    def _wait_for_rest(self, before: RobotState, *, clock=None, sleep=None) -> tuple[RobotState, bool]:
         """Return the last reading and whether the shared quiet-pair rule found rest."""
-        deadline = time.monotonic() + self.STOP_SETTLE_TIMEOUT_S
+        clock = time.monotonic if clock is None else clock
+        sleep = time.sleep if sleep is None else sleep
+        deadline = clock() + self.STOP_SETTLE_TIMEOUT_S
         current = self._motion_state(after_index=before.packet_index)
         quiet = 0
         while True:
             previous = current
-            time.sleep(self.STOP_SETTLE_INTERVAL_S)
+            sleep(self.STOP_SETTLE_INTERVAL_S)
             current = self._motion_state(after_index=previous.packet_index)
             try:
                 moved = max(abs(signed_count_delta(current.encoder_counts[name],
@@ -756,7 +758,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
             quiet = quiet + 1 if moved is not None and moved <= self.STOP_SETTLE_COUNTS else 0
             if quiet >= self.STOP_SETTLE_QUIET_PAIRS:
                 return current, True
-            if time.monotonic() >= deadline:
+            if clock() >= deadline:
                 return current, False
 
     def _settled_after_stop(self, before: RobotState, *,

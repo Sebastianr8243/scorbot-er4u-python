@@ -69,7 +69,7 @@ class VendorHomeRunTests(unittest.TestCase):
         cls.libdef = robot._legacy("libdef")
 
     def setUp(self):
-        sleeping = mock.patch("time.sleep")
+        sleeping = mock.patch("time.sleep", new=lambda seconds: None)
         sleeping.start()
         self.addCleanup(sleeping.stop)
 
@@ -235,7 +235,8 @@ class VendorHomeRunTests(unittest.TestCase):
         reads.put([0] * 6)
         me = threading.get_ident()
         self.comm.libdef.pace_reset()
-        with mock.patch("time.sleep", side_effect=lambda s: wire.sleep(s) if threading.get_ident() == me else None),                 mock.patch.object(self.comm.libdef, "_clock", lambda: wire.now):
+        with mock.patch("time.sleep", new=lambda s: wire.sleep(s) if threading.get_ident() == me else None), \
+                mock.patch.object(self.comm.libdef, "_clock", wire.monotonic):
             self.comm.vendor_home_run(10, wire, wire, buffer, reads, results, source)
         self.comm.libdef.pace_reset()
         return wire, results

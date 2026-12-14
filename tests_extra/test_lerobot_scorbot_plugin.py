@@ -8,6 +8,7 @@ against a real lerobot run only where lerobot is importable; the full record and
 import atexit
 from contextlib import ExitStack
 from importlib.util import find_spec
+import json
 import math
 from pathlib import Path
 import sys
@@ -19,6 +20,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugins" / "lerobot_robot_scorbot"))
+sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT))
 
 from scorbot import source_model  # noqa: E402
@@ -27,6 +29,7 @@ from lerobot_robot_scorbot import robot as plugin  # noqa: E402
 from lerobot_robot_scorbot import REAL_ARM_REFUSED, ScorbotRobot, ScorbotRobotConfig  # noqa: E402
 from lerobot_robot_scorbot.teleop_map import (  # noqa: E402
     DEFAULT_SCRIPT, check_limits, home, keys_to_target, parse_script, script_walk, step_toward, to_action)
+from test_calibration_load import copy as calibration_data  # noqa: E402
 
 KEYS = ("base.pos", "shoulder.pos", "elbow.pos", "pitch.pos", "roll.pos", "gripper.pos")
 HOME_OBS = {**{j + ".pos": source_model.HOME_ANGLES[j] for j in source_model.JOINTS}, "gripper.pos": 0.0}
@@ -35,9 +38,9 @@ HAVE_LEROBOT = find_spec("lerobot") is not None
 
 
 
-def sim_config(tmp, **kw):
+def sim_config(tmp, *, simulate=True, **kw):
     extra = {"calibration_dir": Path(tmp) / "cal"} if HAVE_LEROBOT else {}
-    return ScorbotRobotConfig(simulate=True, log_dir=Path(tmp) / "logs", **extra, **kw)
+    return ScorbotRobotConfig(simulate=simulate, log_dir=Path(tmp) / "logs", **extra, **kw)
 
 
 class RobotShapeTests(unittest.TestCase):
@@ -65,6 +68,75 @@ class RobotShapeTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             robot.send_action(dict.fromkeys(KEYS, 0.0))
         robot.disconnect()      # nothing to close
+
+
+class CalibrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.hardware = self.enterContext(mock.patch.object(plugin, "Scorbot", wraps=plugin.Scorbot))
+        self.connect = self.enterContext(mock.patch.object(plugin.PolicyArm, "connect", autospec=True))
+        self.enterContext(mock.patch.object(plugin.PolicyArm, "close", autospec=True))
+
+    def robot(self, *, simulate=False, **config):
+        robot = ScorbotRobot(sim_config(self.tmp, simulate=simulate, real_arm_confirmed=True, **config))
+        self.addCleanup(robot.disconnect)
+        return robot
+
+    def calibration_path(self):
+        path = self.tmp / "calibration.json"
+        path.write_text(json.dumps(calibration_data(home_count=0)), encoding="utf-8")
+        return str(path)
+
+    def test_real_without_calibration_connects_and_warns_once(self):
+        robot = self.robot()
+        with self.assertLogs(plugin.__name__, level="WARNING") as logs:
+            robot.connect()
+        self.connect.assert_called_once()
+        self.assertFalse(robot.is_calibrated)
+        self.assertEqual(robot.calibration_source_sha256, "none")
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("vendor priors", logs.output[0])
+        self.assertIn("unmeasured", logs.output[0])
+
+    def test_real_loads_calibration_for_its_robot_id(self):
+        path = self.calibration_path()
+        robot = self.robot(robot_id="arm-1", calibration_path=path)
+        self.assertFalse(robot.is_calibrated)
+        robot.connect()
+        self.hardware.assert_called_once()
+        self.assertEqual(self.hardware.call_args.kwargs["calibration_path"], path)
+        self.assertTrue(robot.is_calibrated)
+        self.assertEqual(robot.calibration_source_sha256, "a" * 64)
+        if HAVE_LEROBOT:
+            self.assertFalse(robot.calibration_fpath.exists())
+
+    def test_real_rejects_calibration_for_another_robot_before_connect(self):
+        robot = self.robot(robot_id="other", calibration_path=self.calibration_path())
+        with self.assertRaisesRegex(ValueError, "robot ID"):
+            robot.connect()
+        self.connect.assert_not_called()
+        self.assertFalse(robot.is_calibrated)
+
+    def test_sim_passes_calibration_to_its_controller(self):
+        path = self.calibration_path()
+        robot = self.robot(simulate=True, robot_id="arm-1", calibration_path=path)
+        self.assertTrue(robot.is_calibrated)
+        with mock.patch.object(plugin, "SimulatedScorbot", wraps=plugin.SimulatedScorbot) as sim:
+            robot.connect()
+        self.assertEqual(sim.call_args.kwargs["calibration_path"], path)
+        self.assertTrue(robot.is_calibrated)
+
+    def test_calibrate_prints_procedure_and_fit_command_without_motion(self):
+        robot = self.robot()
+        arm = mock.Mock()
+        with mock.patch.object(robot, "_arm", arm), mock.patch("builtins.print") as output:
+            robot.calibrate()
+        self.assertEqual(arm.mock_calls, [])
+        self.hardware.assert_not_called()
+        output.assert_called_once()
+        message = output.call_args.args[0]
+        for hint in ("docs/lab/PHYSICAL_CALIBRATION.md", "D1", "D3", "scorbot analyze fit-calibration"):
+            self.assertIn(hint, message)
 
 
 class RealArmGateTests(unittest.TestCase):
@@ -399,7 +471,7 @@ class RecordWrapperTests(unittest.TestCase):
 
     def test_each_recorded_episode_logs_its_clamp_count(self):
         record, record_mod, calls = self.stub()
-        robot = SimpleNamespace(clamped_frames=4)
+        robot = SimpleNamespace(clamped_frames=4, calibration_source_sha256="a" * 64)
         robot.bump = lambda: setattr(robot, "clamped_frames", robot.clamped_frames + 3)
         self.enterContext(mock.patch.object(record_mod, "record_loop", record_mod.record_loop))
         record.main()
@@ -409,6 +481,7 @@ class RecordWrapperTests(unittest.TestCase):
             record_mod.record_loop(robot=robot)                 # the reset phase records nothing: no line
         self.assertEqual(len(logs.output), 1)
         self.assertIn("scorbot: episode 2: 3 clamped frames", logs.output[0])   # the audit reads this line
+        self.assertIn(f"calibration_source_sha256={'a' * 64}", logs.output[0])
 
     def test_a_lerobot_that_copies_the_action_is_refused(self):
         record, _, calls = self.stub(same_dict=False)

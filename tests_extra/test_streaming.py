@@ -5,19 +5,26 @@ Requirement numbers are from
 specs/2026-10-04-streaming-driver-requirements.md (in git history).
 """
 
+from contextlib import contextmanager
+from functools import partial
 from importlib.util import find_spec
 import queue
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
+
+import pytest
 
 from scorbot import MotionStopped, Scorbot, ScorbotError, StreamRefused
 from scorbot.state import ENCODER_OFFSETS, JOINTS
 
 try:
+    from tests.controller_model import ControllerModel
     from tests.sim_support import SimulatedRobotCase
 except ImportError:      # discovered with -s tests: the folder itself is on sys.path
+    from controller_model import ControllerModel
     from sim_support import SimulatedRobotCase
 
 HAS_RUCKIG = find_spec("ruckig") is not None
@@ -218,6 +225,50 @@ class LegacyStreamTests(unittest.TestCase):
 class SdkStreamTests(SimulatedRobotCase):
     CONTROLLER_DEFAULTS = {"step_delay_s": 0.001}
 
+    def setUp(self):
+        self.clock = ControllerModel()
+        self.settle_clock = ControllerModel()
+        self.enterContext(mock.patch("scorbot.streaming.time", self.clock))
+        self.enterContext(mock.patch("scorbot.stream_control.time", self.clock))
+
+        def simulate_sleep(seconds):
+            self.clock.sleep(seconds)
+            time.sleep(0)  # let the caller observe the worker between replies
+
+        self.enterContext(mock.patch("scorbot.simulated.time", SimpleNamespace(
+            monotonic_ns=time.monotonic_ns, sleep=simulate_sleep)))
+
+    def robot(self, **controller_kwargs):
+        robot = super().robot(**controller_kwargs)
+        robot._wait_for_rest = partial(robot._wait_for_rest, clock=self.settle_clock.monotonic,
+                                       sleep=self.settle_clock.sleep)
+        return robot
+
+    def advance_stream(self, stream, seconds):
+        """Let replies advance virtual time, with a wall deadline to catch a stuck worker."""
+        until = self.clock.monotonic() + seconds
+        deadline = time.monotonic() + 3
+        while self.clock.monotonic() < until and stream.core.fault is None and time.monotonic() < deadline:
+            time.sleep(0)
+        self.assertTrue(self.clock.monotonic() >= until or stream.core.fault, "stream clock did not advance")
+
+    @staticmethod
+    @contextmanager
+    def stalled_reply(stream):
+        """Keep a reply in flight until the caller's real queue wait has timed out."""
+        release = threading.Event()
+        pace = stream._pace
+
+        def wait_for_release():
+            release.wait(5)
+            pace()
+
+        try:
+            with mock.patch.object(stream, "_pace", new=wait_for_release):
+                yield
+        finally:
+            release.set()
+
     def follow(self, stream, robot, target, seconds=3.0, within=0):
         """Keep sending ``target`` until the arm is there (or time runs out)."""
         deadline = time.monotonic() + seconds
@@ -226,7 +277,7 @@ class SdkStreamTests(SimulatedRobotCase):
             counts = robot.get_state().signed_encoder_counts
             if all(abs(counts[m] - value) <= within for m, value in target.items()):
                 return True
-            time.sleep(0.002)
+            time.sleep(0)
         return False
 
     @staticmethod
@@ -354,7 +405,7 @@ class SdkStreamTests(SimulatedRobotCase):
                 robot.sim.stream_stuck = True
                 stream = robot.start_stream(wrist=True, travel_cap_deg=10.0, lead_limit_deg=2.0)
                 stream.set_target(target)
-                time.sleep(0.5)
+                self.advance_stream(stream, 0.5)
                 with self.assertRaises(ScorbotError) as caught:
                     stream.close()
                 self.assertIn("not following", str(caught.exception))
@@ -383,7 +434,7 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertIsNone(robot._fault)
         stream = robot.start_stream(wrist=True)
         stream.set_target({"wrist_motor_1": 50})
-        time.sleep(0.1)
+        self.advance_stream(stream, 0.1)
         with self.assertRaises(ScorbotError) as caught:
             stream.close()
         self.assertIn("error word", str(caught.exception))
@@ -406,7 +457,7 @@ class SdkStreamTests(SimulatedRobotCase):
         robot = self.robot(step_delay_s=0.004)
         stream = robot.start_stream()
         stream.set_target({"base": 1400})
-        time.sleep(0.15)
+        self.advance_stream(stream, 0.15)
         final = stream.stop()
         reached = final.signed_encoder_counts["base"]
         self.assertGreater(reached, 0)
@@ -421,7 +472,7 @@ class SdkStreamTests(SimulatedRobotCase):
         robot = self.robot(step_delay_s=0.004)
         stream = robot.start_stream()
         stream.set_target({"base": 1400})
-        time.sleep(0.1)
+        self.advance_stream(stream, 0.1)
         robot.request_stop()
         final = stream.stop()
         self.assertLess(final.signed_encoder_counts["base"], 1400)
@@ -470,13 +521,14 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertEqual(self.events().count("stream_fault"), 1)
         self.assertEqual(robot.sim.commands.count([16, 1, 1]), 2)   # connect's, and one more
 
+    @pytest.mark.slow(reason="Exercises the real result-queue timeout during stream close")
     def test_r6_a_stream_that_does_not_end_in_time_is_stopped_not_left_running(self):
         robot = self.robot(step_delay_s=0.004)
         stream = robot.start_stream()
         stream.set_target({"base": 1400})
-        time.sleep(0.15)
-        robot.command_timeout = 0.02       # slowing to rest takes longer than this
-        with self.assertRaises(ScorbotError) as caught:
+        self.advance_stream(stream, 0.15)
+        robot.command_timeout = 0.02
+        with self.stalled_reply(stream), self.assertRaises(ScorbotError) as caught:
             stream.close()
         self.assertIn("did not end", str(caught.exception))
         self.assertEqual(stream.core.state, "faulted")
@@ -499,10 +551,8 @@ class SdkStreamTests(SimulatedRobotCase):
                     self.assertTrue(self.follow(stream, robot, {"base": 40}))
                 stamps = [(step["host_monotonic_ns"] - stream.steps[0]["host_monotonic_ns"]) / 1e9 for step in stream.steps]
                 self.assertGreater(len(stamps), 5 + head_start)
-                # Step k never before step 0 + (k - head_start) periods. A clock that ticks every 15.6 ms (Windows
-                # before Python 3.13) reads a true time as little as one tick short; the simulated loop alone runs at
-                # about 1 ms, so without this rule the steps would come about 1 ms apart and fail it.
-                tick = time.get_clock_info("monotonic").resolution
+                # Step k never before step 0 + (k - head_start) periods, allowing timestamp rounding.
+                tick = 1e-9
                 early = [(k, round(t, 4)) for k, t in enumerate(stamps) if t < (k - head_start) * period_s - 0.001 - tick]
                 self.assertEqual(early, [])
 
@@ -525,7 +575,7 @@ class SdkStreamTests(SimulatedRobotCase):
         stream = robot.start_stream()
         stream.set_target({"base": 50})
         robot.sim.stream_error_word = 0xFFB9                # -71: past ImpactDetect, 70, read signed (PL98)
-        time.sleep(0.1)
+        self.advance_stream(stream, 0.1)
         with self.assertRaises(ScorbotError) as caught:
             stream.close()
         self.assertIn("error word", str(caught.exception))
@@ -596,12 +646,12 @@ class SdkStreamTests(SimulatedRobotCase):
         robot = self.robot(step_delay_s=0.004)
         with robot.start_stream(hold_timeout_s=0.05) as stream:
             stream.set_target({"base": 1400})
-            time.sleep(0.6)                                 # the caller goes quiet
+            self.advance_stream(stream, 0.6)                # the caller goes quiet
             held = robot.get_state().signed_encoder_counts["base"]
             self.assertEqual(stream.core.state, "holding")
             self.assertGreater(held, 0)
             self.assertLess(held, 1400)
-            time.sleep(0.1)
+            self.advance_stream(stream, 0.1)
             self.assertEqual(robot.get_state().signed_encoder_counts["base"], held)
         self.assertIsNone(robot._fault)
 
@@ -690,7 +740,7 @@ class SdkStreamTests(SimulatedRobotCase):
         with self.assertRaises(KeyError):
             with robot.start_stream() as stream:
                 stream.set_target({"base": 1400})
-                time.sleep(0.1)
+                self.advance_stream(stream, 0.1)
                 raise KeyError("caller bug")
         self.assertIn("stream_stopped", self.events())
         self.assertLess(stream.final_state.signed_encoder_counts["base"], 1400)
@@ -787,11 +837,12 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertIsNone(stream.final_state)
         self.assertIn("stream_fault", self.events())
 
+    @pytest.mark.slow(reason="Exercises a log failure during a real result-queue timeout")
     def test_a_failed_log_write_cannot_stop_a_timed_out_stream_from_faulting(self):
         robot = self.robot(step_delay_s=0.004)
         stream = robot.start_stream()
         stream.set_target({"base": 1400})
-        time.sleep(0.15)
+        self.advance_stream(stream, 0.15)
         robot.command_timeout = 0.02
         record = robot._record
 
@@ -800,7 +851,7 @@ class SdkStreamTests(SimulatedRobotCase):
                 raise OSError("disk full")
             return record(event, **fields)
 
-        with mock.patch.object(robot, "_record", side_effect=failing):
+        with self.stalled_reply(stream), mock.patch.object(robot, "_record", side_effect=failing):
             with self.assertRaises(ScorbotError) as caught:
                 stream.close()
         self.assertIn("did not end", str(caught.exception))
@@ -898,10 +949,10 @@ class SdkStreamTests(SimulatedRobotCase):
 
         left["n"] = None                                   # never comes to rest
         queued, seen = list(robot.sim.commands), len(self.rows())
-        began = time.monotonic()
+        began = self.settle_clock.monotonic()
         with self.assertRaisesRegex(ScorbotError, "not at rest"):
             robot.start_stream()
-        self.assertGreaterEqual(time.monotonic() - began, robot.STOP_SETTLE_TIMEOUT_S)
+        self.assertGreaterEqual(self.settle_clock.monotonic() - began, robot.STOP_SETTLE_TIMEOUT_S)
         self.assertEqual(robot.sim.commands, queued)
         self.assertIsNone(robot._stream)
         self.assertIsNone(robot._fault)
@@ -1014,6 +1065,10 @@ class _QuietRobot:
 class SetpointConversionTests(unittest.TestCase):
     """Counts from home back to the signed count the legacy message carries."""
 
+    def setUp(self):
+        self.clock = ControllerModel()
+        self.enterContext(mock.patch("scorbot.streaming.time", self.clock))
+
     def stream(self, home_signed, cap=200.0):
         from scorbot.simulated import encode_packet
         from scorbot.state import decode_state
@@ -1022,10 +1077,9 @@ class SetpointConversionTests(unittest.TestCase):
                             enabled=True, homed=True, fault=None).encoder_counts
         core = StreamCore(dict.fromkeys(MOTORS, 0), travel_cap=dict.fromkeys(MOTORS, cap),
                           lead_limit=dict.fromkeys(MOTORS, 100.0), period_s=0.001,
-                          now=time.monotonic())
+                          now=self.clock.monotonic())
         self.robot = _QuietRobot()
         stream = Stream(self.robot, core, home, None, home_signed=dict.fromkeys(MOTORS, home_signed))
-        stream._pace = lambda: None     # the conversion is the subject here, not the timing
         return stream, encode_packet
 
     def drive(self, stream, encode, home_signed, target, steps=400):
@@ -1033,10 +1087,12 @@ class SetpointConversionTests(unittest.TestCase):
         from scorbot.streaming import MOTORS
         signed = dict.fromkeys(MOTORS, home_signed)
         sent = []
-        for _ in range(steps):
+        for index in range(steps):
             if stream.core.state in ("tracking", "holding"):
                 stream.set_target({"base": target})
-            answer = stream.source(encode(signed))
+            reply = bytearray(encode(signed))
+            reply[0] = index % 255 + 1
+            answer = stream.source(bytes(reply))
             if answer[0] != "send":
                 break
             sent.append(answer[1][0])

@@ -9,8 +9,28 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from scorbot import ScorbotError
+from scorbot.vendor_home_source import VendorHomeSource
+
+try:
+    from tests.controller_model import ControllerModel
+except ImportError:
+    from controller_model import ControllerModel
+
+
+def simulated_home(robot):
+    clock = ControllerModel()
+
+    def next_packet_time():
+        # The simulator exchanges one packet per step, as in the desk soak.
+        clock.sleep(0.001)
+        return clock.monotonic()
+
+    with mock.patch("scorbot.homing.VendorHomeSource", new=lambda **kwargs:
+                    VendorHomeSource(clock=next_packet_time, **kwargs)):
+        return robot.vendor_home()
 
 
 class SimulatedRobotCase(unittest.TestCase):
@@ -35,7 +55,7 @@ class SimulatedRobotCase(unittest.TestCase):
         self.addCleanup(self.disconnect, robot)
         robot.enable()
         if self.HOMED:
-            robot.vendor_home()
+            simulated_home(robot)
         return robot
 
     @staticmethod
