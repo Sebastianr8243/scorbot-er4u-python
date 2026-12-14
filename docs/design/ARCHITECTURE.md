@@ -272,7 +272,7 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 
 | Item | In tests (no hardware) | On hardware | Unverified assumption |
 |---|---|---|---|
-| Packet decode, sign bytes, short packet | `tests/test_python_api.py`, `test_simulated.py` | Replies decoded during vendor Home, 1-deg jogs, and base stream (2026-12-10, 2026-12-11) | Unexercised error-word byte meanings |
+| Packet decode, sign bytes, short packet | `tests/test_python_api.py`, `test_simulated.py` | none yet | Byte offsets match the real controller only by the legacy code |
 | Fresh-snapshot tracking, stale rejection | `tests/test_arm_control.py:test_tracks_new_usb_reads_and_rejects_reused_state` | none yet | Real response rate |
 | Command and result queues separate; late answer cannot answer a later command | `test_command_and_reply_are_separate`, `test_late_answer_after_timeout_cannot_answer_a_later_command` | none yet | none |
 | Timeout, error-code drain, worker death, sync death, faulted disconnect | `tests/test_python_api.py`, `tests/test_simulated.py` | none yet | Legacy loops behave as read |
@@ -281,11 +281,11 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Calibration load, count wrap | `tests/test_arm_control.py` | no measured arm file | Fit method is adequate |
 | Kinematics, nominal spans | `tests_extra/test_kinematics.py`, `test_nominal.py` | none | DH geometry vs arm |
 | Review, watch, USBPcap parse | `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
-| Lab run (`scripts/arm.py`: Home, 1-deg jog, base stream) | `tests/test_arm_script.py`, `test_simulated.py` | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11); 1-deg jog (base, shoulder, elbow) 6 of 6 legs; base stream (+142 counts and back) twice (2026-12-11) | Home fixes (#306, #324), wrist jog, multi-joint streams, gripper, software stop remain unverified on the arm |
-| Motors energised by handshake, then off after disable | not testable | LED checks passed in `scripts/arm.py` runs (2026-12-10, 2026-12-11) | Exposure window length |
+| Full G1 sequence, offline | `tests/test_arm_script.py`, `test_simulated.py` | Lab runs with `scripts/arm.py` (2026-12-10, 2026-12-11; see [STATUS.md](../STATUS.md)) | Simulator matches controller: it does not model timing, dynamics or backlash |
+| Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
 | Sync worker pause during a command is tolerated | not testable | none yet | Inherited from GUI behaviour |
-| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11); legacy `setHome.homing` failed at 4.2 s (2026-10-06) | Home replay fixes (#306, #324) unverified on the arm |
+| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11) | `setHome.homing` overshoots 12 packets past the switch; vendor procedure backs off. Home replay fixes (#306, #324) unverified on the arm |
 | Stop latency of queued disable | not testable | none yet | unknown |
 
 No test moves a real robot; no test opens USB.
