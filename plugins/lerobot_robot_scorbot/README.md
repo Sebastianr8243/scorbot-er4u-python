@@ -72,6 +72,13 @@ lerobot-replay --robot.type=scorbot --robot.simulate=true `
 
 Use only after `scripts/arm.py --jog` passes on the arm. Keep a hand on the red physical stop. Connect runs vendor Home, which moves the wrist and closes the gripper.
 
+Set `--robot.calibration_path=calibration/lab-er4u-1.json` to load a validated file for the configured `robot_id`.
+Follow rows D1–D3 of the [physical calibration procedure](../../docs/lab/PHYSICAL_CALIBRATION.md) and fit the
+file with `scorbot analyze fit-calibration`. With no file, the real arm still connects, reports uncalibrated,
+and warns that its joint angles use unmeasured vendor priors. The file supplies the driver’s Home check.
+The plugin’s action and observation angles still use the vendor conversion. Simulation reports calibrated.
+The recording wrapper logs `calibration_source_sha256` per episode (`none` when no file is loaded).
+
 **Real arm, keyboard teleop** (no recording; letter keys in the teleoperator table below; Ctrl+C ends it and switches the motors off). From the repository root, in the LeRobot venv from step 1 of the sim demo:
 
 ```powershell
@@ -179,7 +186,7 @@ The lead (1.5 degrees ahead of the measured joint) and step (0.5 degree per call
 |---|---|
 | Observation | `base.pos`, `shoulder.pos`, `elbow.pos`, `pitch.pos`, `roll.pos`: measured absolute joint degrees ("Angle convention"; vendor prior, uncalibrated, unverified on the arm), plus one `(height, width, 3)` frame per camera. `gripper.pos`: the measured jaw in percent open, `100 x count / RangeEnc` (0 closed, 100 open) |
 | Action | the same six keys. `gripper.pos` is binary: below 50 closes, 50 or more opens, missing or not a number holds; a change pauses the stream for the blocking vendor gripper move and restarts it (that frame is slow), and `send_action` returns the value applied, 0 or 100. A fault during the move disconnects. The five joints are an absolute target. `PolicyArm` clamps it: 0.5 degree per call (or, with `step_limit=speed`, what `speed_pct` of the vendor's MaxSpeed covers since the last call, at most 1.5 degrees), both Intelitek travel windows (ROB_4u joint angles and EncLimit absolute counts) after vendor Home, 1.5 degrees ahead of the measured joint; for pitch and roll each, one wrist motor carrying both. Call at least every 0.5 s or the stream holds |
-| Config | `simulate` (true for rehearsal; false requires `real_arm_confirmed=true`, default false) (connect runs the vendor Home, which moves the wrist and closes the gripper), `log_dir` (the controller event log, default `rehearsal/lerobot`), `robot_id`, `cameras`, plus LeRobot's `id` and `calibration_dir` |
+| Config | `simulate` (true for rehearsal; false requires `real_arm_confirmed=true`, default false) (connect runs the vendor Home, which moves the wrist and closes the gripper), `log_dir` (the controller event log, default `rehearsal/lerobot`), `robot_id`, `calibration_path`, `cameras`, plus LeRobot's `id` and `calibration_dir` |
 | Name | `scorbot_sim` for simulation, `scorbot` for real sessions; `lerobot-record` writes this as the dataset's `robot_type` (a v3 dataset has no `data_source` field) |
 
 ## Teleoperators

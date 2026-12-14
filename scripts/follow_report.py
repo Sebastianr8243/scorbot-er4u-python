@@ -27,7 +27,8 @@ if str(ROOT) not in sys.path:      # run as a script
     sys.path.insert(0, str(ROOT))
 
 from scorbot.review import read_rows  # noqa: E402
-from scorbot.streaming import LEAD_TIME_S, MOTORS, VENDOR_MAX_SPEED_COUNTS_S  # noqa: E402
+from scorbot.limits import RECORDED_MOTORS as MOTORS  # noqa: E402
+from scorbot.streaming import LEAD_TIME_S, VENDOR_MAX_SPEED_COUNTS_S  # noqa: E402
 
 MOVED_COUNTS = 5        # ours: a motor whose command spans more than this moved (scripts/arm.py's ARRIVED_COUNTS)
 SETTLED_COUNTS = 5      # ours: within this of the last command is settled (scripts/arm.py's ARRIVED_COUNTS)
@@ -153,7 +154,8 @@ def analyse(rows, per_degree):
         for (begin, fraction), (end, _) in zip(bounds, bounds[1:]):
             part = [s for s in steps if begin <= s["host_monotonic_ns"] < end]
             if part:
-                segments += [_segment(part, m, fraction, per_degree, start.get("lead_limit_deg")) for m in MOTORS]
+                segments += [_segment(part, m, fraction, per_degree, start.get("lead_limit_deg"))
+                             for m in MOTORS if m in part[0]["commanded"]]   # wrist motors only in wrist streams
         segments = [r for r in segments if r is not None]
         for r in segments:
             r.update(simulated=bool(start.get("simulated")), fault=None)
