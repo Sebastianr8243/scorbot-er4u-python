@@ -1,10 +1,10 @@
 # ER-4U Python SDK: system architecture
 
-Status: describes the code as of 2026-09-29. Nothing here is verified on hardware; see section 10.
+Status: updated 2026-12-13 (core SDK diagram and module map from the 2026-09-29 design; newer motion paths are in [STATUS.md](../STATUS.md) and [LEDGER.md](../protocol/LEDGER.md)). See section 10 for hardware verification status.
 
-> **2026-11-01:** this page describes Stack 2 (our own USB protocol), the main path since 2026-10-31. It has not moved the arm yet. Stack 1, Intelitek's `USBC.dll` driven from Python (now in https://github.com/Sebastianr8243/scorbot-er4u-stack1, #292), is the backup and the only path that has (vendor Home, 2026-10-20). The newer parts (`scorbot/vendor_home.py`, `scorbot/transport/`) are described in `docs/protocol/LEDGER.md`, not here. Map of both: root `CONTRIBUTING.md`, "Layers".
+> **2026-12-13:** this page describes Stack 2 (our own USB protocol), the main path since 2026-10-31. On the arm, vendor Home first passed on 2026-12-10 and passed about 2 of 3 runs on 2026-12-11 (error 201 replay fixes #306 and #324 are unverified on the arm), 1-degree jogs (base, shoulder, elbow) passed 6 of 6 legs, and a streamed base move (+142 counts and back) passed twice on 2026-12-11. Wrist jog, gripper, software stop, multi-joint streams, Cartesian/IK moves, and LeRobot remain unverified on the arm. Stack 1, Intelitek's `USBC.dll` driven from Python (now in https://github.com/Sebastianr8243/scorbot-er4u-stack1, #292), is the backup. The newer parts (`scorbot/vendor_home.py`, `scorbot/vendor_move.py`, `scorbot/vendor_manual.py`, `scorbot/streaming.py`, `scorbot/policy_arm.py`, `scorbot/transport/`) are described in `docs/protocol/LEDGER.md` and `docs/STATUS.md`, not here. Map of both: root `CONTRIBUTING.md`, "Layers".
 
-Related: [PROTOCOL.md](../protocol/PROTOCOL.md) (packet layout), SAFETY_CASE.md (hazards and controls), [HARDWARE_REFERENCE.md](../manual/HARDWARE_REFERENCE.md) (manual facts), EXPERIMENT_RECORDING.md (MCAP sessions; the recorder was removed in #290), [USB_CAPTURE.md](../lab/USB_CAPTURE.md) (USBPcap traces).
+Related: [PROTOCOL.md](../protocol/PROTOCOL.md) (packet layout), [HARDWARE_REFERENCE.md](../manual/HARDWARE_REFERENCE.md) (manual facts), [USB_CAPTURE.md](../lab/USB_CAPTURE.md) (USBPcap traces).
 
 ## 1. Purpose and scope
 
@@ -74,7 +74,7 @@ Solid arrows are runtime data flow. Dashed arrows are read-only or offline: watc
 | Kinematics | Offline DH forward/inverse, trapezoid profile. Not connected to the facade | `scorbot/kinematics.py:forward`, `inverse`, `trapezoid` |
 | Simulator | Fake controller behind the real facade; replaces only `connect`, `disconnect`, `_record`, `get_state` | `scorbot/simulated.py:SimulatedScorbot`, `SimulatedController` |
 | Preflight, provenance | Environment checks; hash of motion-relevant source for records | `scorbot/preflight.py:run_checks`, `scorbot/provenance.py:motion_source_sha256` |
-| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL | `scripts/arm.py`, `examples/record_raw_state.py` |
+| Lab scripts | Supervised procedures with LED prompts, primary JSONL plus controller JSONL; keyboard hold-to-jog | `scripts/arm.py`, `scripts/keys.py`, `examples/record_raw_state.py` |
 | Read-only tools | Live follow of the JSONL, log review, USBPcap parse | `scripts/watch_lab_log.py`, `scripts/review_lab_logs.py`, `scripts/usb_trace.py` |
 
 Controller-neutral `ControllerBackend` and `backends/` from the earlier proposal do not exist; the seam is `Scorbot._input`/`_commands`/`_results`, which `SimulatedScorbot` swaps.
@@ -266,13 +266,13 @@ Public API (`scorbot/__init__.py`: `Scorbot`, `ScorbotError`, `RobotState`, `Sim
 | `move_joint(joint, target, speed)` | One bounded absolute step | Needs calibration; at most one jog of travel |
 | `SimulatedScorbot(controller=...)`, `SimulatedController.inject(kind)` | Same facade, no USB; kinds: `timeout`, `late_answer`, `controller_error`, `worker_crash`, `stale_feedback`, `corrupt_packet` | States and log rows marked simulated |
 
-Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `command_start`, `command_error`, `feedback_fault`, `sync_worker_crashed` and others) (the MCAP session was removed in #290). Formats: EXPERIMENT_RECORDING.md.
+Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `command_start`, `command_error`, `feedback_fault`, `sync_worker_crashed` and others) (the MCAP session was removed in #290).
 
 ## 10. Verification status
 
 | Item | In tests (no hardware) | On hardware | Unverified assumption |
 |---|---|---|---|
-| Packet decode, sign bytes, short packet | `tests/test_python_api.py`, `test_simulated.py` | none yet | Byte offsets match the real controller only by the legacy code |
+| Packet decode, sign bytes, short packet | `tests/test_python_api.py`, `test_simulated.py` | Replies decoded during vendor Home, 1-deg jogs, and base stream (2026-12-10, 2026-12-11) | Unexercised error-word byte meanings |
 | Fresh-snapshot tracking, stale rejection | `tests/test_arm_control.py:test_tracks_new_usb_reads_and_rejects_reused_state` | none yet | Real response rate |
 | Command and result queues separate; late answer cannot answer a later command | `test_command_and_reply_are_separate`, `test_late_answer_after_timeout_cannot_answer_a_later_command` | none yet | none |
 | Timeout, error-code drain, worker death, sync death, faulted disconnect | `tests/test_python_api.py`, `tests/test_simulated.py` | none yet | Legacy loops behave as read |
@@ -281,11 +281,11 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Calibration load, count wrap | `tests/test_arm_control.py` | no measured arm file | Fit method is adequate |
 | Kinematics, nominal spans | `tests_extra/test_kinematics.py`, `test_nominal.py` | none | DH geometry vs arm |
 | Review, watch, USBPcap parse | `test_lab_log_review.py`, `test_watch_lab_log.py`, `test_usb_trace.py` | none yet | none |
-| Full G1 sequence, offline | `tests/test_arm_script.py`, `test_simulated.py` | none yet | Simulator matches controller: it does not model timing, dynamics or backlash |
-| Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
+| Lab run (`scripts/arm.py`: Home, 1-deg jog, base stream) | `tests/test_arm_script.py`, `test_simulated.py` | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11); 1-deg jog (base, shoulder, elbow) 6 of 6 legs; base stream (+142 counts and back) twice (2026-12-11) | Home fixes (#306, #324), wrist jog, multi-joint streams, gripper, software stop remain unverified on the arm |
+| Motors energised by handshake, then off after disable | not testable | LED checks passed in `scripts/arm.py` runs (2026-12-10, 2026-12-11) | Exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
 | Sync worker pause during a command is tolerated | not testable | none yet | Inherited from GUI behaviour |
-| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | none yet | `setHome.homing` overshoots 12 packets past the switch; vendor procedure backs off |
+| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11); legacy `setHome.homing` failed at 4.2 s (2026-10-06) | Home replay fixes (#306, #324) unverified on the arm |
 | Stop latency of queued disable | not testable | none yet | unknown |
 
 No test moves a real robot; no test opens USB.
@@ -310,7 +310,7 @@ Roadmap (previous list, updated):
 
 | Version | Content | State |
 |---|---|---|
-| 0.1 | Bench-verify connect, raw encoder read, homing, one bounded jog, disconnect | Code and simulator done; hardware pending. First task: supervised golden trace (USB backend, connect and disable, idle packets, switch bits at known poses, one-degree base jog each way, disconnect) with `scripts/arm.py --transport device_file --jog`, then compare against the code |
+| 0.1 | Bench-verify connect, raw encoder read, homing, one bounded jog, disconnect | Vendor Home (2026-12-10, ~2 of 3 on 2026-12-11), 1-degree jogs (base, shoulder, elbow; 6 of 6 legs), and streamed base move (+142 counts and back, twice on 2026-12-11) passed via `scripts/arm.py --transport device_file`. Home fixes (#306, #324), wrist jog, multi-joint streams, gripper, and software stop remain unverified on the arm |
 | 0.2 | Verified disable and stop behaviour, fault state, calibrated limits, telemetry | Fault latch, telemetry (JSONL) and base/shoulder/elbow calibration exist; disable/stop verification pending |
 | 0.3 | Simulator, coordinated joint motion | Simulator exists; coordinated motion not started |
 | 0.4 | FK/IK, Cartesian planning | Offline `scorbot/kinematics.py` only |
