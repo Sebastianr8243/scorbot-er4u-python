@@ -11,7 +11,7 @@ Expose the recorded vendor joint profile as an explicit Stack 2 opt-in. All chec
 | VJM02 | SHALL | Start at vendor home joints, then at the previous completed target rather than encoder readings. | test: `tests/test_vendor_move.py::Wiring::test_fixture_messages_and_consecutive_targets` |
 | VJM03 | SHALL NOT | Send motion without a connection, enabled motors, an idle stream, a fresh vendor Home and a duration at least the acceleration bound, or outside the existing joint limits. | test: `tests/test_vendor_move.py::Wiring::test_refusals_send_nothing` |
 | VJM04 | SHALL | Invalidate the commanded target on other motion or interruption; require a fresh vendor Home. | test: `tests/test_vendor_move.py::Wiring::test_other_motion_invalidates_until_home` |
-| VJM05 | SHALL | Honor stop requests and worker reply/fault checks using the existing generator runner. | test: `tests/test_vendor_move.py::Wiring::test_stop_holds_and_switches_off` and `test_faults_latch` |
+| VJM05 | SHALL | Honor stop requests and worker reply/fault checks using the existing generator runner. A stop or fault sends the DLL's `Stop('&')`: `47`, `73 FF`, `42 FF` (`LEDGER.md` PL111), all motors off. | test: `tests/test_vendor_move.py::Stop::test_a_stop_clears_the_queue_and_uses_the_newest_reply`, `tests/test_vendor_move.py::Wiring::test_stop_holds_and_switches_off` and `test_faults_latch` |
 | VJM06 | SHALL NOT | Change default wire messages or connect to hardware in tests. | test: `tests/test_desk_byte_check.py`; script: full task verify command exits 0 |
 
 ## Out of scope

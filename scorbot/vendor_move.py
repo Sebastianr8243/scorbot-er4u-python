@@ -120,8 +120,9 @@ def setpoints(start, target, total_ms, *, accel=DEFAULT_ACCEL_FRACTION, jerk=DEF
 def run_move(first, ramp, *, lead_limit_deg):
     """Feed a validated profile to ``VendorHomeSource``; return whether a stop ended it early.
 
-    Lead and whole-pose checks are Stack 2's, not decoded DLL behavior. A stop holds the measured arm
-    counts and switches its control and motors off, using the same abort path as the post-Home gripper.
+    Lead and whole-pose checks are Stack 2's, not decoded DLL behavior. A stop or fault sends the DLL's
+    ``Stop('&')`` (``47``, ``73 FF``, ``42 FF``; LEDGER PL111) with the newest measured arm counts as setpoints:
+    every motor goes off, the gripper's too, so the arm may sag and a held object may drop.
     """
     run = vh._Run(first, 0)
     sent = [tuple(run.setp[:5])]         # setpoints sent, oldest first; a reply answers the one ``lag`` back
@@ -167,11 +168,13 @@ def run_move(first, ramp, *, lead_limit_deg):
             raise vh.HomeError(vh.ERR_TRAVEL, "no reply answered the move's last setpoint")
     except vh.HomeError as error:
         run.aborting = True
-        run.setp = [*run.reply.counts[:5], 0, 0, 0]
-        yield from run.send(vh.CONTROL_OFF, 0x1F)
-        alarm = run.reply.emergency
-        yield from run.send(vh.MOTORS, 0x1F)
-        alarm = alarm or run.reply.emergency
+        seen = getattr(error, "reply", None) or run.reply
+        run.setp = [*seen.counts[:5], 0, 0, 0]
+        alarm = False
+        # Without the 47 the controller first runs the setpoints still queued: the arm keeps moving after the stop.
+        for cmd, mask in ((vh.CLEAR, 0), (vh.CONTROL_OFF, 0xFF), (vh.MOTORS, 0xFF)):
+            yield from run.send(cmd, mask)
+            alarm = alarm or run.reply.emergency
         if error.code != vh.ERR_STOPPED:
             raise
         if alarm:

@@ -1,0 +1,1 @@
+- Stopping a joint move now sends the DLL's `Stop('&')`: `47`, `73 FF`, `42 FF`, with the newest measured counts. Before, the queued setpoints still ran first because no `47` was sent, and only the arm motors went off. Every motor now goes off, the gripper's included. Not run on the arm.
