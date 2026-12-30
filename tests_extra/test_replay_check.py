@@ -77,6 +77,18 @@ class ReplayCheckTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(replay_check.main([str(path)]), 2)
 
+    def test_a_wildcard_is_expanded_because_powershell_does_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("arm-real-1.jsonl", "arm-real-2.jsonl"):
+                (Path(folder) / name).write_text('{"event": "connect"}\n', encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(replay_check.main([str(Path(folder) / "arm-real-*.jsonl")]), 2)
+                self.assertEqual(replay_check.main([str(Path(folder) / "none-*.jsonl")]), 2)
+            self.assertIn("arm-real-1.jsonl: no vendor", out.getvalue())
+            self.assertIn("arm-real-2.jsonl: no vendor", out.getvalue())
+            self.assertIn("no log matches", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

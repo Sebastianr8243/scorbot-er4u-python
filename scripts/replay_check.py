@@ -8,10 +8,11 @@ Reads files only; never opens USB or commands the arm. Stdlib only.
 
     python scripts/replay_check.py logs/arm-real-*.jsonl
 
-Exit 0: no log has either. 1: at least one does. 2: a log has no Home packet trace.
+Exit 0: no log has either. 1: at least one does. 2: a log has no Home packet trace, or no log was found.
 """
 
 import argparse
+import glob
 import json
 from pathlib import Path
 import sys
@@ -70,9 +71,16 @@ def read(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("logs", nargs="+", type=Path)
+    parser.add_argument("logs", nargs="+")
     code = 0
-    for path in parser.parse_args(argv).logs:
+    paths = []
+    for name in parser.parse_args(argv).logs:      # PowerShell does not expand wildcards
+        found = sorted(glob.glob(name)) if "*" in name else [name]
+        if not found:
+            print(f"no log matches {name}")
+            code = 2
+        paths += map(Path, found)
+    for path in paths:
         trace, outcome = read(path)
         if trace is None:
             print(f"{path.name}: no vendor Home packet trace")
