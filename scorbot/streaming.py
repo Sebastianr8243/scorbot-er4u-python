@@ -175,6 +175,7 @@ class StreamCore:
         self._velocity_interface = ControlInterface.Velocity
         self._otg = Ruckig(len(self.motors), period_s)
         self._input = InputParameter(len(self.motors))
+        self._planner_input = InputParameter(len(self.motors))
         self._output = OutputParameter(len(self.motors))
         positions = [float(start[m]) for m in self.motors]
         self._input.current_position = positions
@@ -289,13 +290,32 @@ class StreamCore:
         self._input.control_interface = self._velocity_interface
         self._input.target_velocity = [0.0] * len(self.motors)
 
+    def _plan(self):
+        """Keep the stream state and guards in counts. Only Ruckig uses scaled units."""
+        from ruckig import Result
+        # Ours: Ruckig uses absolute tolerances. Raw counts can make a valid reversal
+        # fail on arm64. A power of two keeps the unit conversion exact in binary.
+        scale = 1024
+        planner = self._planner_input
+        planner.control_interface = self._input.control_interface
+        for name in ("current_position", "current_velocity", "current_acceleration",
+                     "target_position", "target_velocity", "target_acceleration",
+                     "max_velocity", "max_acceleration", "max_jerk"):
+            setattr(planner, name, [v / scale for v in getattr(self._input, name)])
+        outcome = self._otg.update(planner, self._output)
+        if outcome in (Result.Working, Result.Finished):
+            self._input.current_position = [p * scale for p in self._output.new_position]
+            self._input.current_velocity = [v * scale for v in self._output.new_velocity]
+            self._input.current_acceleration = [a * scale for a in self._output.new_acceleration]
+        return outcome
+
     def step(self, measured: dict[str, int], now: float, *, error_counts: dict | None = None,
              emergency: bool = False, lag: int = 0) -> Step:
         """One period. Never raises: a problem becomes a fault and a stop.
 
         ``lag``: the reply answers the setpoint sent ``lag`` messages back (``pacing.echo_lag``).
         """
-        from ruckig import Result
+        from ruckig import Result, RuckigError
         with self._lock:
             # The reply describes the arm ``lag`` messages ago; move it on by what was sent since then, so only
             # a real following error counts (LEDGER PL124, as vendor_move.run_move). With no lag nothing changes.
@@ -331,17 +351,20 @@ class StreamCore:
             elif self.state == TRACKING and now - self._last_target_time > self.hold_timeout_s:
                 self.state = HOLDING       # no fresh target: slow to rest and hold
                 self._decelerate()
-            outcome = self._otg.update(self._input, self._output)
+            try:
+                outcome = self._plan()
+            except RuckigError as exc:
+                self._fault(f"the trajectory generator failed: {exc}")
+                return result(STOP)
             if outcome not in (Result.Working, Result.Finished):
                 self._fault(f"the trajectory generator failed: {outcome}")
                 return result(STOP)
-            self._output.pass_to_input(self._input)
             proposed = {}
-            for i, (m, p, velocity) in enumerate(zip(self.motors, self._output.new_position,
-                                                    self._input.max_velocity)):
+            positions = self._input.current_position
+            for i, (m, p, velocity) in enumerate(zip(self.motors, positions, self._input.max_velocity)):
                 step_limit = math.floor(velocity * self.period_s + 1e-9)
                 # Keep the old step guard until the planner has braked to the new speed.
-                if abs(self._output.new_velocity[i]) * self.period_s <= step_limit + 1e-9:
+                if abs(self._input.current_velocity[i]) * self.period_s <= step_limit + 1e-9:
                     self._step_limit[i] = step_limit
                 max_step = self._step_limit[i]
                 step = math.trunc(p - self._commanded[m])
@@ -368,7 +391,7 @@ class StreamCore:
             self._recent_speed.append(speed)
             self._sent.append(dict(proposed))
             if self._finish_requested and outcome == Result.Finished and all(
-                    self._commanded[m] == round(p) for m, p in zip(self.motors, self._output.new_position)):
+                    self._commanded[m] == round(p) for m, p in zip(self.motors, positions)):
                 if self._rest_sent:
                     self.state = ENDED
                     return result(END)
