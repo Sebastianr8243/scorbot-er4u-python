@@ -136,25 +136,6 @@ class OptIn(unittest.TestCase):
         self.assertEqual(users, ["robot.py"])
 
 
-class Stop(unittest.TestCase):
-    def test_a_stop_clears_the_queue_and_uses_the_newest_reply(self):
-        def reply(base):
-            return vh.Reply(counts=(base, 0, 0, 0, 0, 0), switches=0, now=0.0, echo=1)
-        generator = vm.run_move(reply(0), [(i, 0, 0, 0, 0) for i in range(1, 6)], lead_limit_deg=5)
-        next(generator)
-        generator.send(reply(1))
-        stop = vh.HomeError(vh.ERR_STOPPED, "a stop was requested")
-        stop.reply = reply(10)      # as VendorHomeSource throws it: the reply that arrived with the stop
-        sent = [generator.throw(stop)]
-        with self.assertRaises(StopIteration) as done:
-            while True:
-                sent.append(generator.send(reply(10)))
-        self.assertTrue(done.exception.value)
-        self.assertEqual([(out.cmd, out.mask) for out in sent],
-                         [(vh.CLEAR, 0), (vh.CONTROL_OFF, 0xFF), (vh.MOTORS, 0xFF)])
-        self.assertTrue(all(out.setpoints[0] == 10 for out in sent))
-
-
 class Wiring(unittest.TestCase):
     def setUp(self):
         real_sleep = time.sleep
@@ -342,6 +323,25 @@ class Wiring(unittest.TestCase):
         self.assertFalse(self.robot._enabled)
         self.assertFalse(self.robot._homed)
         self.refused()
+
+
+class Stop(unittest.TestCase):
+    def test_a_stop_clears_the_queue_and_uses_the_newest_reply(self):
+        def reply(base):
+            return vh.Reply(counts=(base, 0, 0, 0, 0, 0), switches=0, now=0.0, echo=1)
+        generator = vm.run_move(reply(0), [(i, 0, 0, 0, 0) for i in range(1, 6)], lead_limit_deg=5)
+        next(generator)
+        generator.send(reply(1))
+        stop = vh.HomeError(vh.ERR_STOPPED, "a stop was requested")
+        stop.reply = reply(10)      # as VendorHomeSource throws it: the reply that arrived with the stop
+        sent = [generator.throw(stop)]
+        with self.assertRaises(StopIteration) as done:
+            while True:
+                sent.append(generator.send(reply(10)))
+        self.assertTrue(done.exception.value)
+        self.assertEqual([(out.cmd, out.mask) for out in sent],
+                         [(vh.CLEAR, 0), (vh.CONTROL_OFF, 0xFF), (vh.MOTORS, 0xFF)])
+        self.assertTrue(all(out.setpoints[0] == 10 for out in sent))
 
 
 if __name__ == "__main__":
