@@ -91,23 +91,79 @@ Fills priors in [docs/LEROBOT_CHAIN.md](../LEROBOT_CHAIN.md) section 5 (moves ne
 | Gripper move time and travel | From `scripts/arm.py` Home log (`logs/arm-real-*.jsonl`): first setpoint to stall time and counts travelled |
 | Stack 1 action rate | After H (stack1 repo): `examples/arm_latency.py --speed 20`, then `--speed 50` (moves) |
 
-## 3d. Next visit (2026-12-10 run sheet)
+## 3d. Next visit (first January 2027 run sheet)
 
-Run one step at a time. The operator is at the red stop and runs every command. **STOP** after each step, log the result on the [record sheet](LAB_RECORD_SHEET.md), and proceed only on PASS. Save the `arm.py` log (`Log: logs\arm-real-<time>.jsonl`), console output, and USBPcap if asked. Stack 1 stays the fallback.
+Run one line at a time in PowerShell from the repo root. Close SCORBASE first (one controller owner). Teach pendant on Auto (or bypass plug in), base secured, arm path clear, jaws empty, shoulder off its switch, console focused.
 
-0. Pin build: `git rev-parse --short HEAD` and `git status --short` (empty). Log commit (row 17).
-1. **Scorbase angle/count check** (confirms angle model, #296). After our Home, close our tools, open Scorbase, read (rows 15, 16):
-   - (a) shoulder angle at Home with sign: model ~+120.28 (Scorbase may show -120.28); near +-90 = wrong model.
-   - (b) shoulder count at Home: 0 expected; anything other than 0 is an offset between our Home and the vendor's.
+The red physical stop is the only emergency stop. A person must be at it for every step that moves the arm. `scripts/arm.py` and `scripts/keys.py` wait for Enter at the LED check before Home (type `n` then Enter to cancel).
+
+Nothing has run on the real arm since 2026-12-11. On 2026-12-11, Home passed about 2 of 3 runs (failed in about 1 run in 3): a pause in our program soon after a `47` (clear queue) command was followed by the controller replaying about 45 old messages (error 201). Later changes removed the host stall (#306) and stop Home cleanly with error 576 (#324), both **unverified on the arm**.
+
+LeRobot is not part of this visit.
+
+0. **Record the commit and close SCORBASE.** Record the short hash on the [record sheet](LAB_RECORD_SHEET.md) (row 17).
+   ```powershell
+   git rev-parse --short HEAD
+   git status --short
+   ```
+   Pass: commit hash written down, `git status --short` prints nothing, SCORBASE and other vendor tools closed.
+   Stop: `git status --short` is not empty, or SCORBASE is still open.
+
+1. **Rehearse with `--simulate`** (no USB, no arm moves; writes to `rehearsal\`, never `logs\`). Press Enter at each prompt.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --simulate --jog --stream --logs rehearsal
+   ```
+   Pass: prints `SIMULATED:` lines, `Ready. Counts:`, jog lines, `Trial result: PASSED. Final counts from Home: ...`, and `Log: rehearsal\arm-simulated-<time>.jsonl` (exit 0).
+   Stop: `SIMULATED STOPPED`, any error, or non-zero exit.
+
+2. **Home 10 times**, checking each log with `--report`. Replace `<time>` with the timestamp printed by `Log: logs\arm-real-<time>.jsonl`.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file
+   .\.venv\Scripts\python.exe scripts\arm.py --report logs\arm-real-<time>.jsonl
+   ```
+   Pass: 10 of 10 runs print `Ready. Counts:`, exit 0, and `--report` prints `Home: complete ...`, `Lag max <N> of 51 (margin <M>)`, `CLEARs <N>, longest gap to next write <X> ms`, and `Verdict: PASS`. Note: lag 45 to 50 prints a `warning:` line without failing; longest gap over 20 ms fails. Write down every lag max (record sheet row 18).
+   Stop: on any single failure (`REAL STOPPED`, error 201, error 576, error 561, or `Verdict: FAIL`), stop at once, do not run step 4, and keep the log.
+
+3. **Check for replay across the Home logs.** `scripts/replay_check.py` comes from pull request 341, which is not merged yet: it must be on the lab PC first.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\replay_check.py logs\arm-real-*.jsonl
+   ```
+   Pass: every log says `Home completed`, `0 followed by a pause` and `0 replays` (exit 0).
+   Stop: any replay. Pauses with no replay: write the numbers down, tell the desk, and do not go on to step 4 that day. Script missing: note it as skipped; the Homes are then not checked for replays.
+
+4. **Jog 1 degree (only if step 2 passed 10 of 10).** Runs Home, then `base`, `shoulder`, and `elbow` +1 degree and back at speed 1% (press Enter before each joint).
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --jog
+   .\.venv\Scripts\python.exe scripts\arm.py --report logs\arm-real-<time>.jsonl
+   ```
+   Pass: `arm.py` prints `<joint> +1 degree.` and `<joint> back.` for all three joints (exit 0); `--report` prints `Verdict: PASS` and every `Jog <joint> <leg>:` line says `ok` (counts within 20 of the vendor target). Record whether +1 degree matches the vendor model (rows 11, 19). Passed 6 of 6 legs on 2026-12-11.
+   Stop: any `FAILED` jog line, `REAL STOPPED`, or `Verdict: FAIL`. Keep the log.
+
+5. **Keyboard control (`scripts/keys.py`).** Run in an interactive Windows console and keep it focused. Press Enter at the LED prompt to Home (starts at 20% speed). Confirm **jaws are EMPTY**.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\keys.py --transport device_file
+   ```
+   Do in order: hold `1` (+ counts) or `Q` (- counts) for one short base jog, release the key, press `Space`, press `G` (open gripper, vendor speed) and wait, press `H` (close gripper, vendor speed) and wait, then press `Esc`. (Q/W/E jogs and `Esc` passed on 2026-12-11; gripper `G`/`H` is unverified on the arm.)
+   Pass: base jog prints `base 20% (<reason>). Counts: ...`, each gripper move prints `gripper (vendor speed). Counts: ...`, and `Esc` disconnects cleanly with `Log: logs\arm-real-<time>.jsonl` (exit 0).
+   Stop: any fault, error text, unexpected move, move that keeps going after release or `Space`, or gripper that does not finish. Press the red stop if anything keeps moving. Keep the log.
+
+6. **Base stream and `follow_report.py`.** Runs Home (Enter), then two more Enter prompts (`Did Home look correct, with the travel path clear?` and `Start the supervised stream?`). Defaults: `base`, `+1` degree, `25%` speed, `1.0` s hold.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion
+   .\.venv\Scripts\python.exe scripts\follow_report.py logs\arm-real-<time>.jsonl
+   ```
+   Pass: `arm.py` prints `Trial result: PASSED. Final counts from Home: ...` (within 5 counts, overshoot at most 20, other-motor travel at most 10; exit 0). `follow_report.py` prints a `base` line ending in `fault none` (exit 0). Write `lag`, `peak`, `overshoot`, `settle`, `trail`, and `% of the lead allowance` on row 20. Base +142 counts and back passed twice on 2026-12-11.
+   Stop: `Trial result: FAILED`, `REAL STOPPED`, any `fault` other than `none`, or non-zero exit. Keep the log.
+
+7. **Optional last step: SCORBASE angle/count check** (confirms angle model, #296). After our Home, close every Stack 2 script first (one controller owner), open SCORBASE, and read (rows 15, 16):
+   - (a) shoulder angle at Home with sign: model ~+120.28 (SCORBASE may show -120.28); near +-90 = wrong model.
+   - (b) shoulder count at Home: 0 expected; anything else is an offset between our Home and the vendor's.
    - (c) shoulder +5 and -5 deg: physical direction and signed count change (+5 deg ~-567 counts; toward -124 deg stops after ~3.7 deg).
    - (d) base +5 deg: signed count change (~-709 counts).
-   Pass: all four within a few percent. Close Scorbase before step 2. **STOP.**
-2. **Home x3.** `& $vpy scripts\arm.py --transport device_file` (LED check, `HOME`), then `& $vpy scripts\arm.py --report logs\arm-real-<time>.jsonl`. Pass: `Verdict: PASS`; log `Lag max N of 51` (45 to 50 warning). Repeat 3 times (row 18). Only success so far: lag max 48 of 51, `arm-real-20261210T030026.jsonl`. **STOP** after each.
-3. **Jog 1 deg.** `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (Home plus one `Jog <joint> <leg>` line per step: `ok`, expected/measured counts). Pass: `Verdict: PASS`, every jog line `ok`, measured sign matches expected (base +1 deg ~-141 counts). Rows 11, 19. **STOP.**
-4. **Short SDK stream.** `& $vpy scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion` (`HOME`, `HOME_OK`, `STREAM`; base +1 deg out/back), then `& $vpy scripts\follow_report.py logs\arm-real-<time>.jsonl`. Pass: `Trial result: PASSED`, `fault none`, lag under lead limit (row 20). **STOP.**
-5. **LeRobot smoke, jaw held.** Close other Stack 2 tools first (the plugin runs Home and starts its stream on connect). Command is a **placeholder until the sim rehearsal (#298)**; its shape, from the plugin README: `python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true --robot.log_dir=logs/lerobot-real ... --dataset.root=logs/<smoke> --dataset.num_episodes=1 ... 2>&1 | Tee-Object logs\<smoke>.record.log`, then `& $vpy scripts\dataset_audit.py logs\<smoke> --record-log logs\<smoke>.record.log`. Keep the controller log (`logs\lerobot-real`), record log, and dataset. Pass: no fault and the audit has no FAIL (row 21). **STOP.**
+   Pass: all four within a few percent. Close SCORBASE when done.
+   Stop: any value off by more than a few percent; record it.
 
-Later visits: reconnect count match, 20-minute timed teleop session, `lerobot-replay` of 3 episodes (rows 12 to 14).
+**Bring back:** all logs (`logs\arm-real-*.jsonl`, keeping `rehearsal\` separate), console output from any failure, and the filled [record sheet](LAB_RECORD_SHEET.md). Stack 1 stays the fallback.
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 
