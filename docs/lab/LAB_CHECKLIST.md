@@ -122,14 +122,14 @@ LeRobot is not part of this visit.
    .\.venv\Scripts\python.exe scripts\arm.py --report logs\arm-real-<time>.jsonl
    ```
    Pass: 10 of 10 runs print `Ready. Counts:`, exit 0, and `--report` prints `Home: complete ...`, `Lag max <N> of 51 (margin <M>)`, `CLEARs <N>, longest gap to next write <X> ms`, and `Verdict: PASS`. Note: lag 45 to 50 prints a `warning:` line without failing; longest gap over 20 ms fails. Write down every lag max (record sheet row 18).
-   Stop: on any single failure (`REAL STOPPED`, error 201, error 576, error 561, or `Verdict: FAIL`), stop at once, do not run step 4, and keep the log.
+   Stop: on any single failure (`REAL STOPPED`, error 201, error 576, error 561, or `Verdict: FAIL`), stop at once, do not run step 4, and keep the log. Run step 3 on the logs so far.
 
 3. **Check for replay across the Home logs.** `scripts/replay_check.py` comes from pull request 341, which is not merged yet: it must be on the lab PC first.
    ```powershell
    .\.venv\Scripts\python.exe scripts\replay_check.py logs\arm-real-*.jsonl
    ```
    Pass: every log says `Home completed`, `0 followed by a pause` and `0 replays` (exit 0).
-   Stop: any replay. Pauses with no replay: write the numbers down, tell the desk, and do not go on to step 4 that day. Script missing: note it as skipped; the Homes are then not checked for replays.
+   Stop: do not go on to step 4 if any log has a pause or a replay. Pauses, with or without a replay: write the numbers down, then repeat steps 2 and 3 once with `--steady` added to the Home command (it must be on the lab PC first; it is off by default and untried on the arm). Go on to step 4 only if those ten Homes pass with no pauses and no replays. Script missing: note it as skipped; the Homes are then not checked for replays.
 
 4. **Jog 1 degree (only if step 2 passed 10 of 10).** Runs Home, then `base`, `shoulder`, and `elbow` +1 degree and back at speed 1% (press Enter before each joint).
    ```powershell
