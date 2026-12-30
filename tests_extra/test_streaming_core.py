@@ -94,6 +94,8 @@ class StreamCoreTests(unittest.TestCase):
             core.set_target(target, now)
 
         records = run(core, arm, 600, on_step=retarget)
+        self.assertEqual(len(records), 600, core.fault)
+        self.assertEqual({r.action for r in records}, {"send"}, core.fault)
         for motor in ZERO:
             positions = [r.commanded[motor] for r in records]
             velocity = [(b - a) / PERIOD for a, b in zip(positions, positions[1:])]
@@ -104,6 +106,29 @@ class StreamCoreTests(unittest.TestCase):
                                  limits.max_acceleration + 2 / PERIOD ** 2)
             jerk = [(b - a) / PERIOD for a, b in zip(acceleration, acceleration[1:])]
             self.assertLessEqual(max(map(abs, jerk)), limits.max_jerk + 4 / PERIOD ** 3)
+
+    def test_r2_reversing_while_accelerating_keeps_planning(self):
+        # Ruckig 0.19.4 on arm64 macOS failed on the elbow at the first reversal step.
+        core, arm = make(), Arm()
+        core.set_target({"base": 337, "shoulder": -755, "elbow": 655}, 0.0)
+        run(core, arm, 9)
+        target = {"base": -230, "shoulder": 134, "elbow": -325}
+        records = run(core, arm, 100, start=9, on_step=keep_alive(core, target))
+        self.assertEqual({r.action for r in records}, {"send"}, core.fault)
+        self.assertEqual(arm.counts, target)
+
+    def test_r6_a_planner_exception_latches_a_fault_without_another_setpoint(self):
+        from unittest.mock import Mock
+        from ruckig import RuckigError
+        core = make()
+        core._otg = Mock()
+        core._otg.update.side_effect = RuckigError("error in step 1")
+        step = core.step(ZERO, 0.0)
+        self.assertEqual(step.action, "stop")
+        self.assertEqual(step.state, "faulted")
+        self.assertIn("error in step 1", step.fault)
+        self.assertEqual(core.step(ZERO, PERIOD).action, "stop")
+        core._otg.update.assert_called_once()
 
     def test_r3_r6_an_arm_that_does_not_follow_stops_the_stream_with_a_fault(self):
         core, arm = make(), Arm(stuck=True)

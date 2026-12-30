@@ -1,0 +1,1 @@
+- Stream planning now scales counts for Ruckig so valid reversals can continue on Apple silicon. Planner exceptions latch a fault and stop the stream. The simulated USB fault tests give the idle worker a blocking read so they reach the intended failed write.

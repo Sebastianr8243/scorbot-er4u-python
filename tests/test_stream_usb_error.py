@@ -424,22 +424,19 @@ class LegacyStreamTests(unittest.TestCase):
 class SdkStreamTests(unittest.TestCase):
     def setUp(self):
         from scorbot.dry_link import DryScorbot
-        real_sleep = time.sleep
-        patch = mock.patch("time.sleep", lambda seconds: real_sleep(0))
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.robot = DryScorbot(command_timeout=30)
-        for target in (mock.patch.object(self.robot._legacy("libdef"), "time",
-                                         SimpleNamespace(sleep=lambda seconds: None)),
-                       mock.patch("scorbot.dry_link.time", SimpleNamespace(
-                           monotonic=time.monotonic, sleep=lambda seconds: None))):
-            target.start()
-            self.addCleanup(target.stop)
+        # Give the idle worker a blocking read. With no link waits it can starve
+        # stream startup long enough to trip the first-reply watchdog.
+        self.robot = DryScorbot(command_timeout=30, latency_ms=1)
+        self.enterContext(mock.patch.object(self.robot._legacy("libdef"), "time",
+                                            SimpleNamespace(sleep=lambda seconds: None)))
         self.robot.connect()
         self.addCleanup(self.robot.disconnect)
         self.robot.STOP_SETTLE_INTERVAL_S = 0.001
         self.robot.enable()
-        self.robot.vendor_home()
+        # Speed up simulated Home without replacing the stream or polling sleeps.
+        with mock.patch.object(self.robot._legacy("libcomm"), "time",
+                               SimpleNamespace(sleep=lambda seconds: time.sleep(0))):
+            self.robot.vendor_home()
 
     def test_a_usb_error_faults_without_close_and_is_reported_once(self):
         link = self.robot.dry_link
