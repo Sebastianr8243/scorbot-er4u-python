@@ -136,6 +136,40 @@ class OptIn(unittest.TestCase):
         self.assertEqual(users, ["robot.py"])
 
 
+class PositionError(unittest.TestCase):
+    """The DLL's 201 (LEDGER PL98): an arm motor's error word strictly above ImpactDetect, 70 counts."""
+
+    def drive(self, errors, at=None):
+        """Run a 5-count base move the arm follows; ``errors`` are on reply ``at``, or on every reply."""
+        def reply(n):
+            return vh.Reply(counts=(min(n, 5), 0, 0, 0, 0, 0), switches=0, now=0.0, echo=1,
+                            errors=errors if at in (None, n) else (0,) * 6)
+        generator = vm.run_move(reply(0), [(i, 0, 0, 0, 0) for i in range(1, 6)], lead_limit_deg=5)
+        sent = [next(generator)]
+        try:
+            while True:
+                sent.append(generator.send(reply(len(sent))))
+        except StopIteration as done:
+            return sent, done.value
+
+    def test_an_arm_motor_past_70_faults(self):
+        for motor in range(5):
+            for value in (71, -71):
+                with self.subTest(motor=motor, value=value):
+                    errors = tuple(value if n == motor else 0 for n in range(6))
+                    with self.assertRaisesRegex(vh.HomeError, "position error") as caught:
+                        self.drive(errors)
+                    self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
+
+    def test_an_error_on_the_reply_to_the_last_setpoint_faults(self):
+        with self.assertRaises(vh.HomeError) as caught:
+            self.drive((71, 0, 0, 0, 0, 0), at=5)
+        self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
+
+    def test_70_and_a_loaded_gripper_do_not_fault(self):
+        self.assertFalse(self.drive((70, -70, 70, -70, 70, 999))[1])
+
+
 class Wiring(unittest.TestCase):
     def setUp(self):
         real_sleep = time.sleep

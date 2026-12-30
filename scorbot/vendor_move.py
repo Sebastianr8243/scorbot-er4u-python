@@ -126,6 +126,11 @@ def run_move(first, ramp, *, lead_limit_deg):
     run = vh._Run(first, 0)
     sent = [tuple(run.setp[:5])]         # setpoints sent, oldest first; a reply answers the one ``lag`` back
 
+    def check_error():
+        problem = run.reply.motion_problem()
+        if problem:
+            raise vh.HomeError(vh.ERR_IMPACT, f"{problem} during a joint move; counts {list(run.reply.counts)}")
+
     def check_lead(counts):
         if run.reply.lag > MAX_TRUSTED_LAG:
             raise vh.HomeError(vh.ERR_TRAVEL, f"the controller's echo says {run.reply.lag} messages behind, more than "
@@ -142,7 +147,7 @@ def run_move(first, ramp, *, lead_limit_deg):
         for counts in ramp:
             if run.reply.emergency:
                 raise vh.HomeError(vh.ERR_EMERGENCY, "emergency input active")
-            run.check_impact(0)
+            check_error()
             problem = nominal.vendor_limit_problem(dict(zip(limits.RECORDED_MOTORS, counts)))
             if problem:
                 raise vh.HomeError(vh.ERR_TRAVEL, f"vendor limit (USBC.dll EncLimit / ROB_4u.INI), not measured: {problem}")
@@ -156,7 +161,7 @@ def run_move(first, ramp, *, lead_limit_deg):
         for _ in range(MAX_TRUSTED_LAG + 2):
             if run.reply.emergency:
                 raise vh.HomeError(vh.ERR_EMERGENCY, "emergency input active")
-            run.check_impact(0)
+            check_error()
             check_lead(sent[-1])
             # an unreadable echo (0) keeps the previous lag, so it answers nothing
             if 1 <= run.reply.echo <= ID_RING and len(sent) - 1 - run.reply.lag >= final:

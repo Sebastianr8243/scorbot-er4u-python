@@ -420,8 +420,33 @@ class Planner(unittest.TestCase):
                 self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
                 self.assertEqual([vh.encode_out(o, 0)[4] for o in sent[-3:]], [0x4F, 0x73, 0x42])
 
+    def test_a_position_error_past_70_faults_while_jogging_and_closing(self):
+        """The DLL's 201 (LEDGER PL98): an arm motor's error word strictly above ImpactDetect, 70 counts."""
+        def jog(value, closing, motor=0):
+            control = vm.JogControl(3.0, clock=Clock())
+            generator = vm.velocity_jog(reply(), 0, -20, control, OPEN)
+            sent = [next(generator)]
+            while True:
+                if len(sent) == 40:
+                    control.stop()
+                last = sent[-1]
+                hit = last.cmd in (vh.MODE, vh.CONTROL_OFF, vh.MOTORS) if closing else len(sent) == 20
+                errors = tuple(value if hit and n == motor else 0 for n in range(6))
+                try:
+                    sent.append(generator.send(reply(last.setpoints, errors=errors)))
+                except StopIteration as done:
+                    return done.value
+
+        for closing in (False, True):
+            with self.subTest(closing=closing):
+                with self.assertRaisesRegex(vh.HomeError, "position error") as caught:
+                    jog(-71, closing)
+                self.assertEqual(caught.exception.code, vh.ERR_IMPACT)
+                self.assertEqual(jog(70, closing).reason, "stop")
+                self.assertEqual(jog(999, closing, motor=5).reason, "stop")    # the gripper may hold an object
+
     def test_a_count_difference_alone_does_not_fault(self):
-        """VJ09: a following-error fault comes from the controller's impact bit."""
+        """VJ09: a following-error fault comes from the controller's error word or impact bit."""
         _, run = drive(vm.velocity_jog(reply(), 0, -100, vm.JogControl(3.0, clock=Clock()), OPEN), follow=False)
         self.assertEqual(run.reason, "keepalive")
         self.assertGreater(run.end - run.start, 1000)

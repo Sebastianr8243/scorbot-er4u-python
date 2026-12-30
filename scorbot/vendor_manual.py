@@ -17,7 +17,8 @@ recorded message exactly (``VENDOR_MANUAL_MOVE_TRACE.md`` section 4). Ours, not 
 * A stop thrown in (``HomeError`` ``ERR_STOPPED``: ``request_stop``, the pendant's Abort) does not ramp: it holds the
   newest reply's counts and sends ``47``, ``4F 3F 53``, ``73 20``, ``42 20 00 00``, the legacy jog's stop (``libdef.stopMov``),
   and returns ``stopped``. The DLL's own ``Stop('&')`` switches control off instead (``73 FF``, ``42 FF``).
-* A controller impact flag faults the jog. The stop messages go out before the runner switches the motors off.
+* A controller impact flag, or an arm error word above ImpactDetect (LEDGER PL98), faults the jog. The stop
+  messages go out before the runner switches the motors off.
   An impact flag during the close or stop is reported after that sequence is sent.
 
 Counts are the controller's (``raw24 - 0x7FFFFF``), as in ``vendor_home``. Unverified on the arm.
@@ -188,21 +189,21 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
                 break
             yield from _step(run, axis, start, scale * position)
             tick += 1
-        impact = 0
+        problem = None
         for cmd, mask, arg in ((vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0), (vh.MOTORS, 0x20, 0)):
             yield from run.send(cmd, mask, arg)
-            impact = impact or run.reply.impact
+            problem = problem or run.reply.motion_problem()
         # Drain: hold until a reply answers the last close message so delayed impact flags can arrive (PL125).
         for after_close in range(MAX_TRUSTED_LAG + 2):
             # an unreadable echo (0) keeps the previous lag, so it answers nothing
             if 1 <= run.reply.echo <= ID_RING and run.reply.lag <= min(after_close, MAX_TRUSTED_LAG):
                 break
-            if impact:
-                raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {impact:#04x} while the jog closed", axis)
+            if problem:
+                raise vh.HomeError(vh.ERR_IMPACT, f"{problem} while the jog closed", axis)
             if after_close > MAX_TRUSTED_LAG:
                 raise vh.HomeError(vh.ERR_BAD_REPLY, "no readable reply answered the jog's last setpoint", axis)
             yield from run.send(vh.NOP)
-            impact = impact or run.reply.impact
+            problem = problem or run.reply.motion_problem()
     except vh.HomeError as error:
         control.check_end("stopped" if error.code == vh.ERR_STOPPED else "fault")
         # The legacy jog's stop: hold the newest reply's counts on every message (libdef.stopMov), whatever the replies say.
@@ -211,6 +212,7 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
         run.aborting = True
         seen = getattr(error, "reply", None) or run.reply
         run.setp = list(seen.counts)
+        # Only the flag counts here: the hold jumps back to the measured counts, so the error words may be large.
         alarm, impact = False, 0
         for cmd, mask, arg in ((vh.CLEAR, 0, 0), (vh.MODE, 0x3F, vh.MODE_S), (vh.CONTROL_OFF, 0x20, 0),
                                (vh.MOTORS, 0x20, 0)):
@@ -224,15 +226,16 @@ def velocity_jog(first, axis, speed, control, window, *, settled=True):
         if impact:
             raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {impact:#04x} while the jog stopped", axis) from error
         return JogRun(axis, speed, start, run.setp[axis], tuple(run.setp), "stopped")
-    if impact:      # the close went out in full; the runner now switches the motors off and the session faults
-        raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {impact:#04x} while the jog closed", axis)
+    if problem:     # the close went out in full; the runner now switches the motors off and the session faults
+        raise vh.HomeError(vh.ERR_IMPACT, f"{problem} while the jog closed", axis)
     return JogRun(axis, speed, start, run.setp[axis], tuple(run.setp), reason)
 
 
 def _step(run, axis, start, position, cmd=vh.NOP):
     run.setp[axis] = start + int(position)
     reply = yield from run.send(cmd)
-    if reply.impact:
-        raise vh.HomeError(vh.ERR_IMPACT, f"impact flag {reply.impact:#04x} during a jog", axis)
+    problem = reply.motion_problem()
+    if problem:
+        raise vh.HomeError(vh.ERR_IMPACT, f"{problem} during a jog", axis)
     if not 0 <= reply.lag <= MAX_TRUSTED_LAG:
         raise vh.HomeError(vh.ERR_BAD_REPLY, f"echo lag {reply.lag} outside 0 through {MAX_TRUSTED_LAG} during a jog", axis)
