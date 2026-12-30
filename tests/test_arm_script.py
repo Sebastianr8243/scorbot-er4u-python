@@ -2,10 +2,13 @@
 
 import ast
 import contextlib
+import ctypes
+import gc
 import io
 import json
 from importlib.util import find_spec
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -30,6 +33,26 @@ class ArmScriptTests(unittest.TestCase):
         self.assertIn("Ready", out)
         self.assertIn("HOME", [row["answer"] for row in events if row["event"] == "home_led_check"])
         self.assertNotIn("stream_start", {row["event"] for row in events})
+
+    def test_steady_applies_during_home_is_logged_and_is_undone(self):
+        """--steady: no garbage collection, and high priority on Windows, for the whole session (LEDGER PL142)."""
+        def priority():
+            return ctypes.WinDLL("kernel32").GetPriorityClass(ctypes.c_void_p(-1)) if sys.platform == "win32" else None
+
+        for flags, steady in ((("--steady",), True), ((), False)):
+            with self.subTest(steady=steady):
+                before, seen = priority(), []
+
+                def ask(_prompt, seen=seen):
+                    seen.append((gc.isenabled(), priority()))
+                    return "HOME"
+
+                code, out, events = run(ask, *flags)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(seen, [(not steady, 0x80 if steady and before else before)])
+                self.assertEqual((gc.isenabled(), priority()), (True, before))
+                rows = [row for row in events if row["event"] == "steady"]
+                self.assertEqual(len(rows), steady)
 
     def test_declining_leds_never_calls_home(self):
         with patch.object(arm.SimulatedScorbot, "vendor_home") as home:

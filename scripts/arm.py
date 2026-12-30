@@ -13,8 +13,12 @@ The red physical stop is the emergency stop. Ctrl+C stops the arm (software only
 """
 
 import argparse
+import contextlib
+import ctypes
+import gc
 import json
 import math
+import sys
 import time
 from datetime import datetime, timezone
 from importlib.util import find_spec
@@ -206,6 +210,8 @@ def add_session_arguments(parser):
     parser.add_argument("--simulate", action="store_true", help="simulated arm, no USB")
     parser.add_argument("--transport", choices=("auto", "device_file", "pyusb"), default="auto")
     parser.add_argument("--logs", default="logs", help="folder for the run log")
+    parser.add_argument("--steady", action="store_true",
+                        help="fewer pauses between USB messages: no garbage collection, high priority on Windows")
 
 
 def main(argv=None, ask=input):
@@ -279,7 +285,32 @@ def main(argv=None, ask=input):
     return run_session(args, ask, after_home)
 
 
+@contextlib.contextmanager
+def steady_process():
+    """Keep Python and Windows from pausing us: a pause soon after a ``47`` came before most replays (LEDGER PL142).
+    Yields what was done. Whether it helps on the lab PC is unmeasured."""
+    kernel = old = None
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32")
+        process = ctypes.c_void_p(-1)                      # GetCurrentProcess()'s constant pseudo-handle
+        old = kernel.GetPriorityClass(process)
+    raised = bool(old and kernel.SetPriorityClass(process, 0x80))      # HIGH_PRIORITY_CLASS
+    gc.collect()
+    gc.disable()
+    try:
+        yield {"gc": False, "high_priority": raised}
+    finally:
+        gc.enable()
+        if raised:
+            kernel.SetPriorityClass(process, old)
+
+
 def run_session(args, ask, after_home):
+    with steady_process() if args.steady else contextlib.nullcontext() as steady:
+        return _run_session(args, ask, after_home, steady)
+
+
+def _run_session(args, ask, after_home, steady):
     label = "SIMULATED" if args.simulate else "REAL"
     log = Path(args.logs) / f"arm-{label.lower()}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -289,6 +320,8 @@ def run_session(args, ask, after_home):
     try:
         with robot:
             print("Connected. Counts:", counts(robot))
+            if steady:
+                robot._record("steady", **steady)
             print("Controller version (72 reply, unknown if None):", getattr(robot, "controller_version", None))
             robot.enable()
             _, ok = confirm(robot, "home_led_check", ask, "MOTORS and POWER green, jaws empty, wrist and gripper "

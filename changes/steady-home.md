@@ -1,0 +1,1 @@
+- `scripts/arm.py` and `scripts/keys.py` take `--steady`: no garbage collection, and high process priority on Windows, for the session. It is off by default, for a lab retest if Home still pauses after a `47`. Not run on the arm.
