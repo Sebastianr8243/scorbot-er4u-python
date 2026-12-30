@@ -1,0 +1,1 @@
+- Added `scripts/replay_check.py` and ledger row PL142: in the lab Home logs, replayed echoes (the cause of the error 201 stops) followed a host pause right after a `47`. Desk analysis only; nothing run on the arm, and no driver change.
