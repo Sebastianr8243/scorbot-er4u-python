@@ -1,0 +1,1 @@
+- Protocol ledger PL141: the 2026-12-10/11 arm logs hold no jog on the 35 ms floored path, so they cannot show whether it starves the controller; the logged vendor joint moves ran at the 40 ms queue-drain gap. No driver change.
