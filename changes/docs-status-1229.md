@@ -1,0 +1,1 @@
+- Updated `docs/STATUS.md` to 2026-12-29: added the 2026-12-11 shoulder stream and 66 Q/W/E velocity jogs (`PL140`, supervised arm trials; logs not in the repo), #338 and #339 (desk only), and the desk-reproduced version-14 vs version-0 Home impact question (`PL113`, `PL127`).
