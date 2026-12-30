@@ -147,14 +147,17 @@ def send_pkt2(b_1,epout,epin,buffer):
 
 		_note_version(buffer)
 
+	# The reply to 72 can come many messages late, so keep looking for it through the rest of this packet.
 	cadena = libhex.get_msg2(81)
 	b_1 = libdef.countByte1(b_1)
 	cadena = cadena.format(libdef.f_byte(b_1))
 	libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+	_note_version(buffer)
 	cadena = libhex.get_msg2(82)
 	b_1 = libdef.countByte1(b_1)
 	cadena = cadena.format(libdef.f_byte(b_1))
 	libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+	_note_version(buffer)
 	b_7 = 0
 	b_6 = 1
 	for i in range(1,80):
@@ -166,6 +169,7 @@ def send_pkt2(b_1,epout,epin,buffer):
 		cadena = cadena.format(libdef.f_byte(b_1), libdef.f_byte(b_6), libdef.f_byte(b_7))
 		cadena += msg
 		libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+		_note_version(buffer)
 
 	cadena = libhex.get_msg2(84)
 	b_1 = libdef.countByte1(b_1)

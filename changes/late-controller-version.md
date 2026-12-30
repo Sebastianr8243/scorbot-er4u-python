@@ -1,0 +1,1 @@
+- Connect now keeps the controller version when the `72` reply arrives late (up to about 80 messages, before: 7). Without it, Home ran the steps for version 0 on a version 14 controller. The bytes sent are unchanged. Not run on the arm.
