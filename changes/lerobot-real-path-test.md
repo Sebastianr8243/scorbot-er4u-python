@@ -1,0 +1,1 @@
+- Tests: the LeRobot plugin's real-arm branch now runs through the real USB worker code against the fake controller (`tests_extra/test_lerobot_real_path.py`). Until now every plugin test used the simulated robot, which skips `openScorbot`.
