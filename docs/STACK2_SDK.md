@@ -105,6 +105,7 @@ Run any of these with `--simulate` first. Per-script detail lives in [scripts/RE
 | `lerobot-record` / `lerobot-teleoperate` (separate venv) | `scorbot record` | Yes, if real-arm flags are set | Recording, datasets, cameras, and teleop through our plugin; see [plugins/lerobot_robot_scorbot/README.md](../plugins/lerobot_robot_scorbot/README.md). `scorbot record` prints the sim record command (`python -m lerobot_robot_scorbot.record`, `lerobot-record` plus a clamp count) |
 | `scripts/review_lab_logs.py` | `scorbot analyze review-logs` | No | Review lab logs (`--idle`, `--bench`, `--stream`, `--gripper`) |
 | `scripts/follow_report.py` | `scorbot analyze follow` | No | Measure streamed target lag |
+| `scripts/replay_check.py` | | No | Count pauses after a `47` and replayed messages in Home logs |
 | `scripts/usb_trace.py` | `scorbot analyze usb-trace` | No | Read USB captures |
 | `scripts/vendor_check.py` | `scorbot analyze vendor-check` | No | Compare a trace with the vendor protocol |
 | `scripts/fit_calibration.py` | `scorbot analyze fit-calibration` | No | Fit physical calibration |
