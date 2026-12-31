@@ -1,0 +1,1 @@
+- Rewrote `docs/lab/LAB_CHECKLIST.md` section 3d as the run sheet for the first January 2027 lab visit (commit check, simulate rehearsal, 10x Home, PR 341 replay check note, 1-degree jog, `keys.py` with empty-jaw gripper check, base stream with `follow_report.py`, and optional SCORBASE angle check).
