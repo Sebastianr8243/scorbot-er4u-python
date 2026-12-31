@@ -95,7 +95,7 @@ Each joint occupies 4 bytes: a 2-byte little-endian value (`detrans`) and a 2-by
 | 8, 9 | 20-23 (elbow) | 8 chars |
 | 10-13 | 24-31 (wrist motors 1 and 2) | 16 chars |
 | 14, 15 | 32-35 (gripper) | 8 chars |
-| 20 | 12-23 (base, shoulder, elbow) | 24 chars (XYZ move, `moveXYZ.py`) |
+| 20 | 12-23 (base, shoulder, elbow) | 24 chars (three-motor stream; the removed XYZ move used it too) |
 
 Semantics (I): in idle messages the region holds the last motion's setpoint or echoes the smoothed measured position (section 5), which holds the axis in place. In motion the moving joint's region carries a stepped target; other joints keep echoing their smoothed position. The controller's interpretation (setpoint, offset, or something else) is U.
 
@@ -252,7 +252,7 @@ Gripper (orders 14, 15, `libcomm.py:clamp`): `libhex.clamp(1..3)` with echo; 30 
 
 ## 7. Command codes (`libcomm.py:execute`)
 
-The command is a list `[code, vel, ang]`; for 19 it is `[19, [x, y, z], vel]`. `select[1]`, `select[2]` are read as `vel`, `ite` (the `ang` argument) for every code except 19.
+The command is a list `[code, vel, ang]`. `select[1]`, `select[2]` are read as `vel`, `ite` (the `ang` argument) for every code except 19.
 
 | Code | Action | Function | Notes |
 |---|---|---|---|
@@ -265,10 +265,9 @@ The command is a list `[code, vel, ang]`; for 19 it is `[19, [x, y, z], vel]`. `
 | 16 | Motors off: 26 messages | `motors_off` | Each with echo region |
 | 17 | Motors on: 7 messages | `motors_on` | |
 | 18 | Home | `setHome.homing` | Section 9 |
-| 19 | Move to XYZ | `moveXYZ.controlXYZ` | Needs `home == True` else result 5 |
 | 528 (`EXIT`) | Motors off, `scorbotoff`, stop `syncro` (puts 528), put DONE, leave loop | `scorbotoff` | `send_wait`, then `get_msg1(4)` and `get_msg1(2)` with echo. Upstream sent the 11 `get_scorbotoff` messages first; dropped to match the DLL (`LEDGER.md` PL96) |
 
-Any code other than 16, 17, 19 clears the host-side `home` flag before running (and 19 only runs if it is set); 18 sets it again on success.
+Codes 3 to 10 and order 19 belonged to the XYZ move (`moveXYZ.py`), removed 2026-12-31: nothing sent it.
 
 Result codes put on the result queue (`cola_result`, or `cola_orden` when none was passed). After every non-EXIT command `execute` also puts `DONE` (0), so a failing command yields `[error codes..., 0]`.
 
@@ -277,12 +276,6 @@ Result codes put on the result queue (`cola_result`, or `cola_orden` when none w
 | 0 | DONE | end of `execute` (always), EXIT path |
 | 1 | Joint error word past `ImpactDetect` (jogs) or at or above `MAX_ERROR` (homing); also homing failure summary, and gripper no-motion timeout | `move_*`, `setHome.homing`, `clamp`, `execute` after a failed home |
 | 2 | Settle loop reached 100 iterations; homing cancelled or search timed out; motors-off failed after a failed home | `move_*`, `setHome.search_must_stop`, `execute` |
-| 3 | XYZ target unreachable | `moveXYZ.controlXYZ` |
-| 4 | Inverse kinematics returned -1 (angle not computable) | `moveXYZ.controlXYZ` |
-| 5 | Not homed (code 19) | `execute` |
-| 6, 7, 8 | XYZ base / shoulder / elbow angle outside workspace | `moveXYZ.controlXYZ` |
-| 9 | XYZ fields empty (`TypeError`) | `moveXYZ.controlXYZ` |
-| 10 | XYZ fields not integers (`ValueError`) | `moveXYZ.controlXYZ` |
 
 ## 8. Encoder number format
 

@@ -238,7 +238,7 @@ class LegacyInverseKinematicsFindings(unittest.TestCase):
 
     def test_cin_unreachable_sentinel_is_a_valid_angle(self):
         # cIn signals "unreachable" with [-1, -1, -1], which is also a valid
-        # joint angle; moveXYZ only catches it via the shoulder window check.
+        # joint angle.
         self.assertEqual(list(self.legacy.cIn(1000, 0, 0)), [-1, -1, -1])
         with self.assertRaises(ValueError):
             kin.inverse(1000, 0, 0, 0)
