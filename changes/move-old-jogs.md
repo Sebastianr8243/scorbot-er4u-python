@@ -1,0 +1,1 @@
+- Changed: the upstream jogs moved from `scorbot/robot.py` to `scorbot/legacy_jog.py`, unchanged. `Scorbot`'s methods and signatures are the same; the motion source fingerprint in logs is new because the files are.

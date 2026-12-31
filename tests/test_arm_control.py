@@ -166,7 +166,7 @@ class CalibrationTests(unittest.TestCase):
         robot._command.assert_not_called()
 
     def test_vendor_limit_targets_are_wrap_aware_from_home(self):
-        from scorbot.robot import _home_relative_targets
+        from scorbot.legacy_jog import _home_relative_targets
         # Home just past the seam, current just before it: 4 counts apart, not 65532.
         self.assertEqual(_home_relative_targets({"base": 65533}, {"base": 1}, {"base": 142}),
                          {"base": 138})
