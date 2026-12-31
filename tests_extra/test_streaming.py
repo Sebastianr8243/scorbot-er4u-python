@@ -231,62 +231,105 @@ class SdkStreamTests(SimulatedRobotCase):
         self.enterContext(mock.patch("scorbot.streaming.time", self.clock))
         self.enterContext(mock.patch("scorbot.stream_control.time", self.clock))
 
-        def simulate_sleep(seconds):
-            self.clock.sleep(seconds)
-            time.sleep(0)  # let the caller observe the worker between replies
-
-        self.enterContext(mock.patch("scorbot.simulated.time", SimpleNamespace(
-            monotonic_ns=time.monotonic_ns, sleep=simulate_sleep)))
+        self.reply = threading.Condition()
+        self.paused = False
+        self.free_running = None
 
     def robot(self, **controller_kwargs):
         robot = super().robot(**controller_kwargs)
         robot._wait_for_rest = partial(robot._wait_for_rest, clock=self.settle_clock.monotonic,
                                        sleep=self.settle_clock.sleep)
+
+        def simulate_sleep(seconds):
+            self.clock.sleep(seconds)
+            # Pause after each send. Otherwise a descheduled caller can miss
+            # the hold deadline or fill the bounded trace before it can stop.
+            stream = robot._stream
+            if robot.sim._moving and stream is not None:
+                with self.reply:
+                    self.paused = True
+                    self.reply.notify_all()
+                    self.reply.wait_for(lambda: not self.paused or self.free_running is stream)
+
+        self.enterContext(mock.patch("scorbot.simulated.time", SimpleNamespace(
+            monotonic_ns=time.monotonic_ns, sleep=simulate_sleep)))
+        run = robot.sim._stream
+        end = robot._end_stream
+
+        def run_stream(source):
+            try:
+                return run(source)
+            finally:
+                with self.reply:
+                    self.paused = False
+                    self.reply.notify_all()
+
+        def end_stream(stream):
+            self.release_worker(stream)
+            return end(stream)
+
+        robot.sim._stream = run_stream
+        robot._end_stream = end_stream
         return robot
+
+    def release_worker(self, stream):
+        """Let the worker finish independently while the caller waits for its result."""
+        with self.reply:
+            self.free_running = stream
+            self.reply.notify_all()
+
+    def next_reply(self, stream):
+        """Allow one send and wait for the next send or worker exit."""
+        with self.reply:
+            self.paused = False
+            self.reply.notify_all()
+            self.assertTrue(self.reply.wait_for(
+                lambda: self.paused or (stream.steps and not stream.robot.sim._moving), timeout=3),
+                "stream worker made no progress")
+            self.assertTrue(self.paused or stream.core.fault, "stream ended unexpectedly")
 
     def advance_stream(self, stream, seconds):
         """Let replies advance virtual time, with a wall deadline to catch a stuck worker."""
         until = self.clock.monotonic() + seconds
-        deadline = time.monotonic() + 3
-        while self.clock.monotonic() < until and stream.core.fault is None and time.monotonic() < deadline:
-            time.sleep(0)
+        while self.clock.monotonic() < until and stream.core.fault is None:
+            self.next_reply(stream)
         self.assertTrue(self.clock.monotonic() >= until or stream.core.fault, "stream clock did not advance")
 
-    @staticmethod
     @contextmanager
-    def stalled_reply(stream):
+    def stalled_reply(self, stream):
         """Keep a reply in flight until the caller's real queue wait has timed out."""
         release = threading.Event()
+        entered = threading.Event()
         pace = stream._pace
 
         def wait_for_release():
+            entered.set()
             release.wait(5)
             pace()
 
         try:
             with mock.patch.object(stream, "_pace", new=wait_for_release):
+                self.release_worker(stream)
+                self.assertTrue(entered.wait(2), "worker did not reach pacing")
                 yield
         finally:
             release.set()
 
     def follow(self, stream, robot, target, seconds=3.0, within=0):
         """Keep sending ``target`` until the arm is there (or time runs out)."""
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+        deadline = self.clock.monotonic() + seconds
+        while self.clock.monotonic() < deadline:
             stream.set_target(target)
             counts = robot.get_state().signed_encoder_counts
             if all(abs(counts[m] - value) <= within for m, value in target.items()):
                 return True
-            time.sleep(0)
+            self.next_reply(stream)
         return False
 
-    @staticmethod
-    def running(stream, seconds=2.0):
-        """Wait until the worker has picked the stream up and taken a step."""
-        deadline = time.monotonic() + seconds
-        while not stream.steps and time.monotonic() < deadline:
-            time.sleep(0.002)
-        return bool(stream.steps)
+    def running(self, stream, seconds=2.0):
+        """Wait for the first send before injecting a fault or stop."""
+        with self.reply:
+            return self.reply.wait_for(lambda: self.paused and bool(stream.steps), timeout=seconds)
 
     def test_r1_follows_targets_for_three_motors_and_ends_cleanly(self):
         robot = self.robot()
@@ -479,17 +522,18 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertFalse(robot._stop_event.is_set())
         robot.jog_joint("base", 1.0)       # no stop is left pending
 
+    def drive_stuck_arm(self, stream):
+        deadline = self.clock.monotonic() + 3
+        while stream.core.fault is None and self.clock.monotonic() < deadline:
+            stream.set_target({"base": 1400})
+            self.next_reply(stream)
+        self.assertTrue(self.wait_until_idle(stream.robot))
+
     def test_r3_r6_arm_that_does_not_follow_latches_a_fault(self):
         robot = self.robot()
         robot.sim.stream_stuck = True
         stream = robot.start_stream()
-        deadline = time.monotonic() + 3
-        while stream.core.fault is None and time.monotonic() < deadline:
-            try:
-                stream.set_target({"base": 1400})
-            except StreamRefused:
-                break
-            time.sleep(0.002)
+        self.drive_stuck_arm(stream)
         with self.assertRaises(ScorbotError) as caught:
             stream.close()
         self.assertIn("not following", str(caught.exception))
@@ -505,13 +549,7 @@ class SdkStreamTests(SimulatedRobotCase):
         robot = self.robot()
         robot.sim.stream_stuck = True
         stream = robot.start_stream()
-        deadline = time.monotonic() + 3
-        while robot._fault is None and time.monotonic() < deadline:
-            try:
-                stream.set_target({"base": 1400})
-            except StreamRefused:
-                pass
-            time.sleep(0.002)
+        self.drive_stuck_arm(stream)
         self.assertIn("not following", robot._fault or "")
         self.assert_latched(robot)
         self.assertEqual(self.events().count("stream_fault"), 1)
@@ -532,9 +570,8 @@ class SdkStreamTests(SimulatedRobotCase):
             stream.close()
         self.assertIn("did not end", str(caught.exception))
         self.assertEqual(stream.core.state, "faulted")
-        deadline = time.monotonic() + 2
-        while robot.sim._moving and time.monotonic() < deadline:
-            time.sleep(0.01)
+        self.assertTrue(self.wait_until_idle(robot))
+        self.assertEqual(stream.dropped_steps, 0)
         self.assertFalse(robot.sim._moving, "the worker must leave the stream")
         self.assertEqual(stream.steps[-1]["action"], "stop")
         self.assertIsNotNone(robot._fault)
@@ -586,9 +623,7 @@ class SdkStreamTests(SimulatedRobotCase):
         stream = robot.start_stream()
         self.assertTrue(self.running(stream))
         robot.sim.stream_emergency = True
-        deadline = time.monotonic() + 2
-        while robot._fault is None and time.monotonic() < deadline:
-            time.sleep(0.002)
+        self.assertTrue(self.wait_until_idle(robot))
         self.assertIn("emergency", robot._fault or "")
         self.assert_latched(robot)
         with self.assertRaises(ScorbotError) as caught:
@@ -601,9 +636,7 @@ class SdkStreamTests(SimulatedRobotCase):
         stream = robot.start_stream()
         self.assertTrue(self.running(stream))
         robot.sim.stream_collision_bits = 0x02          # shoulder
-        deadline = time.monotonic() + 2
-        while robot._fault is None and time.monotonic() < deadline:
-            time.sleep(0.002)
+        self.assertTrue(self.wait_until_idle(robot))
         self.assertIn("collision flag is set for shoulder", robot._fault or "")
         self.assert_latched(robot)
         with self.assertRaises(ScorbotError):
@@ -617,9 +650,7 @@ class SdkStreamTests(SimulatedRobotCase):
                 stream = robot.start_stream()
                 self.assertTrue(self.follow(stream, robot, {motor: 40}))     # top byte 0x80
                 robot.sim.stream_sign_override = {motor: top}                # reads 40 +/- 65536
-                deadline = time.monotonic() + 2
-                while robot._fault is None and time.monotonic() < deadline:
-                    time.sleep(0.002)
+                self.assertTrue(self.wait_until_idle(robot))
                 self.assertRegex(robot._fault or "", f"{motor}.*corrupt reply")
                 self.assert_latched(robot)
                 index = ("base", "shoulder", "elbow").index(motor)
@@ -761,10 +792,10 @@ class SdkStreamTests(SimulatedRobotCase):
         self.assertIn("scorbot/calibration.py", provenance._SOURCE_FILES)
 
     def wait_until_idle(self, robot, seconds=2.0):
-        deadline = time.monotonic() + seconds
-        while robot.sim._moving and time.monotonic() < deadline:
-            time.sleep(0.01)
-        return not robot.sim._moving
+        if robot._stream is not None:       # an interrupted end already released it and dropped it
+            self.release_worker(robot._stream)
+        with self.reply:
+            return self.reply.wait_for(lambda: not robot.sim._moving, timeout=seconds)
 
     def test_an_interrupt_while_a_stream_is_ending_faults_the_session(self):
         # A second Ctrl-C while the first one's stop is being collected.

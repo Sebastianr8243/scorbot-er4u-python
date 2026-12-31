@@ -1,0 +1,1 @@
+- Tests: Simulated stream tests now advance one reply at a time so a busy Mac cannot run out of wall time or fill the trace before the stop.
