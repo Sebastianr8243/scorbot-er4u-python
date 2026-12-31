@@ -1,0 +1,2 @@
+- The plugin README says how to train a LeRobot policy and run it, and why `--return_to_initial_position=false` is needed on the real arm: by default LeRobot keeps moving the arm for about 3 s after the run ends or Ctrl+C. Record, train and run completed in simulation with lerobot 0.7.1; not run on the arm.
+- `docs/lab/LAB_CHECKLIST.md` section 3e: gates from single joints to LeRobot on the real arm.

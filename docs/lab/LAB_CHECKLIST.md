@@ -99,7 +99,7 @@ The red physical stop is the only emergency stop. A person must be at it for eve
 
 Nothing has run on the real arm since 2026-12-11. On 2026-12-11, Home passed about 2 of 3 runs (failed in about 1 run in 3): a pause in our program soon after a `47` (clear queue) command was followed by the controller replaying about 45 old messages (error 201). Later changes removed the host stall (#306) and stop Home cleanly with error 576 (#324), both **unverified on the arm**.
 
-LeRobot is not part of this visit.
+LeRobot comes after this section, in 3e, and only when every step here has passed.
 
 0. **Record the commit and close SCORBASE.** Record the short hash on the [record sheet](LAB_RECORD_SHEET.md) (row 17).
    ```powershell
@@ -124,12 +124,12 @@ LeRobot is not part of this visit.
    Pass: 10 of 10 runs print `Ready. Counts:`, exit 0, and `--report` prints `Home: complete ...`, `Lag max <N> of 51 (margin <M>)`, `CLEARs <N>, longest gap to next write <X> ms`, and `Verdict: PASS`. Note: lag 45 to 50 prints a `warning:` line without failing; longest gap over 20 ms fails. Write down every lag max (record sheet row 18).
    Stop: on any single failure (`REAL STOPPED`, error 201, error 576, error 561, or `Verdict: FAIL`), stop at once, do not run step 4, and keep the log. Run step 3 on the logs so far.
 
-3. **Check for replay across the Home logs.** `scripts/replay_check.py` comes from pull request 341, which is not merged yet: it must be on the lab PC first.
+3. **Check for replay across the Home logs.**
    ```powershell
    .\.venv\Scripts\python.exe scripts\replay_check.py logs\arm-real-*.jsonl
    ```
    Pass: every log says `Home completed`, `0 followed by a pause` and `0 replays` (exit 0).
-   Stop: do not go on to step 4 if any log has a pause or a replay. Pauses, with or without a replay: write the numbers down, then repeat steps 2 and 3 once with `--steady` added to the Home command (it must be on the lab PC first; it is off by default and untried on the arm). Go on to step 4 only if those ten Homes pass with no pauses and no replays. Script missing: note it as skipped; the Homes are then not checked for replays.
+   Stop: do not go on to step 4 if any log has a pause or a replay. Pauses, with or without a replay: write the numbers down, then repeat steps 2 and 3 once with `--steady` added to the Home command (off by default, untried on the arm). Go on to step 4 only if those ten Homes pass with no pauses and no replays.
 
 4. **Jog 1 degree (only if step 2 passed 10 of 10).** Runs Home, then `base`, `shoulder`, and `elbow` +1 degree and back at speed 1% (press Enter before each joint).
    ```powershell
@@ -164,6 +164,35 @@ LeRobot is not part of this visit.
    Stop: any value off by more than a few percent; record it.
 
 **Bring back:** all logs (`logs\arm-real-*.jsonl`, keeping `rehearsal\` separate), console output from any failure, and the filled [record sheet](LAB_RECORD_SHEET.md). Stack 1 stays the fallback.
+
+## 3e. From single joints to LeRobot (after 3d passes)
+
+Each gate must pass before the next. Same rules as 3d: a person at the red stop, path clear, jaws empty. Every command homes the arm first. All were run in simulation on 2026-12-30; **none has run on the arm**.
+
+1. **One joint at a time**, 25% speed. Run the four lines one by one, then `scripts\follow_report.py` on each log.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion --motor shoulder --delta -1
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion --motor elbow
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion --pose "pitch=2"
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion --pose "roll=2"
+   ```
+   Pass: `Trial result: PASSED`, exit 0, and `fault none` for each. Shoulder goes to -1 because only about 3.7 degrees are left the other way.
+
+2. **All five motors together**, 10% speed.
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\arm.py --transport device_file --stream --acknowledge-supervised-motion --speed 10 --pose "base=2,shoulder=-2,elbow=4,pitch=1,roll=1"
+   ```
+   Pass: as above, with five motor lines in `follow_report.py`. Other poses can cancel out on a coupled motor and leave it still.
+
+3. **LeRobot drives the arm.** Use the LeRobot venv ([plugin README](../../plugins/lerobot_robot_scorbot/README.md)) and its "Real arm, keyboard teleop" command with `--robot.speed_pct=10`. Tap one joint key at a time, then `o` and `c`. End with Ctrl+C.
+   Pass: each joint moves the way its key says and stops on release; the gripper opens and closes; Ctrl+C ends with the motors off. The keys are global: do not type in another window.
+
+4. **Record and replay.** Record 2 short episodes with the README's "Real arm, record with a webcam" command, then replay episode 0.
+   Pass: the dataset loads with 2 episodes, and the replay follows the recorded path with no fault. Put the arm path back as it was before replaying.
+
+5. **A trained policy** (a later visit): README, "Train and run a policy". Always pass `--return_to_initial_position=false`.
+
+Stop at any fault, wrong direction, or motion that keeps going. Keep the log.
 
 ## 4. If you did swap to WinUSB: get Intelitek's driver back
 
