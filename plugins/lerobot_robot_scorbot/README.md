@@ -129,6 +129,31 @@ python -m lerobot_robot_scorbot.record --robot.type=scorbot --robot.simulate=fal
 
 The webcam commands are unverified: no webcam has been run with this robot.
 
+## Train and run a policy
+
+Run in simulation on 2026-12-30 with lerobot 0.7.1: record, train and run all completed. The policy was trained for only 60 steps, so this shows the commands work, not that the policy does a task. **Never run on the arm.**
+
+Train (needs `pip install "lerobot[training]==0.7.1"`; use `--policy.device=cuda` on an NVIDIA GPU, `mps` on a Mac):
+
+```powershell
+lerobot-train --dataset.repo_id=local/my_first_real_demo --dataset.root=logs/my_first_real_demo `
+  --policy.type=act --policy.device=cuda --policy.push_to_hub=false --output_dir=outputs/act_first
+```
+
+The first training downloads ResNet weights; `--policy.pretrained_backbone_weights=null` skips that (used for the simulated run). LeRobot 0.7.1 has no `--wandb.enable` flag.
+
+Run the policy for 20 s. The cameras must have the names and sizes used for recording:
+
+```powershell
+lerobot-rollout --policy.path=outputs/act_first/checkpoints/last/pretrained_model --policy.device=cuda `
+  --robot.type=scorbot --robot.simulate=false --robot.real_arm_confirmed=true --robot.speed_pct=10 --robot.log_dir=logs/lerobot-real `
+  --robot.cameras="{front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}}" `
+  --strategy.type=base --task="move the arm" --fps=10 --duration=20 `
+  --return_to_initial_position=false --play_sounds=false
+```
+
+**Keep `--return_to_initial_position=false` on the real arm.** LeRobot's default is true: when the run ends, including on Ctrl+C, it drives the arm back toward its start pose for about 3 more seconds and can move the gripper. With false, it stops commanding and disconnects, which switches the motors off. The red physical stop is the only emergency stop.
+
 ## Twin cameras (simulator images)
 
 `type: scorbot_twin` (`sim_cameras.py`, needs `mujoco`; 3.17.0 used) renders the MuJoCo twin (`scorbot/mujoco_twin.py`). On every `get_observation` the robot reads the five joint angles and `gripper.pos` together and poses the twin with exactly those angles (they are already the twin's convention, see "Angle convention"), arm and jaw under one lock (`set_pose`, `set_jaw`, no physics step) and renders the cameras. Each frame shows the pose and jaw opening in the same observation. Frames are `uint8` `(height, width, 3)` RGB, at most 640x480.
@@ -216,9 +241,9 @@ When a vendor window rejects a frame, PolicyArm holds only the joints whose own 
 ## Not done yet
 
 - **The gripper is binary and blocking.** Open or closed only, no width or force; each change stalls the loop for the vendor move plus a stream restart. Unverified on the arm. Teleop: `scorbot_joint_keys` opens with o and closes with c; `scorbot_joint_scripted` takes an optional sixth number per waypoint (0 to 100).
-- `examples/lerobot_sim_check.py` was last run against lerobot 0.7.1 with the five joints and the gripper on 2026-12-12: all six checks passed without cameras; with `--cameras` 1 of 3 runs passed (simulator reply timeout under load; 0.7.0 passed 0 of 3 on the same code). Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
+- `examples/lerobot_sim_check.py` was last run against lerobot 0.7.1 with the five joints and the gripper on 2026-12-12: all six checks passed without cameras; with `--cameras` 1 of 3 runs passed (simulator reply timeout under load; 0.7.0 passed 0 of 3 on the same code). On 2026-12-30 it passed with `--cameras` (one run, 0.7.1, on a Mac). Its replay check (0.25 degree between replayed and recorded observations) is tight and failed some runs on simulator timing alone, with or without the gripper.
 - Twin block contact (the arm and jaw are posed, not simulated).
-- The real-arm path (explicit opt-in, unverified on the arm), real cameras with this robot, training, a policy run through `lerobot-record --policy.path`.
+- The real-arm path (explicit opt-in, unverified on the arm), real cameras with this robot, and a policy trained on real demos.
 
 ## Tests
 
