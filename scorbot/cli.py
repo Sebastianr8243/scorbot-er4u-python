@@ -37,7 +37,6 @@ TARGETS = {
     ("analyze", "usb-trace"): ("script", "scripts/usb_trace.py"),
     ("analyze", "vendor-check"): ("script", "scripts/vendor_check.py"),
     ("analyze", "fit-calibration"): ("script", "scripts/fit_calibration.py"),
-    ("analyze", "build-calibration-csv"): ("script", "scripts/build_calibration_csv.py"),
 }
 DESCRIPTIONS = {
     "setup lerobot": "Build the LeRobot venv on this PC and run the sim check",
@@ -52,7 +51,6 @@ DESCRIPTIONS = {
     "analyze usb-trace": "Read a USB capture",
     "analyze vendor-check": "Compare a trace with the vendor protocol",
     "analyze fit-calibration": "Fit calibration from physical measurements",
-    "analyze build-calibration-csv": "Build a calibration measurement table",
 }
 SYNC_FIX = "uv sync --locked --extra windows --extra test --extra planning"
 CALIBRATION_FIX = (

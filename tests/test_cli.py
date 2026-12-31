@@ -37,7 +37,6 @@ EXPECTED_TARGETS = {
     ("analyze", "usb-trace"): ("script", "scripts/usb_trace.py"),
     ("analyze", "vendor-check"): ("script", "scripts/vendor_check.py"),
     ("analyze", "fit-calibration"): ("script", "scripts/fit_calibration.py"),
-    ("analyze", "build-calibration-csv"): ("script", "scripts/build_calibration_csv.py"),
 }
 CHECK_NAMES = {
     "check_python": "Python",

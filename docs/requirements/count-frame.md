@@ -58,7 +58,6 @@ low, on both sides of zero: sign byte 128 is count `L + 1` and was sent as `L`; 
 | `signed_count_delta(home, 0)` as an absolute count (`policy_arm.py`, `stream_control.py`, `scripts/lab_day.py`) | Unchanged and now exact: `encoder_counts` is the count's low word (CT13). `robot.py`'s jog vendor check reads `signed_encoder_counts` instead (CT14). |
 | `scripts/review_lab_logs.py` sign bytes other than 127/128 flagged invalid | Fixed: any top byte is a count (test: `tests/test_lab_log_review.py::LabLogReviewTests::test_a_count_past_65535_is_not_an_invalid_sign_byte`). |
 | `scripts/usb_trace.py` `setpoint_stats` | Unchanged and now exact: it compares a slot's low 16 bits with `encoder_counts`, both the count's low word (CT13); a slot past +/-65535 is counted under "unexpected sign words". |
-| `scripts/build_calibration_csv.py` 0..65535 | Unchanged: it checks low words. |
 | `libdef.getError` fold at 65500 | Unchanged: an error word, not a count. |
 | `libdef.conversorAngEnc`, `libdef.joint` (65535 wraps with `LIM_SUP`; `joint` removed with the GUI in #290) | Unchanged: GUI-only angle display and reference, not sent; outside the count functions this issue names. |
 | `setHome.py`, `moveXYZ.py` `get_signo` on their moving joints | Unchanged: a legacy home or XYZ move with such a joint outside -65535..65536 still raises in the worker; neither file is in #128's list. |
@@ -68,7 +67,7 @@ Logs and calibration files written before CT13 hold the raw low word, one less t
 Deltas between two samples of one log are unaffected. A stored calibration `home_count` compared with
 a new reading (`validate_home`) is one count off, inside any `home_tolerance_counts` of 1 or more
 (a tolerance of 0 is refused, CT19);
-`scripts/build_calibration_csv.py` and `scripts/review_lab_logs.py` read deltas only.
+`scripts/review_lab_logs.py` reads deltas only.
 
 ## Known limits
 - `wrist_motor_2` (vendor EncLimit +/-1,000,000): within the vendor limits it stays under about 21500

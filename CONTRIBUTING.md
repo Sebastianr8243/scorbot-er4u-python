@@ -56,7 +56,7 @@ flowchart TD
 | `scorbot/transport/` | Pure packet codec (`codec.py`), proven byte-identical to the legacy code by golden tests (`tests/test_transport_codec.py`). Not wired into `Scorbot`. Phase A of the USB upgrade. Also `device_file.py` (Intelitek-driver link, used by `Scorbot(transport=...)`) and `probe.py` |
 | `openScorbot/` | Original GPL OpenScorbot protocol code plus `motion_profile.py`; frozen legacy backend (the PyQt GUI was removed in #290) |
 | `examples/` | The supervised idle capture (`record_raw_state.py`, `--simulate` capable), the LeRobot simulator check, the twin viewer and the arm-server clients |
-| `scripts/` | `arm.py`, offline analysis (fit, lab log to calibration CSV, review, live view, USB trace), kit and Windows setup |
+| `scripts/` | `arm.py`, offline analysis (fit, review, live view, USB trace), kit and Windows setup |
 | `tools/fixtures/` | The generators of the golden fixtures in `tests/fixtures/` and two capture-replay tools; run once per recording |
 | `tests/` | `unittest` suite, no hardware: the lab-visit gate |
 | `tests_extra/` | Tests for code off the first-trial path (streaming, gripper, cameras, viewers, offline tools). Same rules, run by CI, not part of the gate |
