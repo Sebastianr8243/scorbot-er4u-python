@@ -28,6 +28,22 @@ class VersionArm(Arm):
         return reply
 
 
+class LateArm(VersionArm):
+    """``VersionArm`` whose every reply is ``late`` messages behind; the first ones are plain idle replies."""
+
+    def __init__(self, version, late):
+        self.late, self.answers = late, []      # Arm.__init__ already asks for a reply
+        super().__init__(version)
+
+    def _reply(self, out):
+        self.answers.append(super()._reply(out))
+        if len(self.answers) > self.late:
+            return self.answers[-1 - self.late]
+        idle = bytearray(self.answers[0])
+        idle[1], idle[11:15] = 0x0D, bytes(4)
+        return idle
+
+
 @unittest.skipUnless(find_spec("usb"), "PyUSB is needed to import the legacy modules")
 class ControllerVersionTests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +60,12 @@ class ControllerVersionTests(unittest.TestCase):
 
     def test_the_72_reply_bytes_11_to_14_are_the_version(self):
         self.assertEqual(self.connect(VersionArm(10)), 10)
+
+    def test_a_late_72_reply_is_still_the_version(self):
+        """Lab replies ran up to about 50 messages behind; the DLL reads the version whenever it arrives (PL123)."""
+        for late in (0, 1, 6, 7, 8, 9, 20, 50):
+            with self.subTest(late=late):
+                self.assertEqual(self.connect(LateArm(14, late)), 14)
 
     def test_no_72_reply_leaves_it_unknown_and_connects(self):
         self.assertIsNone(self.connect(VersionArm(10, answer=False)))
