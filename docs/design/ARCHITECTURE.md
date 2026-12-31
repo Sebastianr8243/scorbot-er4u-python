@@ -67,7 +67,7 @@ Solid arrows are runtime data flow. Dashed arrows are read-only or offline: watc
 | Legacy handshake | Three packet groups, then motors on | `openScorbot/libsync.py:msg_start` |
 | Legacy command worker | Dispatch of numeric orders (jog 4-13, clamp 14-15, off 16, on 17, home 18, XYZ 19, exit 528) | `openScorbot/libcomm.py:execute` |
 | Legacy packet I/O | `set_msg`, `check`: write, sleep, read, sleep; wrap errors as `RuntimeError` | `openScorbot/libdef.py:set_msg`, `check` |
-| Homing | Sequential switch search, fixed start pose assumed, 30 s per-switch deadline, cancel event | `openScorbot/setHome.py:homing` |
+| Homing | The vendor's Home: a pure generator, run by the command worker | `scorbot/vendor_home.py`, `scorbot/homing.py:vendor_home` |
 | Jog planner | Offline step plan per jog (`plan_jog`) | `openScorbot/motion_profile.py` |
 | Calibration | Per-arm counts-to-degrees for base, shoulder, elbow; loads only `validated` files with matching `robot_id`; one's-complement count delta | `scorbot/calibration.py:load_calibration`, `signed_count_delta` |
 | Nominal values | Manual figures (spans, ratios), marked not measured; used only as sanity bounds | `scorbot/nominal.py:check_soft_limit_span` |
@@ -123,7 +123,7 @@ sequenceDiagram
     Q-->>C: 0 completes, non-zero drains to the trailing 0 then raises
 ```
 
-If the 30 s wait (or 180 s for home) elapses, `_command` latches a fault, sets the cancel event and queues a best-effort disable. If either worker thread dies, `_link_alive` is false and no further command is queued (`_command`, `_motion_state`, `disconnect`). Whether the controller tolerates the sync worker pausing for a whole command is inherited behaviour: unverified on hardware.
+If the 30 s wait (or `TOTAL_SECONDS` + 60 s for Home) elapses, `_command` latches a fault, sets the cancel event and queues a best-effort disable. If either worker thread dies, `_link_alive` is false and no further command is queued (`_command`, `_motion_state`, `disconnect`). Whether the controller tolerates the sync worker pausing for a whole command is inherited behaviour: unverified on hardware.
 
 State reads never go through the command path: `Scorbot.get_state` calls `TrackedInputEndpoint.snapshot`, which requires a full-length packet (`PACKET_MIN_LENGTH`), newer than `after_index`, no older than `response_timeout` (2 s default). Failure raises `ScorbotError`.
 
@@ -203,7 +203,7 @@ flowchart TD
     O --> P["record motion_complete, return RobotState"]
 ```
 
-`move_joint` adds: calibration required, target inside soft limits, one-jog reach (delta at most `max_jog_degrees`), then `jog_joint`, then a 2 degree following-error check. Legacy motion loops stop on `MAX_ERROR` (40) in the controller error bytes and return code 1; the meaning of those bytes on the real controller is unverified.
+`move_joint` adds: calibration required, target inside soft limits, one-jog reach (delta at most `max_jog_degrees`), then `jog_joint`, then a 2 degree following-error check. Legacy motion loops stop when the controller error word is past `libdef.IMPACT_DETECT` (70) and return code 1; the meaning of those bytes on the real controller is unverified.
 
 ## 7. Connect handshake
 
@@ -242,7 +242,7 @@ Between `motorson` and the disable there is a window in which the controller is 
 | Home-switch byte check | Refuse homing if byte 5 has bits outside the five known | `Scorbot.home` | Tested; switch polarity unverified |
 | Calibrated soft limits | Only base, shoulder, elbow; validated per-arm file | `Scorbot.jog_joint`, `scorbot/calibration.py` | Tested with synthetic files; no measured arm file yet |
 | Fault latch | No motion after any fault | `Scorbot._latch_fault` | Tested against simulator |
-| Timeouts | 30 s command, 180 s home, 30 s per switch, 30 s handshake waits, 2 s feedback | `robot.py`, `setHome.py`, `libsync.py` | Values provisional |
+| Timeouts | 30 s command, `TOTAL_SECONDS` + 60 s Home, 30 s handshake waits, 2 s feedback | `robot.py`, `homing.py`, `libsync.py` | Values provisional |
 | Queued disable | Best-effort order 16 after faults | `Scorbot._command`, `disable` | **Not an emergency stop**: it queues behind the running command and needs a live command worker |
 | Operator LED check | MOTORS and POWER LED prompts | `scripts/arm.py` | Only independent view of motor power |
 
@@ -259,7 +259,7 @@ Public API (`scorbot/__init__.py`: `Scorbot`, `ScorbotError`, `RobotState`, `Sim
 | `disconnect()` | Exit order, join workers, release USB | Skips exit if a worker died; raises if a worker stays alive |
 | `get_state(after_index=None)` | Fresh decoded `RobotState` | Not connected, sync worker dead or stale feedback raise `ScorbotError` |
 | `enable()` / `disable()` | Order 17 / 16 | `enable` needs fresh feedback; `disable` clears `homed` |
-| `home(start_position_confirmed=True)` | Order 18 | Needs enabled; caller must confirm the legacy start pose; validates home against calibration if loaded |
+| `vendor_home(controller_version=None)` | Order 22 | Needs enabled; validates home against calibration if loaded; a stop or error switches the motors off and latches a fault |
 | `preview_jog(joint, delta, speed)` | Offline plan | Never opens USB |
 | `jog_joint(joint, delta, speed)` | One bounded relative jog, returns read-back state | Section 6 |
 | `get_joint_angles()` | Calibrated angles | Needs calibration and verified home |
@@ -285,7 +285,7 @@ Files: bench JSONL (`--output`) plus `<stem>.controller.jsonl` (SDK events: `com
 | Motors energised by handshake, then off after disable | not testable | none yet | MOTORS LED behaviour, exposure window length |
 | Controller cuts power on comm loss or sync-worker death | not testable | none yet | Manual claim only |
 | Sync worker pause during a command is tolerated | not testable | none yet | Inherited from GUI behaviour |
-| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11) | `setHome.homing` overshoots 12 packets past the switch; vendor procedure backs off. Home replay fixes (#306, #324) unverified on the arm |
+| Home switch polarity, homing repeatability, home pose vs vendor pose | not testable | Vendor Home passed (2026-12-10; ~2 of 3 on 2026-12-11) | The removed legacy Home overshot 12 packets past the switch; the vendor procedure backs off. Home replay fixes (#306, #324) unverified on the arm |
 | Stop latency of queued disable | not testable | none yet | unknown |
 
 No test moves a real robot; no test opens USB.

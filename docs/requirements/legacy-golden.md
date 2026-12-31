@@ -30,7 +30,7 @@ read queue, the same idle hold (`libdef.ultimo_hold`) and the same write/read sl
 - Timing beyond the sleep values (the sleeps are recorded, not waited), the sync thread's idle `0D`
   loop (`libsync.syncro`) and the order dispatch in `libcomm.execute`; `test_idle_hold.py`,
   `test_pause_marker.py` and `test_desk_byte_check.py` cover those.
-- Legacy homing (`setHome.py`, order 18): not pinned here, so this cleanup does not change it.
+- The removed legacy Home (`setHome.py`, order 18; removed 2026-12-31): was not pinned here.
 - What is printed to stdout and logged.
 
 ## Change log

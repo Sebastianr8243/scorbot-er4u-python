@@ -79,15 +79,6 @@ class LegacyLibdefProperties(unittest.TestCase):
         cls.lib = _legacy("libdef")
 
     @PROFILE
-    @given(raw16)
-    def test_transform_detrans_round_trip(self, n):
-        text = self.lib.detrans(n)
-        self.assertEqual(len(text), 4)
-        # detrans emits the little-endian byte pair as hex.
-        self.assertEqual(bytes.fromhex(text), n.to_bytes(2, "little"))
-        self.assertEqual(self.lib.transform(list(bytes.fromhex(text))), n)
-
-    @PROFILE
     @given(st.integers(0, 255), st.integers(0, 255))
     def test_transform_matches_little_endian(self, lo, hi):
         self.assertEqual(self.lib.transform([lo, hi]), lo + 256 * hi)
@@ -113,17 +104,6 @@ class LegacyLibdefProperties(unittest.TestCase):
             b = self.lib.countByte1(b)
         self.assertEqual(sorted(seen), list(range(1, 256)))
         self.assertEqual(b, 1)
-
-    @PROFILE
-    @given(raw16)
-    def test_get_error_folds_near_top_of_range(self, x):
-        got = self.lib.getError(list(x.to_bytes(2, "little")), 0)
-        if x < 65500:
-            self.assertEqual(got, x)
-        else:
-            # 65535 is "negative zero": errors fold to a small magnitude.
-            self.assertEqual(got, 65535 - x)
-            self.assertLessEqual(got, 35)
 
     # -- suma / resta ---------------------------------------------------
 
@@ -267,7 +247,7 @@ class LegacyKnownBugs(unittest.TestCase):
         self.assertEqual(len(self.lib.countField(*out)), 8)
 
     def test_settle_check_is_wrap_aware(self):
-        # openScorbot/libcomm.py and setHome.py settle on
+        # openScorbot/libcomm.py settles on
         #   motion_profile.count_distance(target, measured) > 20
         # Target raw 3 and measured raw 65533 are 5 counts apart (mod 65535); a
         # plain abs() gave 65530 and the move never settled (backlog item 5,

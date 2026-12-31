@@ -1,4 +1,4 @@
-"""The legacy and vendor Home methods of Scorbot."""
+"""The vendor Home method of Scorbot."""
 
 import contextlib
 from dataclasses import asdict
@@ -13,74 +13,7 @@ from .vendor_home_source import VENDOR_HOME_ORDER, VendorHomeSource, home_start_
 
 class HomingMixin:
 
-    def home(self, *, start_position_confirmed: bool = False):
-        """Search switches from the confirmed legacy start pose; never Go Home."""
-        with self._motion_lock:
-            self._stream_resume_from = None
-            self._refuse_if_streaming()
-            if not start_position_confirmed:
-                raise ValueError("Confirm the legacy homing start position first")
-            if not self._enabled:
-                raise ScorbotError("Enable motors before homing")
-            before = self._motion_state()
-            if self._consume_stop():
-                self._record("stop_before_motion", joint="home")
-                raise MotionStopped("A stop was requested; the Home was not started", state=before,
-                                    started=False)
-            unknown_bits = before.home_switch_bits & ~sum(HOME_SWITCH_BITS.values())
-            if unknown_bits:
-                # libdef.get_switch assumes byte 5 < 32; higher bits make it misread
-                # every switch, so the search would miss or skip joints.
-                self._record("home_refused", state=asdict(before))
-                raise ScorbotError(
-                    f"Home switch byte {before.home_switch_bits} has unexpected bits "
-                    f"{unknown_bits:#x}; legacy homing would misread the switches")
-            self._homed = False
-            self._gripper_homed = False
-            self._home_counts = None
-            self._record("home_start", state=asdict(before))
-            # The legacy search logs nothing between its first and last message. Copy its
-            # packets (counts, error words, switch bits, collision flag) so a failed home
-            # can be read back; the trace never changes a packet or a sleep.
-            trace = self._trace
-            if trace is not None:
-                trace.start(keep="last")     # a failure is at the end of the search
-            try:
-                self._command([18, 1, 1], timeout=180.0)
-            except MotionStopped:
-                # A stop ended the switch search: not a fault, and not homed. Wait for the arm to settle.
-                with self._stop_lock:
-                    self._stop_event.clear()
-                if trace is not None:
-                    self._record_home_trace(trace, failing=True)
-                after = self._settled_after_stop(before)
-                self._record("home_stopped", state=asdict(after))
-                raise MotionStopped("The Home ended early on a stop request", state=after) from None
-            except BaseException:
-                # The home's own error wins: a log failure here must not replace it.
-                if trace is not None:
-                    self._record_home_trace(trace, failing=True)
-                raise
-            if trace is not None:
-                self._record_home_trace(trace, failing=False)
-            if self._take_late_stop():
-                self._record("stop_too_late", joint="home")
-            after = self._motion_state(after_index=before.packet_index)
-            counts = after.encoder_counts
-            if self._calibration:
-                try:
-                    for calibration in self._calibration.joints.values():
-                        calibration.validate_home(counts[calibration.encoder])
-                except ValueError as exc:
-                    self._latch_fault(f"Home verification failed: {exc}")
-                    self._record("home_failed", error=self._fault, state=asdict(after))
-                    raise ScorbotError(self._fault) from exc
-            self._home_counts = counts.copy()
-            self._homed = True
-            self._stream_resume_from = None
-            self._record("home_complete", state=asdict(self._motion_state()))
-
-    def _record_home_trace(self, trace, *, failing: bool, joint: str = "home") -> None:
+    def _record_home_trace(self, trace, *, failing: bool, joint: str) -> None:
         """Write the home's packets. After a failed home a log error is swallowed so the
         home's own error reaches the caller; after a good home it raises like any log write."""
         packets, dropped = trace.stop()

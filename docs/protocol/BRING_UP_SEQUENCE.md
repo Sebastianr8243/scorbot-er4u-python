@@ -66,7 +66,7 @@ Sources: the 10-06 idle packets (`raw_hex`, 20 samples), the legacy code, and th
 - An idle recording first: counts stable, error words small, impact byte 0.
 - A no-motion switch check: press each microswitch by hand and see the right bit change (requirement T7).
 - First jogs at speed 2 or 3, not the default 10, and a slow shoulder jog as the lag test (the SDK's speed is the largest step in counts per message; the failed home search stepped 10).
-- A hand on the physical stop, the whole arm path clear, and `python scripts/home_trace_report.py` run on every legacy home.
+- A hand on the physical stop and the whole arm path clear.
 
 ## Keeping this honest
 

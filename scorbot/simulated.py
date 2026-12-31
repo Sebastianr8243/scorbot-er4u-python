@@ -14,11 +14,9 @@ code, like the legacy loop. A request during the last step still answers
 the real arm stops there is a hypothesis: it will coast, there is no lag
 model here, and the controller's reaction to the stop sequence is unverified.
 
-``SimulatorProfile`` adds optional realism for rehearsals (BACKLOG #40): a
-homing sequence that presses each home switch in the legacy order, rest
-jitter, and the front-panel LEDs. Every profile value is a modeled
-hypothesis taken from the manuals, vendor files or other projects, never a
-measurement of our arm. The default profile keeps the simple model above.
+``SimulatorProfile`` adds optional rest jitter for rehearsals (BACKLOG #40).
+Every profile value is a modeled hypothesis, never a measurement of our arm.
+The default profile keeps the simple model above.
 
 ``motors_dropped`` models the controller cutting motor power by itself (e-stop,
 over-current, communication time-out). Nothing in the state packet changes, as
@@ -30,12 +28,11 @@ code. That a real controller answers this way is an assumption (unverified).
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import queue
 import random
 import threading
 import time
-from types import MappingProxyType
 
 from . import vendor_home as vendor_home_port
 from .packet import PacketSnapshot
@@ -54,10 +51,9 @@ FAULT_KINDS = ("timeout", "late_answer", "controller_error", "worker_crash",
                "stale_feedback", "corrupt_packet", "motors_dropped")
 # The controller's 24-bit count range (scorbot.state), so the fake reports what the arm can.
 MIN_COUNT, MAX_COUNT = COUNT_MIN, COUNT_MAX
-_EXIT, _MOTORS_OFF, _MOTORS_ON, _HOME = 528, 16, 17, 18
+_EXIT, _MOTORS_OFF, _MOTORS_ON = 528, 16, 17
 _JOG_ORDERS = set(range(4, 14))
 _ERROR_UNKNOWN_ORDER, _ERROR_INJECTED, _ERROR_COUNT_RANGE, _ERROR_MOTORS_OFF = 1, 3, 4, 5
-_ERROR_HOME_SEARCH = 2  # what openScorbot/setHome.py puts in the queue on a search time-out
 _STOPPED = 14  # openScorbot/libcomm.py:STOPPED, a jog ended by a stop request
 _GRIPPER_OPEN, _GRIPPER_CLOSE = 14, 15   # the order codes; unrelated to the result 14 above
 _ERROR_NO_SETTLE = 2    # what libcomm.clamp reports for a gripper still moving at the end
@@ -68,55 +64,21 @@ ARM_MOTORS = ("base", "shoulder", "elbow", "wrist_motor_1", "wrist_motor_2")
 class SimulatorProfile:
     """Optional simulator realism. Every default is a modeled hypothesis, not measured.
 
-    - ``homing_order``: the legacy ``setHome.py`` sequence (shoulder, elbow,
-      pitch, roll, base); the vendor INI order differs and is not imposed.
-      Pitch and roll are modeled on wrist motors 1 and 2 alone, a
-      simplification of the two-motor differential.
-    - ``switch_bits``: ``state.HOME_SWITCH_BITS`` (legacy byte 5 decode; polarity
-      unverified).
-    - ``switch_width_counts``: about 200 counts pressed, from
-      github.com/steveturbek/scorbot_controller (a replacement controller, so a
-      weak prior).
-    - ``home_offsets``: vendor INI counts from the switch to home (shoulder -190,
-      elbow +45, pitch +850, roll -690; none given for the base).
     - ``rest_jitter_counts``: our choice; +/- counts added to every reading at
       rest, never to the stored position.
-    - ``fail_home_motor``: that motor's switch is never found and homing fails
-      with the legacy search time-out code.
     """
 
-    model_homing: bool = False
-    homing_duration_s: float = 0.0
-    homing_steps_per_motor: int = 8
-    homing_order: tuple[str, ...] = ("shoulder", "elbow", "wrist_motor_1", "wrist_motor_2",
-                                     "base")
-    switch_bits: MappingProxyType = field(default_factory=lambda: MappingProxyType({
-        "base": 1, "shoulder": 2, "elbow": 4, "wrist_motor_1": 8, "wrist_motor_2": 16}))
-    switch_width_counts: int = 200
-    home_offsets: MappingProxyType = field(default_factory=lambda: MappingProxyType({
-        "base": 0, "shoulder": -190, "elbow": 45, "wrist_motor_1": 850,
-        "wrist_motor_2": -690}))
     rest_jitter_counts: int = 0
     seed: int = 0
-    fail_home_motor: str | None = None
-    status: str = "modeled hypotheses from manuals and other projects, not measured"
 
     def __post_init__(self):
-        if set(self.homing_order) != set(self.switch_bits) or \
-                set(self.home_offsets) != set(self.switch_bits):
-            raise ValueError("homing_order, switch_bits and home_offsets must name the same motors")
-        if self.fail_home_motor is not None and self.fail_home_motor not in self.switch_bits:
-            raise ValueError(f"Unknown motor {self.fail_home_motor!r}")
-        if self.homing_duration_s < 0 or self.homing_steps_per_motor < 1 \
-                or self.rest_jitter_counts < 0 or self.switch_width_counts < 1:
-            raise ValueError("Durations, steps, jitter and switch width must be non-negative")
+        if self.rest_jitter_counts < 0:
+            raise ValueError("Jitter must be non-negative")
 
 
-# Rehearsals: each switch visibly pressed in
-# turn, about 3 s in all, and +/-1 count of rest noise (two readings then differ by
+# Rehearsals: +/-1 count of rest noise (two readings then differ by
 # at most 2, inside the lab idle check's STABLE_COUNTS). Still modeled, not measured.
-REHEARSAL_PROFILE = SimulatorProfile(model_homing=True, homing_duration_s=3.0,
-                                     rest_jitter_counts=1)
+REHEARSAL_PROFILE = SimulatorProfile(rest_jitter_counts=1)
 
 
 def encode_packet(signed_counts: dict[str, int], switch_bits: int = 0,
@@ -141,21 +103,14 @@ class SimulatedController:
     MANUAL_MESSAGE_S = 0.01
     """Velocity jog pacing: one message per 10 ms, about the legacy worker's rate (ours, not measured)."""
 
-    def __init__(self, *, home_counts: dict[str, int] | None = None,
-                 start_counts: dict[str, int] | None = None, step_delay_s: float = 0.0,
-                 drop_motors_after_home: bool = False,
+    def __init__(self, *, step_delay_s: float = 0.0,
                  profile: SimulatorProfile | None = None):
         self.profile = profile or SimulatorProfile()
-        self.homing_trace: list[tuple[str, int, dict[str, int]]] = []
         self.link_up = False
         self._moving = False
         self._rng = random.Random(self.profile.seed)
-        self.home_counts = dict.fromkeys(JOINTS, 0)
-        self.home_counts.update(home_counts or {})
         self.counts = dict.fromkeys(JOINTS, 0)
-        self.counts.update(start_counts or {})
         self.step_delay_s = step_delay_s
-        self.drop_motors_after_home = drop_motors_after_home
         self.late_answer_s = 0.5
         self.motors_on = False
         self.switch_bits = 0
@@ -306,18 +261,6 @@ class SimulatedController:
         elif order == _MOTORS_ON:
             with self._lock:
                 self.motors_on = True
-        elif order == _HOME:
-            if not self.motors_on:
-                return _ERROR_MOTORS_OFF
-            if self.profile.model_homing:
-                code = self._model_homing()
-                if code:
-                    return code
-            with self._lock:
-                self.counts = dict(self.home_counts)
-                if self.drop_motors_after_home:
-                    self.drop_motors_after_home = False
-                    self.motors_on = False
         elif order == STREAM_ORDER:
             if not self.motors_on:
                 return _ERROR_MOTORS_OFF
@@ -368,8 +311,6 @@ class SimulatedController:
                     targets = {name: self.counts[name] + round(delta * done / total)
                                for name, delta in deltas.items()}
                 self.counts.update(targets)
-                if self.profile.model_homing:
-                    self.switch_bits = self._pressed_switches()
             if stopped:
                 return _STOPPED
         else:
@@ -387,8 +328,8 @@ class SimulatedController:
     def _vendor_home(self, source) -> int:
         """Run the vendor home against the arm model, the way ``libcomm.vendor_home_run`` does.
 
-        Success leaves the counts where the model ends (zero at home after the ``48`` sweep) and the
-        new home pose; a failure switches the motors off and answers 1, like the legacy home.
+        Success leaves the counts where the model ends (zero at home after the ``48`` sweep);
+        a failure switches the motors off and answers 1.
         """
         plant = self.vendor_plant or self._vendor_home_plant()
         self.vendor_packets = []
@@ -410,9 +351,7 @@ class SimulatedController:
         with self._lock:
             self.counts = {name: plant.reported(index) for index, name in enumerate(JOINTS)}
             self.switch_bits = plant.switch_bits()
-            if succeeded:
-                self.home_counts = dict(self.counts)
-            else:
+            if not succeeded:
                 self.motors_on = False
         return 0 if succeeded else 1
 
@@ -576,75 +515,6 @@ class SimulatedController:
                             self.counts[motor] += move
         finally:
             self._moving = False
-
-    def _switch_position(self, motor: str) -> int:
-        """Where a joint's switch sees the joint, in counts (call with ``_lock`` held).
-
-        The elbow joint's angle follows the shoulder's motor as well as its own (the motors are
-        coupled: source model, modeled not measured), so a coupled move that keeps the elbow
-        joint still keeps its switch where it was.
-        """
-        position = self.counts[motor]
-        if motor == "elbow":
-            position += self.counts["shoulder"] - self.home_counts["shoulder"]
-        return position
-
-    def _pressed_switches(self) -> int:
-        """Switch byte for the current counts (call with ``_lock`` held)."""
-        profile = self.profile
-        half = profile.switch_width_counts // 2
-        return sum(bit for motor, bit in profile.switch_bits.items()
-                   if motor != profile.fail_home_motor
-                   and abs(self._switch_position(motor) - (self.home_counts[motor]
-                                                           - profile.home_offsets[motor])) <= half)
-
-    def _model_homing(self) -> int:
-        """Drive each motor onto its switch, then back off to home, in the legacy order.
-
-        Uses the legacy axis order, not the legacy routine itself: the real
-        ``setHome.py`` searches packet by packet and keeps moving for a while
-        after the switch closes. This only rehearses what an operator sees.
-        Stops with the motors-off code if motor power drops part-way.
-        """
-        profile = self.profile
-        steps = profile.homing_steps_per_motor
-        pause = profile.homing_duration_s / (len(profile.homing_order) * steps * 2)
-
-        def step(motor, value) -> bool:
-            with self._lock:
-                if not self.motors_on:
-                    return False
-                if value is not None:
-                    self.counts[motor] = round(value)
-                self.switch_bits = self._pressed_switches()
-                self.homing_trace.append((motor, self.switch_bits, dict(self.counts)))
-            if pause:
-                time.sleep(pause)
-            return True
-
-        self._moving = True
-        try:
-            for motor in profile.homing_order:
-                if motor == profile.fail_home_motor:
-                    for _ in range(steps * 2):
-                        if not step(motor, None):
-                            return _ERROR_MOTORS_OFF
-                    return _ERROR_HOME_SEARCH
-                start = self.counts[motor]
-                target = self.home_counts[motor] - profile.home_offsets[motor]
-                home = self.home_counts[motor]
-                path = [start + (target - start) * i / steps for i in range(1, steps + 1)]
-                path += [target + (home - target) * i / steps for i in range(1, steps + 1)]
-                for value in path:
-                    if not step(motor, value):
-                        return _ERROR_MOTORS_OFF
-                    # Like setHome.search_must_stop: a stop request ends the search.
-                    if self._stop_event is not None and self._stop_event.is_set():
-                        return _STOPPED
-        finally:
-            self._moving = False
-        return 0
-
 
 class SimulatedScorbot(Scorbot):
     """``Scorbot`` with a simulated controller. States and log rows say simulated."""

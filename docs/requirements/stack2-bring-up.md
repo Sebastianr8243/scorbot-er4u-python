@@ -9,7 +9,7 @@ Rehearse the Stack 2 connection and lab ladder without USB, then provide a super
 |---|---|---|---|
 | B01 | SHALL | Fake endpoints accept 64-byte writes, fill IN buffers, model configurable reply latency and run the unchanged legacy connection. | test: `tests/test_dry_link.py` |
 | B02 | SHALL | Probe uses the complete connection handshake, decodes one state and closes; it warns that connecting briefly energises then releases motors. | test: `tests/test_transport_probe.py` |
-| B03 | SHALL | Ladder runs probe, enable, Home, one 1 degree jog and back, then optional sine stream; vendor Home is default, legacy Home explicit. | removed 2026-12 with `scripts/bring_up.py`; `scripts/arm.py` (enable, vendor Home, `--jog`, `--stream`) is checked by `tests/test_arm_script.py` |
+| B03 | SHALL | Ladder runs probe, enable, Home, one 1 degree jog and back, then optional sine stream; vendor Home is default, legacy Home explicit. | removed 2026-12 with `scripts/bring_up.py` (the legacy Home on 2026-12-31); `scripts/arm.py` (enable, vendor Home, `--jog`, `--stream`) is checked by `tests/test_arm_script.py` |
 | B04 | SHALL NOT | Real mode opens a link without presence and exact typed confirmations; any surprise permits later ladder motion. | removed 2026-12 with `scripts/bring_up.py`; `scripts/arm.py` asks for typed `HOME` (`tests/test_arm_script.py`) |
 | B05 | SHALL | JSONL is exclusively created before connection and flushed first; every simulated line and row says SIMULATED. | removed 2026-12 with `scripts/bring_up.py` |
 | B06 | SHALL NOT | Legacy packet bytes, sleeps, limits or dependencies change. | script: `git diff -- openScorbot pyproject.toml uv.lock scorbot/limits.py` prints nothing |

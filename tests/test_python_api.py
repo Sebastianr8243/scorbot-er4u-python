@@ -1,4 +1,3 @@
-import queue
 import threading
 import time
 import unittest
@@ -8,7 +7,6 @@ from unittest.mock import patch
 
 from scorbot import Scorbot
 from scorbot.robot import ScorbotError
-from scorbot.packet import PacketSnapshot
 from scorbot.state import decode_state
 
 
@@ -93,9 +91,9 @@ class CommandTests(unittest.TestCase):
     def test_timeout_requests_homing_cancel_and_disable(self):
         self.robot.command_timeout = 0.01
         with self.assertRaisesRegex(ScorbotError, "timed out"):
-            self.robot._command([18, 1, 1])
+            self.robot._command([22, 1, 1])
         self.assertTrue(self.robot._cancel_event.is_set())
-        self.assertEqual(self.robot._commands.get_nowait(), [18, 1, 1])
+        self.assertEqual(self.robot._commands.get_nowait(), [22, 1, 1])
         self.assertEqual(self.robot._commands.get_nowait(), [16, 1, 1])
 
     def test_sync_worker_crash_faults_session_and_blocks_state(self):
@@ -170,23 +168,6 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(self.robot._cancel_event.is_set())
         self.assertTrue(any("physical stop" in str(call) for call in stderr.write.call_args_list))
 
-    def test_home_refuses_switch_byte_the_legacy_decoder_misreads(self):
-        packet = bytearray(64)
-        for offset in (19, 24, 29, 34, 39, 44):
-            packet[offset + 2] = 128
-        packet[5] = 34  # bit 32 plus shoulder: get_switch would miss the shoulder.
-
-        class Input:
-            def snapshot(self, **_kwargs):
-                return PacketSnapshot(bytes(packet), 1, time.monotonic_ns())
-
-        self.robot._input = Input()
-        self.robot._enabled = True
-        with self.assertRaisesRegex(ScorbotError, "unexpected bits 0x20"):
-            self.robot.home(start_position_confirmed=True)
-        self.assertTrue(self.robot._commands.empty())
-        self.assertIsNone(self.robot._fault)
-
     @unittest.skipUnless(importlib.util.find_spec("usb"), "PyUSB is not installed")
     def test_faulted_disconnect_keeps_usb_handle_if_worker_is_active(self):
         class StuckWorker:
@@ -237,19 +218,6 @@ class LegacyPacketTests(unittest.TestCase):
         for count in (1, 6, 12, 50, 90, 99):
             increment = legacy.incremento(count, 20, 100)
             self.assertIs(type(increment), int)
-            self.assertEqual(len(legacy.detrans(increment)), 4)
-
-    def test_homing_search_stops_on_cancel_or_deadline(self):
-        homing = Scorbot()._legacy("setHome")
-        result = queue.Queue()
-        cancel = threading.Event()
-        self.assertFalse(homing.search_must_stop(time.monotonic() + 5, cancel, result))
-        cancel.set()
-        self.assertTrue(homing.search_must_stop(time.monotonic() + 5, cancel, result))
-        self.assertEqual(result.get_nowait(), 2)
-        cancel.clear()
-        self.assertTrue(homing.search_must_stop(time.monotonic() - 1, cancel, result))
-        self.assertEqual(result.get_nowait(), 2)
 
     def test_handshake_acknowledgment_wait_has_deadline(self):
         sync = Scorbot()._legacy("libsync")

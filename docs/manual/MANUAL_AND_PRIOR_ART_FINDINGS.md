@@ -62,8 +62,8 @@ Home pose:
 - INI horizontal pose: shoulder -13653 counts, elbow -10786, pitch -1773.
 - INI home offsets after the switch: shoulder -190, elbow +45, pitch +850,
   roll -690 counts.
-- Homing order (INI): shoulder, elbow, roll, pitch, base, gripper. The legacy
-  `setHome.py` homes pitch before roll. SCORBASE homes the gripper with the
+- Homing order (INI): shoulder, elbow, roll, pitch, base, gripper. The removed
+  legacy Home homed pitch before roll. SCORBASE homes the gripper with the
   five axes (p. 24).
 
 Datasheet: effective speeds base 20 deg/s, shoulder and elbow 26.3, pitch 83,

@@ -225,7 +225,7 @@ The DLL logs "Home switch is Off" after step 1, which waits for the bit to be cl
 
 **Direction in counts, and in the toolbox convention (I).** Whether a positive `4D` value moves the counts up or down is not in the code. Three separate checks agree that **a positive drive moves the counts down**:
 
-1. With that sign, every axis's final coarse approach is in the same direction as the legacy search (`setHome.py`): base -, shoulder +, elbow -, pitch m1 + and m2 -, roll both -. With the other sign, all five would be reversed.
+1. With that sign, every axis's final coarse approach is in the same direction as the search of the removed legacy Home (`setHome.py`): base -, shoulder +, elbow -, pitch m1 + and m2 -, roll both -. With the other sign, all five would be reversed.
 2. With that sign, the fine search backs out of the switch and creeps back to the same edge the coarse search found, on every Type. With the other sign it would cross the whole switch region to the far edge, which would make the coarse back-and-forth pointless.
 3. The gripper opens with drive -165 and closes with +165. It is zeroed closed, and its count limits are -200 to 6000, so opening raises the counts.
 
@@ -248,7 +248,7 @@ The wait loops until the axis's bit in the cached reply byte 5 matches the reque
 
 Every search phase that "finds the switch" loops until the bit is set, and every "leave the switch" phase waits for clear. The DLL logs "Home switch is Off" after a wait for clear.
 
-So **a set bit means on the switch** (V for the DLL's own reading). This is the same as the legacy `libdef.get_switch`.
+So **a set bit means on the switch** (V for the DLL's own reading). This is the same as the removed `libdef.get_switch`.
 
 The SCORBASE manual's Movement Information screen also shows home-switch bits with 1 = pressed (`docs/manual/MANUAL_AND_PRIOR_ART_FINDINGS.md`; S for the display convention).
 
@@ -341,7 +341,9 @@ The end-of-group sweep (`0x100234ba`) decompiles to a different switch shape, bu
 
 **Different (V).** The 2008 `Home` (`0x100187f5`) goes from `Control('&', 1)` straight to the group branches. It **does not reload the INI files and does not resend the parameters**. The download at home is a 2018 addition, like the extra download at connect (VENDOR_DLL_PROTOCOL.md section 7).
 
-## 7. Against the legacy homing
+## 7. Against the removed legacy Home
+
+The legacy Home was removed on 2026-12-31 and is in git history; the comparison stays as evidence.
 
 | | Legacy (`setHome.py`, PROTOCOL.md section 9) | Vendor |
 |---|---|---|
@@ -357,7 +359,7 @@ The end-of-group sweep (`0x100234ba`) decompiles to a different switch shape, bu
 
 ### Wrist: legacy against vendor, compared line by line (2026-10-08)
 
-Read from `openScorbot/setHome.py` (pitch at lines 272-370, roll at 413-505) and `openScorbot/conf.py` (wrist `h_vel` 10), against the table at the top of this page. Step sizes use the legacy `libdef.incremento`; nothing was run on the arm.
+Read from the removed `openScorbot/setHome.py` (pitch at lines 272-370, roll at 413-505) and `openScorbot/conf.py` (wrist `h_vel` 10), against the table at the top of this page. Step sizes use the legacy `libdef.incremento`; nothing was run on the arm.
 
 | | Legacy | Vendor | Verdict |
 |---|---|---|---|
@@ -365,7 +367,7 @@ Read from `openScorbot/setHome.py` (pitch at lines 272-370, roll at 413-505) and
 | Roll direction | both `resta` (-,-) | both - (I) | **Match** |
 | Order | pitch, then roll | roll, then pitch (after the ER-4u pre-pass) | Differs; only matters for which wrist switch is crossed first |
 | Travel past the first switch contact | 60 offset messages + 12 braking messages, each 10 counts (the step does not ramp: `cont_vel` is held at 87, then 88), so **720 counts per wrist motor** | offset from the edge: pitch +850, roll -690 | Same direction. Against the vendor offset the legacy pitch ends **130 counts (4.7 degrees) short** (25.8 against 30.5 degrees) and the roll **30 counts (1.1 degrees) long** (25.8 against 24.7). The two homes are not the same pose. Both stop at the first contact in the same direction, so the switch width cancels out of these figures |
-| Wrist switch already pressed at the start | the whole axis is skipped, offset included | drives off it first, then approaches | **Differs, and matters:** a legacy home that starts with a wrist switch pressed leaves that wrist wherever it was. Start with both wrist switches off |
+| Wrist switch already pressed at the start | the whole axis is skipped, offset included | drives off it first, then approaches | **Differs, and matters:** a legacy home that starts with a wrist switch pressed leaves that wrist wherever it was. |
 | Other joints | 12 braking messages only (no offset phase) | offsets -190, +45 | The shoulder, elbow and base have no legacy offset at all |
 | Count scale | homing is in raw counts | raw counts | The legacy pitch scale (33.8 counts per degree against the vendor 27.9) does not enter homing. It only mislabels legacy pitch jog degrees by 21 percent; the coupled moves work in the vendor's counts and are unaffected |
 
@@ -373,7 +375,7 @@ Three questions were left open by the first version of this comparison; reasonin
 
 - **Which edge.** The same one, given the direction in counts. The vendor's fine search backs out of the switch and creeps back in the final-approach direction until the bit is set again, which is the first contact in that direction; the legacy search stops at the first sample with the bit set while moving the same way. The legacy sample is up to one message late (about 10 counts on the wrist), so the two edges agree to within that.
 - **Switch width.** Cancels out of the comparison above, because both homes are measured from the same edge. It is not measured anywhere: the real logs in `evidence/2026-10-06-lab-logs/ (in git history)` contain no homing traffic (every switch reading is 0), and the 2026-09-29 homing logs stayed on the lab PC. It would matter only for how far a coarse search must travel to cross the switch.
-- **The sign of `4D` against the counts.** Not in the code, but three checks support it ("Direction in counts"), and two do not depend on the legacy code: the fine search returns to the same edge only with that sign, and the gripper opens with drive -165 into a count range of -200 to 6000 (zeroed closed), so a negative drive raises the counts. What stays open is that the gripper is another axis: a wiring convention that differs per axis would break the step from the gripper to the wrist. Five axes agreeing under one global sign is itself evidence against that (a per-axis coin flip would line up about 6 percent of the time), but it is the legacy agreement, which is the circular part. A capture of a SCORBASE home would show the sign directly; it does not block the first trial, because the legacy home's directions are the ones tried on the arm on 2026-09-29. Before this comparison the table above said the legacy code has no offset; it does, for the wrist only.
+- **The sign of `4D` against the counts.** Not in the code, but three checks support it ("Direction in counts"), and two do not depend on the legacy code: the fine search returns to the same edge only with that sign, and the gripper opens with drive -165 into a count range of -200 to 6000 (zeroed closed), so a negative drive raises the counts. What stays open is that the gripper is another axis: a wiring convention that differs per axis would break the step from the gripper to the wrist. Five axes agreeing under one global sign is itself evidence against that (a per-axis coin flip would line up about 6 percent of the time), but it is the legacy agreement, which is the circular part. A capture of a SCORBASE home would show the sign directly; it does not block the first trial, because the removed legacy Home's directions are the ones tried on the arm on 2026-09-29. Before this comparison the table above said the legacy code has no offset; it does, for the wrist only.
 
 Only the vendor sends:
 

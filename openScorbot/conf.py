@@ -37,10 +37,6 @@ def setup():
                 "MSG_LEN": 128,
                 # Maximum valid sequence byte value
                 "MAX_COUNT": 256,
-                # Maximum acceptable error in the error bytes
-                "MAX_ERROR": 40,
-                #
-                "ite": 100,
                 # Timeout for the output endpoint
                 "TIME_OUT_W" : 1500,
                 # Timeout for the input endpoint
@@ -59,14 +55,6 @@ def setup():
                 "WRITE": 0.008,
                 # Delay before starting the next message after a read request
                 "READ": 0.005,
-                # Minimum value of the upper valid range
-                "upLimit": 50000,
-                # Maximum value of the lower valid range
-                "downLimit": 20000, # " " " " " "
-                # Relative initial base/shoulder/elbow position in encoder values after HOME
-                "posRef": [0,10350,55401],
-                # Relative initial joint positions in angle values after HOME
-                "angRef": [0, 90, -90, 0, 0],
                 # Link lengths
                 "longitudes":[364,220,220],
                 # d term of inverse kinematics
@@ -78,10 +66,6 @@ def setup():
             },
             # Variables related to the base joint
             "cadera":{
-                # Joint speed during HOME
-                "h_vel": 20,
-                # Limit switch identifier
-                "switch": 1,
                 # Delay before making a read request after a write
                 "write": 0.008,
                 # Delay before starting the next message after a read request
@@ -89,10 +73,6 @@ def setup():
             },
             # Variables related to the shoulder joint
             "hombro":{
-                # Joint speed during HOME
-                "h_vel": 10,
-                # Limit switch identifier
-                "switch" : 2,
                 # Delay before making a read request after a write
                 "write": 0.008,
                 # Delay before starting the next message after a read request
@@ -100,10 +80,6 @@ def setup():
             },
             # Variables related to the elbow joint
             "codo":{
-                # Joint speed during HOME
-                "h_vel": 20,
-                # Limit switch identifier
-                "switch" : 4,
                 # Delay before making a read request after a write
                 "write": 0.008,
                 # Delay before starting the next message after a read request
@@ -111,12 +87,6 @@ def setup():
             },
             # Variables related to the wrist joint
             "wrist":{
-                # Joint speed during HOME
-                "h_vel": 10,
-                # Roll limit switch identifier
-                "switch_roll" : 16,
-                # Pitch limit switch identifier
-                "switch_pitch" : 8,
                 # Delay before making a read request after a write
                 "write": 0.008,
                 # Delay before starting the next message after a read request

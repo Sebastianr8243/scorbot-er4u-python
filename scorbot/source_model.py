@@ -18,10 +18,8 @@ positive shoulder, elbow and pitch lifting.
 
 What it assumes about our arm, each to be checked at the lab:
 
-* the session home (where the legacy homing ends) is the vendor's home pose,
-  where the vendor zeroes its counters. The vendor backs off from each switch
-  by a set offset and the legacy code runs on for twelve messages, so the two
-  differ by a small amount per joint;
+* the session home is the vendor's home pose, where the vendor Home zeroes
+  the counters;
 * the encoders count the way the vendor's parameter files say;
 * the arm is an ER-4u with the default parameter set.
 

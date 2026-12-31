@@ -31,8 +31,8 @@ matter for anything built on them:
   their difference, roll from half their sum.
 
 All counts zero gives the pose the USNA toolboxes publish as "home". That is
-the vendor's nominal zero-count pose. Vendor Home ends by zeroing counters;
-the legacy homing does not. The SDK records the counts it observes after
+the vendor's nominal zero-count pose. Vendor Home ends by zeroing counters.
+The SDK records the counts it observes after
 homing. Physical correspondence of zero and signs remains unverified until lab G/X.
 """
 

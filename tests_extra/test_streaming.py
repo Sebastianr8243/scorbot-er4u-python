@@ -704,7 +704,7 @@ class SdkStreamTests(SimulatedRobotCase):
             rows = len(self.rows())
             for call in (lambda: robot.jog_joint("base", 1.0), robot.disable, robot.enable,
                          robot.start_stream,
-                         lambda: robot.home(start_position_confirmed=True)):
+                         robot.vendor_home):
                 with self.assertRaises(ScorbotError) as caught:
                     call()
                 self.assertIn("stream", str(caught.exception).lower())

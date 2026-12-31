@@ -19,7 +19,7 @@ COUNT_MIN, COUNT_MAX = -COUNT_ZERO, 0xFFFFFF - COUNT_ZERO
 # (ER4AxN.ini) is error 201. openScorbot/libdef.py IMPACT_DETECT is the same table (a test keeps it so).
 IMPACT_DETECT_COUNTS = {"base": 70, "shoulder": 70, "elbow": 70, "wrist_motor_1": 70, "wrist_motor_2": 70,
                         "gripper": 300}
-# Legacy home-switch bits in packet byte 5 (libdef.get_switch). A pressed switch sets its
+# Legacy home-switch bits in packet byte 5. A pressed switch sets its
 # bit and this order matches the arm (ULPGC thesis pp. 55-56, docs/protocol/ULPGC_THESIS_FINDINGS.md).
 HOME_SWITCH_BITS = {"base": 1, "shoulder": 2, "elbow": 4, "wrist_pitch": 8, "wrist_roll": 16}
 # The controller's own collision flag: IN byte 59, one bit per motor (0x01 motor 1, 0x18 motors

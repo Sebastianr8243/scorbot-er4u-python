@@ -628,14 +628,13 @@ class Simulated(unittest.TestCase):
                 self.assertLessEqual(last, edge)
 
     def test_refused_before_vendor_home(self):
-        """VJ10: a legacy home cannot establish the vendor-limit zero."""
+        """VJ10: without a vendor Home there is no vendor-limit zero."""
         robot = SimulatedScorbot().connect()
         self.addCleanup(robot.disconnect)
         robot.enable()
-        robot.home(start_position_confirmed=True)
         queued = list(robot.sim.commands)
         with mock.patch.object(robot._commands, "put", wraps=robot._commands.put) as put:
-            with self.assertRaisesRegex(ScorbotError, "vendor Home"):
+            with self.assertRaisesRegex(ScorbotError, "home before a velocity jog"):
                 robot.start_velocity_jog("base", -5)
         put.assert_not_called()
         self.assertEqual(robot.sim.commands, queued)

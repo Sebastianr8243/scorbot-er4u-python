@@ -5,7 +5,7 @@ Reference for engineers comparing this repository's traffic with USBPcap capture
 Conventions:
 
 - **K** = known from code (the code emits or parses exactly this). **I** = inferred (a reading of how the code uses the value; the controller's meaning is not confirmed). **U** = unknown (not established by the code).
-- Byte offsets are 0-based from the start of the USB payload. Packet "byte 5" in `scorbot/state.py` is `buffer[5]`; `libdef.get_switch` calls the same byte "byte 6" in a comment (1-based).
+- Byte offsets are 0-based from the start of the USB payload. Packet "byte 5" in `scorbot/state.py` is `buffer[5]`.
 - `path:function` cites the source. All paths are relative to the repository root.
 - Nothing in this document was obtained by opening USB.
 
@@ -75,7 +75,7 @@ K for every value above. U for what each command does on the controller. Observa
 
 ### 2.3 Encoder / setpoint region (offsets 12-35)
 
-Each joint occupies 4 bytes: a 2-byte little-endian value (`detrans`) and a 2-byte sign word (`get_signo`): `00 00` if the last response's sign byte was 128, `FF FF` if it was 127; any other sign byte raises `ValueError` (`libdef.py:get_signo`). K.
+Each joint occupies 4 bytes: a 2-byte little-endian value and a 2-byte sign word (`get_signo`): `00 00` if the last response's sign byte was 128, `FF FF` if it was 127; any other sign byte raises `ValueError` (`libdef.py:get_signo`). K.
 
 | Offset | Joint | Wrist pair | Response sign byte read (`buffer[i]`) |
 |---|---|---|---|
@@ -101,14 +101,14 @@ Semantics (I): in idle messages the region holds the last motion's setpoint or e
 
 ## 3. IN response layout
 
-Source: `scorbot/state.py:decode_state`, `openScorbot/conf.py` (`VEC_POS`, `VEC_ERROR`), `libdef.py:transform`, `get_switch`, `getError`, `libsync.py:send_wait`. Minimum length used: `PACKET_MIN_LENGTH` = 49. The actual length is U (buffer size is `wMaxPacketSize`).
+Source: `scorbot/state.py:decode_state`, `openScorbot/conf.py` (`VEC_POS`, `VEC_ERROR`), `libdef.py:transform`, `getErrorWord`, `libsync.py:send_wait`. Minimum length used: `PACKET_MIN_LENGTH` = 49. The actual length is U (buffer size is `wMaxPacketSize`).
 
 | Offset | Length | Field | Status | Notes |
 |---|---|---|---|---|
 | 0 | 1 | Unknown | U | Not read by any code |
 | 1 | 1 | Handshake acknowledgment | K (use), U (meaning) | `send_wait` loops until `buffer[1] == 13` |
 | 2-4 | 3 | Unknown | U | |
-| 5 | 1 | Home-switch bits | K (bit map), U (polarity) | `get_switch`, `state.HOME_SWITCH_BITS` |
+| 5 | 1 | Home-switch bits | K (bit map), U (polarity) | `state.HOME_SWITCH_BITS` |
 | 6-18 | 13 | Unknown | U | |
 | 19-20 | 2 | Base count, little-endian u16 | K | `VEC_POS[0]` |
 | 21 | 1 | Base sign byte, 127 or 128 | K | Other values raise `ValueError` |
@@ -120,20 +120,20 @@ Source: `scorbot/state.py:decode_state`, `openScorbot/conf.py` (`VEC_POS`, `VEC_
 | 44-48 | 5 | Gripper: count 44-45, sign 46, error 47-48 | K | |
 | 49+ | | Unknown | U | Ignored |
 
-Home-switch bits in byte 5 (`libdef.py:get_switch`, `scorbot/state.py:HOME_SWITCH_BITS`):
+Home-switch bits in byte 5 (`scorbot/state.py:HOME_SWITCH_BITS`):
 
-| Bit value | Axis | Config key |
-|---|---|---|
-| 1 | base | `cadera.switch` |
-| 2 | shoulder | `hombro.switch` |
-| 4 | elbow | `codo.switch` |
-| 8 | wrist pitch | `wrist.switch_pitch` |
-| 16 | wrist roll | `wrist.switch_roll` |
-| 32, 64, 128 | not decoded | U |
+| Bit value | Axis |
+|---|---|
+| 1 | base |
+| 2 | shoulder |
+| 4 | elbow |
+| 8 | wrist pitch |
+| 16 | wrist roll |
+| 32, 64, 128 | not decoded (U) |
 
-The code treats a set bit as "at the switch". Polarity has not been verified on hardware (`state.py` comment). `get_switch` decomposes the byte greedily starting at 16; a value with bit 5 or above set is mis-decomposed for axes other than the base.
+The code treats a set bit as "at the switch". Polarity has not been verified on hardware (`state.py` comment). `vendor_home()` refuses a byte with bit 5 or above set.
 
-Error words: `getError` reads the LE u16; if it is at least 65500 it returns `abs(65535 - x)`, otherwise `x`. Legacy homing treats a joint as at its limit when the result is at least `MAX_ERROR` (40), so +40 in one direction and about -36 (65499) in the other. The jogs and the SDK instead read the word as signed 16-bit (`libdef.getErrorWord`) and fault when its absolute value is above the vendor's `ImpactDetect`, 70 (300 for the gripper; `LEDGER.md` PL98). What the word measures (following error, PWM, current) is U.
+Error words: the removed legacy Home read the LE u16, folded 65500 and above to `abs(65535 - x)`, and took a joint as at its limit from 40, so +40 in one direction and about -36 (65499) in the other. The jogs and the SDK read the word as signed 16-bit (`libdef.getErrorWord`) and fault when its absolute value is above the vendor's `ImpactDetect`, 70 (300 for the gripper; `LEDGER.md` PL98). What the word measures (following error, PWM, current) is U.
 
 ## 4. Handshake (`libsync.py:msg_start`)
 
@@ -242,11 +242,11 @@ Steps (K, `libcomm.py:move_hips/move_shoulder/move_elbow/move_wrist`, `libdef.py
 
 1. `openMov`: one `mov_comm(2)` message with the smoothed-position echo.
 2. Profile: `motion_profile.plan_jog(orden, ang, vel)["increments"]`: integer increments whose sum is the requested count, each at most `vel`, ramped up and down over about 12 steps. Scales are inherited assumptions (`COUNTS_PER_DEGREE`), not calibration.
-3. Per step (`libdef.builder`): message = `mov_comm(1)` + echo region with the moving joint's region replaced by `detrans(target) + sign word`. Target = previous target plus (`suma`, orders 5, 6, 9, 14) or minus (`resta`, others) the step. After each response the joint's error word is checked against `MAX_ERROR`; at or above, the loop breaks after putting result 1.
+3. Per step (`libdef.builder`): message = `mov_comm(1)` + echo region with the moving joint's region replaced by the target (`countField`). Target = previous target plus (`suma`, orders 5, 6, 9, 14) or minus (`resta`, others) the step. After each response the joint's error word is checked against `MAX_ERROR`; at or above, the loop breaks after putting result 1.
 4. Settle loop: `while abs(target - media[joint]) > 20 and not libdef.impacto(error, joint)`; each iteration re-sends the last target. After a send, if the counter is 100 the loop breaks and puts result 2, so at most 101 messages. The comparison is not wrap-aware: a target near 0 with measured position near 65535 (or the reverse) cannot converge and ends with result 2 after 101 messages (K from code; the consequence is I).
 5. `closeMov`: three messages `mov_comm(3)`, `(4)`, `(5)`, each with the echo region (`media` refreshed between them) and the moving joint region replaced with the last target.
 
-Wrist (orders 10-13, `move_wrist`): two motors are stepped together, 16 bytes at region offset 24-31. Order 10: motor 1 `resta`, motor 2 `suma`. Order 11: motor 1 `suma`, motor 2 `resta`. Order 12: both `suma`. Order 13: both `resta`. The settle loop requires both motors within 20 counts. Per `libdef.info_text` and the removed `gui.py` (git history), 10/11 are pitch and 12/13 are roll (differential drive; joint-to-motor mapping I).
+Wrist (orders 10-13, `move_wrist`): two motors are stepped together, 16 bytes at region offset 24-31. Order 10: motor 1 `resta`, motor 2 `suma`. Order 11: motor 1 `suma`, motor 2 `resta`. Order 12: both `suma`. Order 13: both `resta`. The settle loop requires both motors within 20 counts. Per the removed `gui.py` (git history), 10/11 are pitch and 12/13 are roll (differential drive; joint-to-motor mapping I).
 
 Gripper (orders 14, 15, `libcomm.py:clamp`): `libhex.clamp(1..3)` with echo; 30 builder steps at fixed `vel` 150 (ramp 12 steps up, 12 down, `incremento`); 15 hold messages; a loop that runs while the target equals the measured gripper count (at most 101 sends, then result 1); then `clamp(4)`, `clamp(5)` carrying the last target. Order 14 uses `suma`, 15 uses `resta`.
 
@@ -264,27 +264,28 @@ The command is a list `[code, vel, ang]`. `select[1]`, `select[2]` are read as `
 | 14 / 15 | Gripper open / close (`suma` / `resta`) | `clamp` | Direction-to-physical-motion U |
 | 16 | Motors off: 26 messages | `motors_off` | Each with echo region |
 | 17 | Motors on: 7 messages | `motors_on` | |
-| 18 | Home | `setHome.homing` | Section 9 |
 | 528 (`EXIT`) | Motors off, `scorbotoff`, stop `syncro` (puts 528), put DONE, leave loop | `scorbotoff` | `send_wait`, then `get_msg1(4)` and `get_msg1(2)` with echo. Upstream sent the 11 `get_scorbotoff` messages first; dropped to match the DLL (`LEDGER.md` PL96) |
 
-Codes 3 to 10 and order 19 belonged to the XYZ move (`moveXYZ.py`), removed 2026-12-31: nothing sent it.
+Codes 3 to 10 and order 19 belonged to the XYZ move (`moveXYZ.py`), removed 2026-12-31: nothing sent it. Order 18 was the legacy Home (section 9), removed the same day; Home is order 22 (`VENDOR_HOMING_TRACE.md`).
 
 Result codes put on the result queue (`cola_result`, or `cola_orden` when none was passed). After every non-EXIT command `execute` also puts `DONE` (0), so a failing command yields `[error codes..., 0]`.
 
 | Code | Meaning | Put by |
 |---|---|---|
 | 0 | DONE | end of `execute` (always), EXIT path |
-| 1 | Joint error word past `ImpactDetect` (jogs) or at or above `MAX_ERROR` (homing); also homing failure summary, and gripper no-motion timeout | `move_*`, `setHome.homing`, `clamp`, `execute` after a failed home |
-| 2 | Settle loop reached 100 iterations; homing cancelled or search timed out; motors-off failed after a failed home | `move_*`, `setHome.search_must_stop`, `execute` |
+| 1 | Joint error word past `ImpactDetect` (jogs); also a failed vendor Home, and gripper no-motion timeout | `move_*`, `vendor_home_run`, `clamp` |
+| 2 | Settle loop reached 100 iterations | `move_*`, `clamp` |
 
 ## 8. Encoder number format
 
 - IN: unsigned 16-bit little-endian low word plus a sign byte (128 or 127); the three bytes are the 24-bit raw value, controller count = raw24 - 0x7FFFFF (sign 128: `L + 1`, sign 127: `L - 65535`). OUT: each slot is that count as signed 32-bit little-endian (`libdef.countField`, `get_hold`; `docs/requirements/count-frame.md`). Until 2026-11-04 the OUT slot was the low word and a sign word (128 -> `00 00`, 127 -> `FF FF`), one count low. K (`libdef.get_signo`, `transform`, `countField`).
 - Signed reading (`state.decode_state`): `signed_encoder_counts` = raw24 - 0x7FFFFF for any sign (top) byte, -0x7FFFFF..0x800000, continuous through zero. `encoder_counts` is the low word; differences between samples use `scorbot/calibration.py:signed_count_delta`, `(value - origin) % 65536` mapped to `delta` below 32767 else `delta - 65536`, raising for 32767..32769. Until 2026-11-04 the decode was `count` / `count - 65535` for 128/127 only, raising on other bytes, with a 65535 modulus ("two zeros", one count low on the positive side; `docs/requirements/count-frame.md`).
 - `libdef.suma`: `value += step`; on the `ffff` side above 65535, `value -= 65536` and the sign word becomes `0000`. `resta`: `value -= step`; on the `0000` side below 0, `value += 65536` and the sign word becomes `ffff`. Otherwise the sign word stays and the value may run past 0..65535, which `countField` writes as the same count. Until 2026-11-04 both sides wrapped, by 65535, which skipped a count across zero and jumped 65536 past +/-65535. K.
-- `detrans` uses `format(x, '04x')` and then takes characters 2, 3, 0, 1, so it always emits 4 hex digits. A value above 65535 therefore keeps the packet layout intact but writes a silently wrong count: `detrans(65536)` is `'0010'` (count 4096), `detrans(131070)` is `'ff1f'`. `suma` keeps values in range except when a single step exceeds 65535.
+- The removed `libdef.detrans` used `format(x, '04x')` and then took characters 2, 3, 0, 1, so a value above 65535 kept the packet layout but wrote a silently wrong count: `detrans(65536)` was `'0010'` (count 4096). `countField` replaced it.
 
-## 9. Homing (`setHome.py:homing`)
+## 9. The removed legacy Home (`setHome.py:homing`)
+
+Removed 2026-12-31 (the code is in git history); it failed on the arm on 2026-10-06. This section records what it did. `vendor_home()` is the only Home now.
 
 Order: shoulder, elbow, wrist pitch, wrist roll, base. Each axis follows the same pattern (K):
 
@@ -296,9 +297,9 @@ Order: shoulder, elbow, wrist pitch, wrist roll, base. Each axis follows the sam
 6. Settle loop (`abs(target - media) > 20`, at most 100 iterations, then result 2 and block), then `closeMov` with the axis's order (6, 8, 10, 4).
 7. 20 idle messages carrying the echo region between axes.
 
-No message in `setHome.py` sets or zeroes a controller-side counter. The reference positions (`posRef`, `angRef`) are host-side; the GUI records counts after homing (`libdef.py:control_error`). I: the controller's counters are not reset by homing.
+No message in `setHome.py` set or zeroed a controller-side counter. I: the controller's counters were not reset by it.
 
-Vendor procedure (`docs/manual/HARDWARE_REFERENCE.md`, Homing): move each axis until its switch activates, then move slightly until the switch turns off; that point is home. The legacy code stops after continuing past the switch and does not observe the switch release. The home pose therefore differs from the vendor pose by a speed-dependent overshoot that also depends on the unknown switch polarity.
+Vendor procedure (`docs/manual/HARDWARE_REFERENCE.md`, Homing): move each axis until its switch activates, then move slightly until the switch turns off; that point is home. The removed legacy Home stopped after continuing past the switch and did not observe the switch release. Its home pose therefore differed from the vendor pose by a speed-dependent overshoot that also depends on the unknown switch polarity.
 
 ## 10. Unknowns and how to test them
 

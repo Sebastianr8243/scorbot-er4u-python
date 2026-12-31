@@ -10,7 +10,6 @@ from scorbot import SimulatedScorbot, vendor_home as vh
 from scorbot.policy_arm import PolicyArm
 from scorbot.vendor_home_source import VENDOR_HOME_ORDER
 
-LEGACY_HOME = [18, 1, 1]
 # Every command Intelitek's USBC.dll sent in its Home against the fake controller (tests/test_vendor_home.py).
 FIXTURE = json.loads((Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "vendor_home_trace05.json")
                      .read_text(encoding="utf-8"))
@@ -23,16 +22,15 @@ class PolicyArmVendorHomeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         return SimulatedScorbot(log_path=Path(tmp.name) / "e.jsonl", robot_id="t")
 
-    def test_connect_sends_the_vendor_home_not_the_legacy_home(self):
+    def test_connect_sends_the_vendor_home(self):
         robot = self.robot()
         arm = PolicyArm(robot)
         arm.connect()
         self.addCleanup(arm.close)
         orders = [c[0] for c in robot.sim.commands]
         self.assertIn(VENDOR_HOME_ORDER, orders)
-        self.assertNotIn(LEGACY_HOME, robot.sim.commands)
         self.assertTrue(robot._homed)
-        self.assertTrue(robot._gripper_homed)     # the vendor Home zeroes the gripper; the legacy one cleared it
+        self.assertTrue(robot._gripper_homed)     # the vendor Home zeroes the gripper
 
     def test_connect_sends_the_same_home_packets_as_vendor_home(self):
         direct = self.robot().connect()

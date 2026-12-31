@@ -38,7 +38,7 @@ flowchart LR
 | `47` and the end sequence (V3) | from disassembly | Matches captures; `47` precedes every move. |
 | `48` Set position (the packet rule) | never sent, needs a capture | A SCORBASE capture exists in a published source (pp. 59 to 60): `4F 40 54`, `48 xx 00`, then `47 00 00`, `4F 40 53`, `73 20 00`, `42 20 00`. Motor codes 12, 16, ... 40 are the slot offsets. **Still not our own capture, so the rule still blocks using it.** Cross-checked at the desk 2026-10-11 (`tests/test_thesis_crosscheck.py`): the vendor home port ends every zeroing with `48 <mask>`, `47`, `4F <mask> 53`, `73 20`, `42 20`, the same shape SCORBASE sent in captures 7 to 9 (the port's mask is the gripper's 0x20, the thesis's 0x40 for motor 7), sends mode T before `48` in the pre-pass as capture 7 does, and its setpoint slots sit at `12 + 4(n-1)` as the thesis's table says. A second source for the shape of a zeroing; the arm axes themselves are still unseen. |
 | Comms loss (Q1, HZ-16) | stated by the manual, never observed | Qualitative support: no stream means control lost and the LED goes orange. **No timeout number.** |
-| Error bytes (Q7) | unknown meaning | The controller has its own **collision flag at IN offset 59** that our decoder never reads. Our DLL reading already listed byte 59 as "impact" (`VENDOR_DLL_PROTOCOL.md` section 6, from disassembly); the thesis adds **capture evidence** (Figures 51 and 52) and the per-motor bit layout. `MAX_ERROR` in `setHome.py` is a host-side check on the position-error word, not the controller's flag. |
+| Error bytes (Q7) | unknown meaning | The controller has its own **collision flag at IN offset 59** that our decoder never reads. Our DLL reading already listed byte 59 as "impact" (`VENDOR_DLL_PROTOCOL.md` section 6, from disassembly); the thesis adds **capture evidence** (Figures 51 and 52) and the per-motor bit layout. `MAX_ERROR` in the removed legacy Home was a host-side check on the position-error word, not the controller's flag. |
 | Home direction from power-on | open | The author says he could not tell which way an axis must turn to find its switch (p. 54). Supports searching both ways (`home_inch`). |
 | Idle drift | simulator guess | Across the 10-06 sessions the shoulder read 12, then 2 at connect. The thesis reports 1 or -1 drift at idle after SCORBASE homing. Our `DRIFT_COUNTS 20` and `STABLE_COUNTS 2` bands look sensible. |
 
@@ -49,7 +49,7 @@ flowchart LR
 | T1 | While control is on, the sequenced message stream must never stall (logging, disk, GC, timeouts included). Record the longest gap between messages in every log. | `Scorbot` sync worker; HZ-09 |
 | T2 | Treat motion as setpoint streaming: bound the step per message and the lead of setpoint over actual position. Already true for `max_jog_degrees` and the stream lead limit. | `robot.py`, `streaming.py` |
 | T3 | Decode IN offset 59 as a per-motor collision bitmask. Any non-zero value stops the stream, latches a fault via `_latch_fault`, and is logged with the counts and error words. The gripper is the one place a collision is expected, and it must not be homed this way here. | `state.py` (in the motion fingerprint) |
-| T4 | During any home search, log counts, error words, switch bits and the collision flag every message (or every few), not only at the end. Without them a failure teaches nothing (10-06). | `setHome.py` (fingerprint), `Scorbot.home` |
+| T4 | During any home search, log counts, error words, switch bits and the collision flag every message (or every few), not only at the end. Without them a failure teaches nothing (10-06). | `Scorbot.vendor_home` (`motion_trace` row) |
 | T5 | After a stall, resynchronise every setpoint from the latest reported positions before sending anything else. Keep that rule in the jog and stream code. | `libcomm.py`, `streaming.py` |
 | T6 | Counts are relative to power-on until a verified home. Never treat counts of 0 as the vendor home. If SCORBASE homed first, record whether the controller stayed powered. | session recorder, runbook |
 | T7 | Before any home, run a no-motion switch check: press each microswitch by hand with the arm idle and confirm which bit moves. This gives the exact bit-to-axis map for this arm (including pitch vs roll). | lab procedure |
@@ -57,7 +57,7 @@ flowchart LR
 | T9 | Counts always use `signed_count_delta`; encode and decode with 16-bit + sign pair. | everywhere |
 | T10 | A capture of SCORBASE Home plus a 1 degree waist jog is short and decodable (the thesis did it on a lab PC with a filter driver and USBTrace). Make it the first capture. | `docs/lab/USB_CAPTURE.md`, S1 addendum |
 
-Status (2026-10-08): the recording half of T3 and T4 is built (`collision_motors`, `RobotState.collision_bits`, a `motion_trace` row for the legacy home, `scripts/home_trace_report.py`), never run on the arm. Latching a fault on the flag waits until it has been seen on the arm.
+Status (2026-10-08): the recording half of T3 and T4 is built (`collision_motors`, `RobotState.collision_bits`, a `motion_trace` row for the Home), never run on the arm. Latching a fault on the flag waits until it has been seen on the arm.
 
 ## What it changes about the 10-06 failure
 

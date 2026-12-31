@@ -343,6 +343,35 @@ class FailureTests(Case):
         self.assert_latched(robot)
         self.assertIn(16, self.ordered(robot)[self.ordered(robot).index(VENDOR_HOME_ORDER):])
 
+    def test_a_failed_home_still_logs_its_packet_trace(self):
+        robot = self.robot()
+        robot._trace = PacketTrace()
+
+        def hook(n, plant):
+            if n == 200:
+                robot._trace.add("in", bytes(64))
+            plant.emergency = n > 200
+        robot.sim.vendor_hook = hook
+        with self.assertRaises(ScorbotError):
+            robot.vendor_home()
+        rows = self.events("motion_trace")
+        self.assertEqual([(r["joint"], r["kept"], len(r["packets"])) for r in rows], [("vendor_home", "last", 1)])
+
+    def test_a_failed_trace_write_cannot_replace_the_error_of_a_failed_home(self):
+        robot = self.robot()
+        robot._trace = PacketTrace()
+        robot.sim.vendor_hook = lambda n, p: setattr(p, "emergency", n > 200)
+        original = robot._record
+
+        def record(event, **fields):
+            if event == "motion_trace":
+                raise OSError("disk full")
+            return original(event, **fields)
+        with mock.patch.object(robot, "_record", side_effect=record):
+            with self.assertRaises(ScorbotError) as caught:         # not the OSError from the log write
+                robot.vendor_home()
+        self.check_failure(robot, caught.exception, vh.ERR_EMERGENCY, "emergency")
+
     def test_every_home_failed_row_carries_the_lag(self):
         late = self.robot()
         original = late._command

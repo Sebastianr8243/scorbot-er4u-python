@@ -404,7 +404,6 @@ class SimDriveTests(unittest.TestCase):
             try:
                 orders = [c[0] for c in robot._arm.robot.sim.commands]
                 self.assertIn(VENDOR_HOME_ORDER, orders)
-                self.assertNotIn([18, 1, 1], robot._arm.robot.sim.commands)     # the legacy Home
             finally:
                 robot.disconnect()
 

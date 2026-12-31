@@ -1,0 +1,1 @@
+- Removed: `Scorbot.home()`, the legacy Home (command order 18, `openScorbot/setHome.py`) that failed on the arm in October; `vendor_home()` is the only Home. The old Home's stop-and-try-again is gone with it: a stop during `vendor_home()` switches the motors off and latches a fault, so create a new `Scorbot`.

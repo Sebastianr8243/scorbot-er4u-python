@@ -16,7 +16,6 @@
  "get_joint_angles": "def(self) -> dict[str, float]",
  "get_state": "def(self, *, after_index: int | None = None) -> RobotState",
  "get_state_and_packet": "def(self, *, after_index: int | None = None) -> tuple[RobotState, bytes]",
- "home": "def(self, *, start_position_confirmed: bool = False)",
  "jog_joint": "def(self, joint: str, delta_degrees: float, *, speed: int = 10)",
  "move_gripper": "def(self, direction: str) -> GripperMove",
  "move_gripper_mm": "def(self, mm: int) -> GripperMove",
