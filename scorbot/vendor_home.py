@@ -28,7 +28,7 @@ from math import sqrt, trunc
 from .pacing import ID_RING, PLANNER_PERIOD_S
 from .vendor_profile import VendorProfile
 from .packet import PENDANT_ABORT
-from .state import COUNT_ZERO, ERROR_OFFSETS, signed_error_word
+from .state import COUNT_ZERO, ERROR_OFFSETS, IMPACT_DETECT_COUNTS, signed_error_word
 
 ZERO24 = COUNT_ZERO
 """Raw 24-bit reading of a count of zero (``scorbot.state.COUNT_ZERO``, the one definition)."""
@@ -218,8 +218,17 @@ class Reply:
     """The command's 32-bit result, signed (IN bytes 11-14): the ``57`` torque reading, the ``72`` version."""
     pendant_abort: bool = False
     errors: tuple = ()
-    """The six signed 16-bit error words (``scorbot.state.ERROR_OFFSETS``). Read for the impact message only;
-    nothing in the home decides on them."""
+    """The six signed 16-bit error words (``scorbot.state.ERROR_OFFSETS``). Moves and jogs check them
+    (``motion_problem``); nothing in the home decides on them."""
+
+    def motion_problem(self) -> str | None:
+        """Why a move or jog must end with error 201, or None: the impact flag, or an arm motor's error word
+        strictly above its ``ImpactDetect``, the DLL's own check (LEDGER PL98). The gripper may hold an object."""
+        if self.impact:
+            return f"impact flag {self.impact:#04x}"
+        over = [f"{name} {error}" for (name, limit), error in zip(list(IMPACT_DETECT_COUNTS.items())[:5], self.errors)
+                if abs(error) > limit]
+        return f"position error above ImpactDetect: {', '.join(over)} counts" if over else None
 
 
 @dataclass(frozen=True)

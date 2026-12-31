@@ -1,7 +1,6 @@
 """Vendor travel bounds, desk only: simulator only."""
 
 from dataclasses import replace
-from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -108,7 +107,7 @@ def test_vendor_move_target_outside_vendor_window(robot):
 def test_vendor_move_setpoint_enclimit():
     # Source reference angles accept this pose, but the elbow exceeds EncLimit.
     counts = (0, -16000, 20001, 0, 0)
-    first = SimpleNamespace(emergency=False, counts=counts)
+    first = vendor_move.vh.Reply(counts=(*counts, 0), switches=0, now=0.0)
     run = mock.Mock(reply=first, setp=[])
     run.send.return_value = iter(())
     run.cycle.return_value = iter(())

@@ -1,0 +1,1 @@
+- Joint moves and velocity jogs now stop with error 201 when an arm motor's position error passes 70 counts, the DLL's own limit (PL98). Before, a move whose motor was 500 counts off ended as a success. Not run on the arm.
