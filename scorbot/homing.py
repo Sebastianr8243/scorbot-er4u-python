@@ -189,13 +189,14 @@ class HomingMixin:
                 message = self._vendor_home_failure(source, exc)
                 self._latch_fault(message)
                 error = source.error
+                # Preserve the Home failure if writing diagnostics fails.
                 if source.replay is not None:
-                    # Preserve the Home failure if writing diagnostics fails.
                     with contextlib.suppress(Exception):
                         self._record("home_replay", method="vendor", **asdict(source.replay))
-                self._record("home_failed", method="vendor", error=message,
-                             code=getattr(error, "code", None), axis=getattr(error, "axis", None),
-                             messages=source.messages, lag_first=source.lag_first, lag_max=source.lag_max)
+                with contextlib.suppress(Exception):
+                    self._record("home_failed", method="vendor", error=message,
+                                 code=getattr(error, "code", None), axis=getattr(error, "axis", None),
+                                 messages=source.messages, lag_first=source.lag_first, lag_max=source.lag_max)
                 raise ScorbotError(message) from exc
             except BaseException:
                 if trace is not None:
