@@ -427,6 +427,21 @@ class FailureTests(Case):
         self.assertIn(f"error {vh.ERR_TIMEOUT}", str(error), str(error))
         self.assertFalse(robot._homed)
 
+    def test_a_failed_home_failed_row_cannot_replace_the_error_of_the_home(self):
+        robot = self.robot()
+        robot.sim.vendor_hook = lambda n, p: setattr(p, "emergency", n > 200)
+        original = robot._record
+
+        def record(event, **fields):
+            if event == "home_failed":
+                raise OSError("disk full")
+            return original(event, **fields)
+        with mock.patch.object(robot, "_record", side_effect=record):
+            with self.assertRaisesRegex(ScorbotError, "emergency"):       # not the OSError from the log write
+                robot.vendor_home()
+        self.assertIn("emergency", robot._fault)
+        self.assertEqual(robot.sim.commands[-1], [16, 1, 1])              # motors off
+
     def test_the_failure_message_names_the_axis(self):
         robot, error = self.fail(plant=Plant(gain=-0.1))
         self.assertIn("shoulder", str(error))

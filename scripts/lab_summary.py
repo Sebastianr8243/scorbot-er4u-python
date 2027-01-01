@@ -5,13 +5,9 @@
     python scripts/lab_summary.py logs/lab-<UTC time>/lab-day.jsonl --sheet   # an old lab-day index: steps and velocity jogs too
 
 Reads scripts/arm.py run logs (Home, jog steps and streams, through the same report as arm.py --report),
-record_raw_state records, the records of the removed policy_loop (#290), and the jog and stream records of
-the removed bench_joint and bench_stream that older lab logs hold (it tells them apart itself)
-and reuses the reviewers in review_lab_logs.py. Per jog it says which way the counts went for a
-positive request, how many counts came back per commanded degree against the vendor prior, and
-(with --phone joint=degrees, the angle change you read off the phone level) counts per measured degree.
-It never opens USB. A line here is a lead for you to check against what you saw, never a safety or
-calibration verdict. Exit 1 if any file has a problem.
+record_raw_state records, and the records of the removed policy_loop (#290), and reuses the idle reviewer
+in review_lab_logs.py. It never opens USB. A line here is a lead for you to check against what you saw,
+never a safety or calibration verdict. Exit 1 if any file has a problem.
 """
 
 import argparse
@@ -28,20 +24,14 @@ from scorbot.nominal import VENDOR_COUNTS_PER_DEGREE
 from scorbot.pendant import decode_pendant
 from scorbot.review import arm_run_report, format_home_run_report, read_rows
 
-MOVED_COUNTS = 5            # a joint that changed by fewer counts than this did not move
-SCALE_WARN_RATIO = 0.5      # observed / prior outside [0.5, 2] gets a flag
 ARM_EVENTS = {"home_led_check", "home_start", "jog_step", "stream_start", "session_end"}   # rows an arm.py run log holds
 
 
 def kind_of(rows):
     session = next((r for r in rows if r.get("type") == "session"), {})
     types = {r.get("type") for r in rows}
-    if session.get("procedure") == "stream_trial":
-        return "stream"
     if session.get("procedure") == "policy_run":
         return "policy"
-    if "motion_preview" in types:
-        return "bench"
     if "sample" in types:
         return "idle"
     if ARM_EVENTS & {r.get("event") for r in rows}:
@@ -56,32 +46,6 @@ def arm_report(rows):
     text = format_home_run_report(report).splitlines()
     return [f"ARM run (scripts/arm.py): {report['verdict']}"] + [f"  {line}" for line in text
                                                                  if line not in failing], failing
-
-
-def bench_lines(report, phone):
-    joint, delta = report["joint"], report["requested_delta_deg"]
-    moved = report["count_deltas"].get(joint)
-    if moved is None or not delta:
-        return [f"  {joint}: no before/after counts in the log"]
-    observed = moved["observed"]
-    if abs(observed) < MOVED_COUNTS:
-        lines = [f"  {joint}: asked {delta:+g} deg, counts changed by {observed:+d}: it did not move"]
-    else:
-        way = "UP" if observed * delta > 0 else "DOWN"
-        per_deg = abs(observed) / abs(delta)
-        prior = VENDOR_COUNTS_PER_DEGREE[joint].value
-        flag = "" if SCALE_WARN_RATIO <= per_deg / prior <= 1 / SCALE_WARN_RATIO else "  <-- far from the prior"
-        lines = [f"  {joint}: asked {delta:+g} deg, counts went {way} by {abs(observed)} "
-                 f"(+ request = counts {way})",
-                 f"    {per_deg:.1f} counts per commanded degree; vendor prior {prior:.1f}{flag}"]
-        if joint in phone and phone[joint]:
-            lines.append(f"    {abs(observed) / abs(phone[joint]):.1f} counts per degree you measured "
-                         f"({phone[joint]:+g} deg on the phone)")
-    others = {m: d["observed"] for m, d in report["count_deltas"].items()
-              if m != joint and abs(d["observed"]) >= MOVED_COUNTS}
-    if others:
-        lines.append("    other joints also changed: " + ", ".join(f"{m} {c:+d}" for m, c in others.items()))
-    return lines
 
 
 def policy_report(path, rows):
@@ -159,14 +123,6 @@ def summarize(path, phone):
         rest = report["count_range_at_rest"]
         lines = [f"{name}  IDLE  {report['samples']} samples; counts moved at rest by up to "
                  f"{max(rest.values(), default=0)} (should be about 0)"]
-    elif kind == "bench":
-        report = review.review_bench(path)
-        lines = [f"{name}  JOG {report['joint']}"] + bench_lines(report, phone)
-    elif kind == "stream":
-        report = review.review_stream(path)
-        res = report["result"]
-        lines = [f"{name}  STREAM {report['motor']} {report['requested_delta_deg']:+g} deg, out and back: "
-                 f"{'passed' if res.get('passed') else 'DID NOT PASS'}"]
     elif kind == "arm":
         lines, problems = arm_report(rows)
         lines[0] = f"{name}  {lines[0]}"
@@ -179,9 +135,6 @@ def summarize(path, phone):
     else:
         lines = [f"{name}  not a record this tool knows"]
         report = {"problems": ["unknown record type"]}
-    seen = (report.get("operator_observation") or {}).get("direction_and_displacement")
-    if seen:
-        lines.append(f"  you saw: {seen}")
     lines.extend(pendant_events(rows))
     lines.extend(f"  PROBLEM: {problem}" for problem in report["problems"])
     return lines, report["problems"]

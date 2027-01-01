@@ -1,0 +1,1 @@
+- Removed: `scripts/build_calibration_csv.py` and the reviewers of the old guided-session, bench, stream-trial and gripper-trial logs, because nothing writes those logs any more. Idle logs and `arm.py` logs are still reviewed; fill the calibration CSV by hand (`docs/lab/PHYSICAL_CALIBRATION.md`).
