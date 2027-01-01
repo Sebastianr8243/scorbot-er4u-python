@@ -1,0 +1,1 @@
+- Pull requests now run the test suite once, on Windows, instead of about three times. Linux still lints and checks that every test loads, and runs its full suites after each merge to main, so a failure only Linux sees appears after the merge.

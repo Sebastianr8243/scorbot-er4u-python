@@ -66,6 +66,9 @@ jobs:
       # Python 3.12+ can trace through sys.monitoring: coverage then costs almost nothing.
       COVERAGE_CORE: sysmon
       CODE: ${{ needs.changes.outputs.code }}
+      # A pull request runs the suite once, on the lab PC's OS (the required check). Linux, and the suite
+      # under plain unittest, run it in full after the merge to main and on manual runs.
+      SUITE: ${{ needs.changes.outputs.code == 'true' && (matrix.os == 'windows-latest' || github.event_name != 'pull_request') }}
       DOCS_CELL: ${{ matrix.os == 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
@@ -97,32 +100,33 @@ jobs:
       # tests/ is the lab-visit gate; tests_extra/ is everything off the first-trial path.
       # CI runs both so the extras do not rot.
       - name: Tests in parallel with coverage (pytest runs the unittest suite)
-        if: env.CODE == 'true'
+        if: env.SUITE == 'true'
         run: |
           python -m coverage run -m pytest tests tests_extra
           python -m coverage combine
       - name: Coverage summary
-        if: always() && env.CODE == 'true'
+        if: always() && env.SUITE == 'true'
         run: |
           echo "### Coverage — ${{ matrix.os }}, Python ${{ matrix.python-version }}" >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
           python -m coverage report
-      # The lab PC runs `python -m unittest discover -s tests` (setup_windows.ps1), with no
-      # conftest, so tests/ runs for real. tests_extra/ already ran under pytest above; here it
-      # only has to import and load without pytest (a broken import would otherwise hide as a
-      # _FailedTest until run).
-      - name: Plain unittest still works
+      # The lab PC runs `python -m unittest discover -s tests` (setup_windows.ps1), with no conftest. Both
+      # folders must import and load without pytest (a broken import hides as a _FailedTest until run).
+      - name: Tests load under plain unittest
         if: env.CODE == 'true' && matrix.os == 'ubuntu-latest'
         run: |
-          python -m unittest discover -s tests
           python - <<'EOF'
           import unittest
-          loader = unittest.TestLoader()
           def walk(suite):
               for item in suite:
                   yield from walk(item) if isinstance(item, unittest.TestSuite) else [item]
-          tests = list(walk(loader.discover("tests_extra")))
-          broken = [t.id() for t in tests if isinstance(t, unittest.loader._FailedTest)]
-          assert tests and not broken and not loader.errors, (broken, loader.errors)
-          print(f"tests_extra: {len(tests)} tests load under plain unittest")
+          for folder in ("tests", "tests_extra"):
+              loader = unittest.TestLoader()
+              tests = list(walk(loader.discover(folder)))
+              broken = [t.id() for t in tests if isinstance(t, unittest.loader._FailedTest)]
+              assert tests and not broken and not loader.errors, (folder, broken, loader.errors)
+              print(f"{folder}: {len(tests)} tests load under plain unittest")
           EOF
+      - name: Plain unittest runs tests/
+        if: env.SUITE == 'true' && matrix.os == 'ubuntu-latest'
+        run: python -m unittest discover -s tests
