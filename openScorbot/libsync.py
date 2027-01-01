@@ -232,11 +232,13 @@ def send_wait(b_1,epout,epin,buffer):
 		b_1 = libdef.countByte1(b_1)
 		cadena = cadena.format(libdef.f_byte(b_1))
 		libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+		_note_version(buffer)
 
 	cadena = libhex.mov_comm(1)
 	b_1 = libdef.countByte1(b_1)
 	cadena = cadena.format(libdef.f_byte(b_1))
 	libdef.set_msg(cadena, epout, epin, buffer, WRITE, READ)
+	_note_version(buffer)
 	return b_1
 
 # The controller version: IN bytes 11-14 of the 72 Get Version reply (command echo in byte 1), as the

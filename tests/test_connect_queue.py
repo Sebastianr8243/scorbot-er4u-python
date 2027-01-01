@@ -167,7 +167,7 @@ def test_home_refuses_backlog_at_worker_handoff(connected, lag):
     assert state.enabled and state.fault is None
 
 
-@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 14), (None, {}, 0), (14, {"controller_version": 9}, 9)])
+@pytest.mark.parametrize(("read_version", "override", "expected"), [(14, {}, 14), (None, {"controller_version": 14}, 14), (14, {"controller_version": 9}, 9)])
 def test_home_uses_the_controller_version(read_version, override, expected):
     with SimulatedScorbot() as robot:
         robot.enable()
@@ -178,3 +178,16 @@ def test_home_uses_the_controller_version(read_version, override, expected):
         home = next(command for command in robot.sim.commands if command[0] == VENDOR_HOME_ORDER)
         assert home[1].version == start.kwargs["controller_version"] == expected
         assert start.kwargs.get("controller_version_read", "missing") == read_version
+
+
+def test_home_refuses_to_guess_an_unread_controller_version():
+    with SimulatedScorbot() as robot:
+        robot.enable()
+        assert robot.controller_version == 14    # the simulator answers like the lab arm
+        robot.controller_version = None
+        before = list(robot.sim.commands)
+        with pytest.raises(ScorbotError, match="controller version"):
+            robot.vendor_home()
+        assert robot.sim.commands == before
+        state = robot.get_state()
+        assert state.enabled and state.fault is None
