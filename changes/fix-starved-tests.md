@@ -1,0 +1,1 @@
+- Tests: on macOS the simulated USB worker could starve the test thread, so `test_vendor_move.py` took minutes or timed out. The worker now really yields between messages.

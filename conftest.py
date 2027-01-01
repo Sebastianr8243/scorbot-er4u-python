@@ -63,7 +63,8 @@ def _cache_config_reads():
 
         def read(a, b, data=data):
             if threading.current_thread() is not threading.main_thread():
-                real_sleep(0)   # only worker threads need the yield; it is costly under full load
+                real_sleep(1e-5)   # only worker threads; sleep(0) is no real yield on macOS, and the worker
+                                   # starved the test (2 s became minutes)
             return copy.deepcopy(data[a][b])
 
         read.cached_for_tests = True
