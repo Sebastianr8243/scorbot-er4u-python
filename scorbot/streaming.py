@@ -29,7 +29,7 @@ from .pacing import ID_RING, MAX_TRUSTED_LAG, MOTION_BUFFERS, PLANNER_PERIOD_S, 
 from .state import (COUNT_MAX, COUNT_MIN, IMPACT_DETECT_COUNTS, collision_motors, decode_state, signed_error_word,
                     teach_mode_after)
 from .vendor_profile import MANUAL_ACCEL_FRACTION, MANUAL_JERK_FRACTION, VendorProfile
-from .vendor_home import decode_reply
+from .vendor_home import REPLAY_JUMP, decode_reply
 
 MOTORS = limits.ARM_MOTORS
 WRIST_STREAM_MOTORS = MOTORS + limits.WRIST_MOTORS   # a wrist stream: setpoint order
@@ -421,6 +421,8 @@ class Stream:
         self._next_step_time = None
         self._last_reply_time = time.monotonic()
         self._last_echo = None
+        self._newest_echo = None
+        self.replayed = False           # the worker then stops on the measured counts, not the last setpoint
         self._lag = 0
         self.fault_reported = False     # True once the session has latched this stream's fault
         self.report_lock = threading.Lock()   # the worker and _end_stream both report
@@ -466,6 +468,10 @@ class Stream:
             else:
                 self.request_stop(f"exception in the caller's with block: {kind.__name__}")
                 self.stop()
+
+    def note_echo(self, reply: bytes) -> None:
+        """The worker's last reply before the stream's opening CLEAR, so a replay on the first reply shows."""
+        self._newest_echo = reply[0] or None
 
     def source(self, reply: bytes, sent_id: int | None = None):
         """Called by the worker once per period with the last reply and the ID it answers. Never raises.
@@ -541,9 +547,18 @@ class Stream:
                                f"(reply timeout {self.core.reply_timeout_s:g} s)")
             # vendor_home.decode_reply / Reply.echo decodes IN byte 0, the echoed
             # message ID on pacing.ID_RING's 1..255 ring (255 -> 1 advances too).
-            echo = decode_reply(reply, now).echo
+            echo, replayed = decode_reply(reply, now).echo, False
             if 1 <= echo <= ID_RING and echo != self._last_echo:
                 self._last_echo, self._last_reply_time = echo, now
+                # An echo well behind the newest one means the controller is re-running old setpoints (PL140, PL142:
+                # 47 to 49 messages, under MAX_TRUSTED_LAG). A smaller step back must not move the newest echo.
+                back = 0 if self._newest_echo is None else (self._newest_echo - echo) % ID_RING
+                if not 0 < back <= ID_RING // 2:
+                    self._newest_echo = echo
+                elif back >= REPLAY_JUMP:
+                    replayed = True
+                    self.core.fail(f"the controller is re-running old messages: its echo went back {back}, "
+                                   f"from {self._newest_echo} to {echo}")
             state = decode_state(reply, connected=True, enabled=None, homed=True, fault=None)
             # A stream starts in Auto; the first teach-on reply ends it through the normal stop path.
             if teach_mode_after(False, reply):
@@ -566,6 +581,7 @@ class Stream:
                         "its low word gives: a corrupt reply, or the motor is past the reach from home; "
                         "no setpoint sent")
                     return (STOP,)
+            self.replayed = self.replayed or replayed    # only now are this reply's counts known to be sound
             errors = {m: signed_error_word(state.controller_error_counts[m]) for m in self.core.motors}
             emergency = self._use_emergency_bit and bool(reply[2] & 1)
             # An unreadable echo keeps the previous lag, as vendor_move.run_move does.

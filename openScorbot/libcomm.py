@@ -506,6 +506,9 @@ def stream_targets(b_1, epout, epin, buffer, cola_read, cola_orden, source, pace
 	last_reply = buffer[:]
 	exchange = _Exchange(b_1, epout, epin, buffer)
 	epout = epin = exchange
+	note_echo = getattr(source, "note_echo", None)	# the echo before the opening CLEAR: a replay can follow it (PL142)
+	if note_echo is not None:
+		note_echo(bytes(buffer))
 	try:
 		[b_1, buffer, media] = libdef.openMov(b_1, media , epout, epin, buffer, write, read)
 	except Exception as exc:
@@ -546,8 +549,11 @@ def stream_targets(b_1, epout, epin, buffer, cola_read, cola_orden, source, pace
 		try:
 			if stopped or signal_out == '':
 				if getattr(getattr(source, "core", None), "fault", None):
-					# A stale/late reply must not move the streamed setpoint backwards.
-					hold = exchange.last_hold or libdef.get_hold(buffer)
+					# A stale/late reply must not move the streamed setpoint backwards. In a replay the arm is
+					# following old setpoints, so the newest one is not where it is: hold the reply's counts (PL125).
+					replayed = getattr(source, "replayed", False)
+					hold = (not replayed and exchange.last_hold) or libdef.get_hold(buffer)
+					exchange.last_hold = hold	# what the USB-error stop below holds if this stop's first write fails
 					source._hold_after_fault(bytes.fromhex(hold))
 					[b_1, buffer, media] = libdef._stop_with_hold(b_1, media, hold, exchange, exchange, buffer, write, read)
 					if on_fault_hold is not None:

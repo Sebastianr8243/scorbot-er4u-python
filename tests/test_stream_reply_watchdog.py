@@ -96,6 +96,32 @@ class ReplyWatchdogTests(unittest.TestCase):
         self.assertEqual(self.reply(8, 0.101), ("stop",))
         self.assert_fault()
 
+    def test_an_echo_that_jumps_back_is_a_replay_and_faults(self):
+        for first, then in ((100, (55,)), (10, (220,)), (100, (80,)), (100, (85, 70))):   # 45, 45 over the wrap, 20, 30 in two
+            with self.subTest(first=first, then=then):
+                self.setUp()
+                self.assertEqual(self.reply(first, 0.0)[0], "send")
+                for echo in then[:-1]:
+                    self.assertEqual(self.reply(echo, 0.01)[0], "send")
+                self.assertEqual(self.reply(then[-1], 0.02), ("stop",))
+                self.assertEqual(self.core.state, "faulted")
+                self.assertIn("re-running old messages", self.core.fault)
+                self.assertIn(self.core.fault, self.robot._fault)
+                self.assertEqual(self.robot._commands.get_nowait(), [16, 1, 1])
+
+    def test_a_corrupt_reply_in_a_replay_is_not_the_stop_hold(self):
+        self.reply(100, 0.0)
+        packet = bytearray(encode_packet(self.counts))
+        packet[0] = 53
+        packet[21] ^= 1                          # the base count's top byte: 65536 counts off
+        self.assertEqual(self.stream.source(bytes(packet)), ("stop",))
+        self.assertFalse(self.stream.replayed)   # the worker then holds the last setpoint it sent
+
+    def test_a_small_step_back_an_unreadable_echo_and_the_wrap_are_not_a_replay(self):
+        for age, echo in enumerate((254, 255, 1, 2, 0, 3, 240, 4, 54)):   # 240 is 18 back from 3
+            self.assertEqual(self.reply(echo, age / 100)[0], "send")
+        self.assertIsNone(self.robot._fault)
+
     def test_fault_hold_survives_collection_and_ignores_measured_idle_holds(self):
         self.reply(7, 0.0)
         self.reply(8, 0.6)
