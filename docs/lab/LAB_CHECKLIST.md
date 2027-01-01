@@ -27,7 +27,7 @@ Driver package notes (`Driver/ERUSB.inf`, `ERUSB.sys` from private repo, desk-re
 1. Red stop within reach, base secured, arm path clear, jaws empty.
 2. `probe --transport auto --online --reads 200 --log logs\probe-reads.jsonl` (connect pulses motors briefly; stay clear). Expect ~16 to 25 ms gaps and `None` count 0 (non-zero means missing echoed ID).
 3. If probe passes, run in order with operator at red stop (stop on first FAIL; unverified until logged):
-   1. Home: `& $vpy scripts\arm.py --transport device_file` (LED check, type `HOME`), then `& $vpy scripts\arm.py --report logs\<run>.jsonl` (PASS/FAIL; lag 45-50 warns of little margin before ~51 drop).
+   1. Home: `& $vpy scripts\arm.py --transport device_file` (LED check, press Enter), then `& $vpy scripts\arm.py --report logs\<run>.jsonl` (PASS/FAIL; lag 45-50 warns of little margin before ~51 drop).
    2. Jog: `& $vpy scripts\arm.py --transport device_file --jog`, then `--report` (one line per `jog_step`: expected/measured counts per motor and `ok`).
    3. Direction check: keep the vendor model (no measuring); note on the [record sheet](LAB_RECORD_SHEET.md) whether +1 degree matches the vendor model for each joint.
    4. Home 3 more times; log each lag max.
@@ -76,7 +76,7 @@ Run `scorbot.transport.probe`, section 3 order, then `& $vpy scripts\lab_summary
 | T | Timeout before Stack 2 connect: `python scripts/read_timeout_check.py --online` (no motion) | Since 2026-11-12: `FINDING` line, exit 4 (returns at once; PL30/PL31 ~5 s wait did not hold). Run probe next | Hang or multi-second block: no Stack 2 motion; log time. "answered": retry T once; second answer = unasked controller packet, log and stop |
 | P | Stack 2 probe, 200 reads (connect pulses motors) | 200 of 200 reads; median gap 14 to 25 ms; no `None` echo; worst lag <= 60; `repeats` <= 4 (old 10-in-a-row gripper stop withdrawn #72, PL27). Expect `repeats` ~1/4 of replies and lag climbing to ~46 then dropping (seen 2026-10-06, PL06, PL07). Log both | Pacing/echo mismatch; log and stop |
 | X | Hand-over: after H, Stack 1 `by 20 0 0` (go), close Stack 1, run P with `--log` (probe sends no motion) | After the Stack 2 handshake, some joint still reads hundreds of counts from 0 (`5A` kept the vendor zero) | All counts near 0: reset re-zeroes, losing vendor Home; log counts |
-| G | After H, S, T, P pass + go, jaws empty: `python scripts/arm.py --transport device_file --jog` (vendor Home, then base, shoulder, elbow +1 degree and back, Enter each) | Home passes; 3 gripper drives stall within 120 replies; joints within ~2 degrees of H tape marks (eye/phone level). Log 3 gripper travels (sets per-arm minimum stroke, PL29) | Note error number. 574 ("did not stall within the vendor's gripper budget") = slower gripper: stop, do not raise limit. Off mark = wrong zero: no streaming |
+| G | After H, S, T, P pass + go, jaws empty: `python scripts/arm.py --transport device_file --jog` (vendor Home, then base, shoulder, elbow +1 degree and back, Enter each) | Home passes; the gripper visibly opens and closes fully (Home gives no error for a slow gripper: like the vendor's it carries on and zeroes where it is); joints within ~2 degrees of H tape marks (eye/phone level). Log 3 gripper travels (sets per-arm minimum stroke, PL29) | Note error number. Gripper still moving when its drive ends = wrong gripper zero: stop, do not raise the limit. Off mark = wrong zero: no streaming |
 
 ## 3c. Numbers to write down for LeRobot
 
