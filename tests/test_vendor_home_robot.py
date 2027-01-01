@@ -126,7 +126,7 @@ class RunTests(Case):
 
     def test_the_whole_command_stream_is_the_vendors(self):
         robot = self.robot()
-        robot.vendor_home()
+        robot.vendor_home(controller_version=0)           # the recording is of a version 0 controller
         packets = robot.sim.vendor_packets
         fixture = json.loads((Path(__file__).parent / "fixtures" / "vendor_home_trace05.json").read_text(encoding="utf-8"))
         items = [[p[4], p[5], int.from_bytes(p[6:8], "little"), int.from_bytes(p[8:12], "little", signed=True)]
@@ -145,7 +145,7 @@ class RunTests(Case):
         robot.vendor_home(controller_version=9)
         self.assertEqual(self.events("home_start")[0]["controller_version"], 9)
         robot2 = self.robot()
-        robot2.vendor_home()
+        robot2.vendor_home(controller_version=0)
         self.assertNotEqual(len(robot.sim.vendor_packets), len(robot2.sim.vendor_packets))
 
     def test_the_packet_trace_is_recorded_under_its_own_label(self):

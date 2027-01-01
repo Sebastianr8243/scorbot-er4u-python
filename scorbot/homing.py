@@ -59,7 +59,7 @@ class HomingMixin:
         recording were a model, so **the controller's acceptance is unverified**. The axis time
         limits and the emergency and impact checks follow the vendor homing trace. Types 14 and
         15 use stall and distance to end coarse search passes. Home uses the version read at
-        connect when no override is passed, falling back to 0 if the version is unavailable.
+        connect when no override is passed, and is refused, with nothing sent, if none was read.
 
         Needs: motors enabled, no stream, switch bits below 32 and a readable echo within
         ``HOME_START_MAX_LAG`` messages. The red physical stop is the
@@ -99,7 +99,11 @@ class HomingMixin:
             if controller_version is None:
                 controller_version = self.controller_version
             if controller_version is None:
-                controller_version = 0
+                # Home ends differently on controllers above version 8 (PL127): a guess can run the wrong steps.
+                message = ("Vendor Home refused: the controller version was not read at connect; "
+                           "disconnect and connect again")
+                self._record("home_refused", method="vendor", error=message, state=asdict(before))
+                raise ScorbotError(message)
             previous_home = self._homed, self._gripper_homed, self._home_counts
             self._homed = False
             self._gripper_homed = False

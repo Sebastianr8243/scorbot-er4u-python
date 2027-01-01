@@ -537,6 +537,7 @@ class SimulatedScorbot(Scorbot):
         self.sim._gripper_increments = self._gripper_plan
         self.sim._stop_event = self._stop_event
         self._device = "simulated-controller"
+        self.controller_version = 14   # the lab arm's
         self._input = self.sim
         self._command_thread = threading.Thread(
             target=self.sim.worker, args=(self._commands, self._results),

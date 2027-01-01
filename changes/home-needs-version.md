@@ -1,0 +1,1 @@
+- Vendor Home is refused, with nothing sent, when the controller version was not read at connect. Before, it guessed version 0 and could run the wrong ending steps on a version 14 controller. Connect also looks for a later version reply; the bytes sent are unchanged. The simulator now reports version 14, like the lab arm. Not run on the arm.

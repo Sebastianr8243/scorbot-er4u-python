@@ -63,7 +63,7 @@ class ControllerVersionTests(unittest.TestCase):
 
     def test_a_late_72_reply_is_still_the_version(self):
         """Lab replies ran up to about 50 messages behind; the DLL reads the version whenever it arrives (PL123)."""
-        for late in (0, 1, 6, 7, 8, 9, 20, 50):
+        for late in (0, 1, 6, 7, 8, 9, 20, 50, 89, 90):
             with self.subTest(late=late):
                 self.assertEqual(self.connect(LateArm(14, late)), 14)
 

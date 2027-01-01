@@ -1,10 +1,12 @@
 """PolicyArm.connect homes with the vendor Home, and only after the three confirmations (simulator, no arm)."""
 
+from functools import partial
 from importlib.util import find_spec
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from scorbot import SimulatedScorbot, vendor_home as vh
 from scorbot.policy_arm import PolicyArm
@@ -51,7 +53,9 @@ class PolicyArmVendorHomeTests(unittest.TestCase):
     def test_the_home_packets_are_the_vendor_dlls_recorded_sequence(self):
         robot = self.robot()
         arm = PolicyArm(robot)
-        arm.connect()
+        # The recording is of a version 0 controller; the simulator reports the lab arm's 14.
+        with mock.patch.object(robot, "vendor_home", partial(robot.vendor_home, controller_version=0)):
+            arm.connect()
         self.addCleanup(arm.close)
         # Same reduction as tests/test_vendor_home_robot.py: order, motor, word, value; NOPs dropped, repeats collapsed.
         items = [[p[4], p[5], int.from_bytes(p[6:8], "little"), int.from_bytes(p[8:12], "little", signed=True)]
