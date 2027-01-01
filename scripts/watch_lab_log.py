@@ -191,8 +191,8 @@ class RunView:
             lines += ["", f"home switch bits {bits:#07b}  set: {', '.join(active) or 'none'}"
                           "  (legacy decode; polarity unverified)"]
             if bits & ~KNOWN_SWITCH_MASK:
-                lines.append(f"!!! byte 5 = {bits} has a bit >= 32; legacy homing misreads the "
-                             "switches. Do not home.")
+                lines.append(f"!!! byte 5 = {bits} has a bit >= 32, which is no known "
+                             "home switch. Do not home.")
         return lines
 
 

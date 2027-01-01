@@ -31,7 +31,6 @@ Every OUT message reaches the wire through one of two writers: the legacy worker
 | Gripper after a vendor Home: `4F 20 53`, `4C 20 00`, `42 20 01`, 40 `0D` with only the gripper slot ramping (S-curve to `RangeEnc` or 0), `73 20`, `42 20 00`; arm slots hold the measured counts; nothing when already there | `vendor_gripper.vendor_gripper` through `vendor_home_source` (order 23) | vendor | `OpenGripper`/`CloseGripper` after a finished Home: `JawMetric` `0x10018898`, one-axis move `0x1000d396` (PL46, PL48) | PL51, PL61: the same commands, 0D count within 1, every setpoint within 8 counts of the lab DLL on the fake (`tests/fixtures/dll_lab_gripper.json`, `tests/test_vendor_gripper.py`). Slots 6 and 7 **differ**: 0 from the DLL, raw `0x800001` from `encode_out` (PL62). Whether the jaw arrives before `73 20` is **unverified** |
 | Vendor Home: `47`; `4F <mask> 54/53/48`; `4C <mask>`; `4D <mask>` + drive value; `48 <mask>` value 0; `42 20 00/01`; `73 20`; every message with the 8-slot setpoint table, slots 6 and 7 raw `0x800001` | `vendor_home.encode_out` (order 22) | vendor | `Home('A')`, per-axis routine `0x1000826d`, drive `0x100072c9`, `48` `0x1000758e`; masks `01`..`20`, `3F`, `FF` | PL10: the same 330 non-`0D` commands as the lab DLL on the fake (`tests/fixtures/vendor_home_trace05.json`) |
 | Vendor Home stop on a fault: `47`, `4D 0` to every motor, two cycles, setpoints held, `4F FF 53` | `vendor_home` abort path | ours | modelled on the vendor stall stop (PL22) and `Stop('A')`; the vendor raises no such fault | **unverified**: not in the trace (the trace has no faults) |
-| Legacy home (order 18) | `openScorbot/setHome.py` | legacy | upstream homing; never sends `48` | `VENDOR_DLL_PROTOCOL.md` section 13 |
 
 ## 2. Constants
 
@@ -92,7 +91,7 @@ Keys are `module.NAME` relative to `scorbot/`. One row may list several constant
 | `state.PACKET_MIN_LENGTH` | 49 | ours | derived: the last field decoded ends at byte 48 | n/a |
 | `state.COUNT_ZERO` | 0x7FFFFF | vendor | count = raw24 - 0x7FFFFF, the DLL's count decoder (`0x10006c17`, `0x1000b130`) | `VENDOR_DLL_PROTOCOL.md` sections 3 and 6 |
 | `state.COUNT_MIN`, `state.COUNT_MAX` | -0x7FFFFF, 0x800000 | ours | derived: raw 0x000000 and 0xFFFFFF under `COUNT_ZERO` | `VENDOR_DLL_PROTOCOL.md` section 6 |
-| `state.HOME_SWITCH_BITS` | 1, 2, 4, 8, 16 | legacy | `libdef.get_switch`; byte 5 bit N in the DLL, order confirmed by the ULPGC thesis | `VENDOR_DLL_PROTOCOL.md` section 6; `ULPGC_THESIS_FINDINGS.md` |
+| `state.HOME_SWITCH_BITS` | 1, 2, 4, 8, 16 | legacy | the removed `libdef.get_switch`; byte 5 bit N in the DLL, order confirmed by the ULPGC thesis | `VENDOR_DLL_PROTOCOL.md` section 6; `ULPGC_THESIS_FINDINGS.md` |
 | `state.COLLISION_OFFSET` | 59 | vendor | impact byte (`0x1000b270`) | `VENDOR_DLL_PROTOCOL.md` section 6 |
 | `state.DIGITAL_INPUT_OFFSET` | 6 | vendor | digital input word, returned by `GetDigitalInputs` (`0x10019631`) | `LEDGER.md` PL65, PL69 |
 | `state.ANALOG_INPUT_OFFSETS` | 7, 8, 9, 10 | vendor | four analog inputs, returned by `GetAnalogInput` (`0x100199fc`) | `LEDGER.md` PL65, PL69 |
@@ -241,9 +240,9 @@ None of these reach the controller.
 
 | Constant | Value | Tag | Source, or why it is ours | Backed by |
 |---|---|---|---|---|
-| `simulated._EXIT`, `simulated._MOTORS_OFF`, `simulated._MOTORS_ON`, `simulated._HOME`, `simulated._JOG_ORDERS`, `simulated._GRIPPER_OPEN`, `simulated._GRIPPER_CLOSE` | 528, 16, 17, 18, 4-13, 14, 15 | legacy | the legacy worker's order codes (`conf.py EXIT`, `libcomm.execute`, in `43b03b1`) | n/a |
+| `simulated._EXIT`, `simulated._MOTORS_OFF`, `simulated._MOTORS_ON`, `simulated._JOG_ORDERS`, `simulated._GRIPPER_OPEN`, `simulated._GRIPPER_CLOSE` | 528, 16, 17, 4-13, 14, 15 | legacy | the legacy worker's order codes (`conf.py EXIT`, `libcomm.execute`, in `43b03b1`) | n/a |
 | `simulated.MIN_COUNT`, `simulated.MAX_COUNT` | -0x7FFFFF, 0x800000 | ours | `state.COUNT_MIN`/`COUNT_MAX`: the fake reports the controller's whole 24-bit range (65535, the old decode's range, until 2026-11-04) | `VENDOR_DLL_PROTOCOL.md` section 6 |
-| `simulated._ERROR_UNKNOWN_ORDER`, `simulated._ERROR_INJECTED`, `simulated._ERROR_COUNT_RANGE`, `simulated._ERROR_MOTORS_OFF`, `simulated._ERROR_HOME_SEARCH`, `simulated._ERROR_NO_SETTLE`, `simulated._STOPPED` | 1, 3, 4, 5, 2, 2, 14 | ours | result codes the simulator puts in the result queue, matching what the worker reports | n/a |
+| `simulated._ERROR_UNKNOWN_ORDER`, `simulated._ERROR_INJECTED`, `simulated._ERROR_COUNT_RANGE`, `simulated._ERROR_MOTORS_OFF`, `simulated._ERROR_NO_SETTLE`, `simulated._STOPPED` | 1, 3, 4, 5, 2, 14 | ours | result codes the simulator puts in the result queue, matching what the worker reports | n/a |
 | `simulated.FAULT_KINDS`, `simulated.ARM_MOTORS`, `simulated.REHEARSAL_PROFILE` | names, profile | ours | simulator set-up | n/a |
 | `faults.REFUSED_STEPS`, `faults.STOPPED_STEPS`, `faults.FAULT_STEPS`, `faults.STEPS`, `faults._PREFIXES`, `faults._LEADING_CODE_RE`, `faults._CODE_RULES`, `faults._RULES`, `faults._UNKNOWN` | text | ours | error guidance `scripts/arm.py` prints (moved from `scorbot/lab/`, removed 2026-12) | n/a |
 | `review.QUEUE_DROP_LAG`, `review.LAG_WARNING_MIN`, `review.CLEAR_GAP_LIMIT_MS` | 51, 45, 20 ms | ours | `arm.py --report` limits: queue drop seen on the arm at about 51, a warning band below it, the write-after-CLEAR gap (host clock ticks every 15.6 ms) | PL126, PL129 |
@@ -252,7 +251,7 @@ None of these reach the controller.
 
 ## 3. Corrections found while tagging
 
-- **Order 21 (stream) and order 22 (vendor Home) are ours, not legacy.** Both were added to `openScorbot/libcomm.py` by this project (`f4b0613`, `68fe9f1`), as was `STOPPED = 14` (`2612bd1`). None is a wire byte: they are codes on the worker's own queue. `MAX_ERROR = 40` is genuinely legacy (`43b03b1`).
+- **Order 21 (stream) and order 22 (vendor Home) are ours, not legacy.** Both were added to `openScorbot/libcomm.py` by this project (`f4b0613`, `68fe9f1`), as was `STOPPED = 14` (`2612bd1`). None is a wire byte: they are codes on the worker's own queue. `MAX_ERROR = 40`, removed with the legacy Home, was genuinely legacy (`43b03b1`).
 - **The motors-off gap is closed, shutdown is not.** `DESK_BYTE_CHECK.md` already compared both: the 26-message disable matches the DLL. The shutdown differs by one extra group.
 - **`LEDGER.md` PL26 was stale** ("quiet twice in a row"; #72 changed the stall rule to one quiet check, matching the DLL), and so was most of PL27. Both are now marked amended. The `vendor_home.py` docstring no longer names `STALL_CYCLES` and `GRIPPER_MIN_TRAVEL`, which #72 removed.
 - **Gripper `MaxTime`.** `AXES` turns every other axis's `MaxTime` from milliseconds into seconds (110000 to 110.0), but the gripper's 15 into 15.0 s. Settled 2026-11-01 (`LEDGER.md` PL58): the 15 is milliseconds, and the vendor's gripper home (type 17) never reads it. So 15.0 s is a bound of ours, not the vendor's. The gripper ends on its 120-reply countdown first, so it does not change behaviour today. Post-lab: label it ours, or drop it (PL59).

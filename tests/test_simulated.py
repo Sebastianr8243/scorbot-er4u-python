@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MOTION_ORDERS = set(range(4, 16)) | {18}
+MOTION_ORDERS = set(range(4, 16)) | {22}
 
 
 def ready_robot(**kwargs):
@@ -103,11 +103,10 @@ class SimulatedRobotTests(unittest.TestCase):
             robot.disconnect()
 
     def test_jog_logs_vendor_limit_report_relative_to_session_home(self):
-        from scorbot.simulated import SimulatedController, SimulatedScorbot
+        from scorbot.simulated import SimulatedScorbot
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "run.jsonl"
-            controller = SimulatedController(home_counts={"base": 500})
-            robot = SimulatedScorbot(controller=controller, log_path=log).connect()
+            robot = SimulatedScorbot(log_path=log).connect()
             try:
                 robot.enable()
                 robot.vendor_home()
@@ -128,7 +127,7 @@ class SimulatedRobotTests(unittest.TestCase):
             with self.assertRaises(ScorbotError):
                 robot.jog_joint("base", 1.0)  # not enabled / homed
             robot.enable()
-            robot.home(start_position_confirmed=True)
+            robot.vendor_home()
             queued = len(robot.sim.commands)
             with self.assertRaises(ScorbotError):
                 robot.jog_joint("wrist_pitch", 1.0)
@@ -144,7 +143,7 @@ class SimulatedRobotTests(unittest.TestCase):
             robot.enable()
         self.assertIn("faulted", str(caught.exception).lower())
         with self.assertRaises(ScorbotError):
-            robot.home(start_position_confirmed=True)
+            robot.vendor_home()
         with self.assertRaises((ScorbotError, ValueError)):
             robot.jog_joint("base", 1.0)
 
@@ -194,7 +193,7 @@ class SimulatedRobotTests(unittest.TestCase):
         # The controller's counter is 24-bit (docs/requirements/count-frame.md): until 2026-11-04 the
         # fake treated +/-65535 as an overflow. A legacy jog can only start inside -65535..65536.
         from scorbot.simulated import SimulatedController
-        controller = SimulatedController(home_counts={"base": 65500})
+        controller = SimulatedController()
         robot = ready_robot(controller=controller)
         controller.counts["base"] = 65500
         # Base 65500 is past the vendor EncLimit, which the jog check reads exactly (count-frame.md CT14);
@@ -400,46 +399,7 @@ class ReviewLeftoverTests(unittest.TestCase):
 
 
 class SimulatorRealismTests(unittest.TestCase):
-    """Modeled homing, rest jitter and LEDs (BACKLOG #40). Hypotheses, not measurements."""
-
-    def robot(self, **profile):
-        from scorbot.simulated import SimulatedController, SimulatedScorbot, SimulatorProfile
-        controller = SimulatedController(profile=SimulatorProfile(**profile),
-                                         start_counts={"base": 3000, "shoulder": -2500,
-                                                       "elbow": 1800})
-        return controller, SimulatedScorbot(controller=controller)
-
-    def test_switch_never_found_fails_like_legacy_homing(self):
-        from scorbot import ScorbotError
-        controller, robot = self.robot(model_homing=True, fail_home_motor="elbow")
-        robot.connect()
-        try:
-            robot.enable()
-            with self.assertRaisesRegex(ScorbotError, "error code 2"):
-                robot.home(start_position_confirmed=True)
-            with self.assertRaises(ScorbotError):
-                robot.jog_joint("base", 1)
-        finally:
-            robot.disconnect()
-        elbow_bit = controller.profile.switch_bits["elbow"]
-        self.assertFalse(any(bits & elbow_bit for motor, bits, _ in controller.homing_trace
-                             if motor == "elbow"))
-
-    def test_motor_power_lost_during_homing_fails_the_home(self):
-        import threading
-
-        from scorbot import ScorbotError
-        controller, robot = self.robot(model_homing=True, homing_duration_s=0.4)
-        robot.connect()
-        try:
-            robot.enable()
-            threading.Timer(0.1, controller.inject, args=("motors_dropped",)).start()
-            with self.assertRaisesRegex(ScorbotError, "error code"):
-                robot.home(start_position_confirmed=True)
-            self.assertFalse(robot._homed)
-        finally:
-            robot.disconnect()
-        self.assertLess(len(controller.homing_trace), 40)
+    """Modeled rest jitter (BACKLOG #40). A hypothesis, not a measurement."""
 
     def test_rehearsal_jitter_cannot_trip_the_idle_check(self):
         from scorbot.limits import STABLE_COUNTS

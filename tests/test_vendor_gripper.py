@@ -257,13 +257,10 @@ class Simulated(unittest.TestCase):
         self.assertTrue(closed.full_travel)
         self.assertLess(closed.moved_counts, -(vg.RANGE_ENC - vg.AT_TARGET_COUNTS))
 
-    def test_before_a_home_and_after_the_legacy_home_it_refuses(self):
+    def test_before_a_home_it_refuses(self):
         for direction in ("open", "close"):
             with self.assertRaisesRegex(ScorbotError, REFUSAL):
                 self.robot.move_gripper(direction)
-        self.robot.home(start_position_confirmed=True)
-        with self.assertRaisesRegex(ScorbotError, REFUSAL):
-            self.robot.open_gripper()
 
     def test_jaw_to_a_width_in_mm(self):
         self.robot.vendor_home()

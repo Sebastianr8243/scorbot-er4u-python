@@ -1,7 +1,7 @@
 """Golden tests: scorbot.transport.codec builds the legacy OUT packets byte for byte.
 
 The codec is compared with the legacy ``openScorbot`` functions (``libhex``
-tables, ``libdef.fill_msg``/``f_byte``/``countByte1``/``detrans``/``get_encoder``/
+tables, ``libdef.fill_msg``/``f_byte``/``countByte1``/``get_encoder``/
 ``suma``/``resta``/``builder``/``getStruct``/``set_msg``, ``libsync`` handshake,
 ``libcomm`` motor on/off and shutdown). Packets the legacy code would write are
 captured with fake endpoint objects; no USB device is ever opened and nothing
@@ -438,8 +438,8 @@ class LegacyGoldenTests(_LegacyMixin, unittest.TestCase):
 
     def test_step_beyond_domain_is_still_rejected_by_the_codec(self):
         # Until 2026-10-06 legacy suma left 65536 here (a double overflow) and
-        # detrans, a pure function that is unchanged, turned that into a silently
-        # wrong count. Since 2026-11-04 suma only wraps across zero, so on the
+        # detrans (since removed) turned that into a silently wrong count.
+        # Since 2026-11-04 suma only wraps across zero, so on the
         # '0000' side the low word runs on and countField writes the count
         # (docs/requirements/count-frame.md). A step of a full turn is still outside
         # the codec's domain (real steps are at most about 100), so the codec
@@ -447,8 +447,6 @@ class LegacyGoldenTests(_LegacyMixin, unittest.TestCase):
         state = self.lib.suma([65535, "0000"], 1, 0, 0, step=65536)
         self.assertEqual(state, [131071, "0000"])
         self.assertEqual(self.lib.countField(*state), (131072).to_bytes(4, "little").hex())
-        self.assertEqual(self.lib.detrans(1), "0100")
-        self.assertEqual(self.lib.detrans(131070), "ff1f")      # detrans itself is unchanged
         with self.assertRaises(ValueError):
             codec.step_count(65535, 128, 65536)
 

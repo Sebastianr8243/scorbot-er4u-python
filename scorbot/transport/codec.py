@@ -134,7 +134,7 @@ CLAMP = _frozen({1: "4F2053", 2: "4C2000", 3: "422001", 4: "7320", 5: "4220"})
 IDLE = MOV_COMM[1]
 """``mov_comm(1)`` (``0D``): idle sync, jog steps, settle loops, handshake waits."""
 MOVE_OPEN = MOV_COMM[2]
-"""``mov_comm(2)`` (``47``): ``libdef.openMov`` and the start of each homing axis."""
+"""``mov_comm(2)`` (``47``): ``libdef.openMov``."""
 MOVE_CLOSE = (MOV_COMM[3], MOV_COMM[4], MOV_COMM[5])
 """``mov_comm(3..5)``: the three ``libdef.closeMov`` messages, in order."""
 

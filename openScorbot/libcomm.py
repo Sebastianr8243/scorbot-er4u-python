@@ -8,7 +8,6 @@ import libhex
 import libdef
 import time
 import conf
-import setHome
 import log
 import logging
 import motion_profile
@@ -35,8 +34,7 @@ WRITE	  = conf.readData("general","WRITE")
 # Delay before starting the next message after a read request
 READ	  = conf.readData("general","READ")
 HANDOFF_POLL_S = 0.001	# ours (PL138): how often execute looks for the byte syncro hands over
-# The jogs fault on libdef.impacto (the vendor's ImpactDetect, LEDGER.md PL98), not on the
-# configured MAX_ERROR, which only legacy homing (setHome.py) still uses.
+# The jogs fault on libdef.impacto (the vendor's ImpactDetect, LEDGER.md PL98).
 # Result code for a jog ended early by a stop request (libdef.error_msg)
 STOPPED   = 14
 # Order for following a stream of base/shoulder/elbow setpoints (SDK only)
@@ -630,7 +628,7 @@ def fresh_media(buffer):
 #   ("send", packet)  a 64-byte OUT packet, sent with the legacy write/read delays
 #   ("end",)          the home finished
 #   ("stop",)         it failed; the stop messages have already been sent
-# On a failure the motors are switched off the way order 18 does after a failed home, and result 1
+# On a failure the motors are switched off, and result 1
 # is reported (not STOPPED: a half-finished home leaves some counters zeroed, so it is a failure).
 # `source` must not raise. The sleeps are the idle pair that ran on the arm, except for a source with a
 # `pace(sent_id, reply)` (the vendor home, docs/requirements/home-pacing.md): then the read delay after each reply
@@ -771,17 +769,6 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 						hold=stream_hold.hex() if stream_hold is not None else None)
 				elif orden == 17:
 					b_1 = motors_on(b_1, epout, epin, buffer, cola_read)
-				elif orden == 18:
-					[b_1, status] = setHome.homing(b_1, epout, epin, buffer,
-						cola_read, cola_result, cancel_event, stop_event)
-					# STOPPED: a stop request ended the search; result 14 is queued, the motors stay on
-					if status not in (0, STOPPED):
-						try:
-							b_1 = motors_off(b_1, epout, epin, buffer, cola_read)
-						except Exception:
-							logging.exception("Could not disable motors after homing failure")
-							cola_result.put(2)
-						cola_result.put(1)
 				elif orden == EXIT:
 					b_1= motors_off(b_1,epout,epin,buffer,cola_read,
 						hold=stream_hold.hex() if stream_hold is not None else None)

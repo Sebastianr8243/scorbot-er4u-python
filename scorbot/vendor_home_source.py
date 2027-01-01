@@ -34,7 +34,7 @@ from . import vendor_home as vh
 from .pacing import HOME_START_MAX_LAG, ID_RING, PC_PERIOD_S, echo_lag, next_read_delay
 
 VENDOR_HOME_ORDER = 22
-"""Command code queued to the worker (21 is the stream, 18 the legacy home)."""
+"""Command code queued to the worker (21 is the stream)."""
 TOTAL_SECONDS = 800.0
 """Bound on the whole home: every axis' ``max_time`` in both passes adds up to about 730 seconds."""
 

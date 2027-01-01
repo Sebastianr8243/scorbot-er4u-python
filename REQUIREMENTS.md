@@ -16,7 +16,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 | R03 | SHALL NOT | The SDK sends motion after any fault has latched the session. | test: `pytest tests/test_simulated.py -k test_every_fault_kind_latches_the_session` |
 | R04 | SHALL NOT | `jog_joint` moves a wrist joint, and the wrist roll is never jogged. The only wrist moves are the approved exceptions in `CONTRIBUTING.md` (the vendor home). | test: `pytest tests/test_arm_control.py -k test_wrist_jog_rejected_without_queuing_motion` |
 | R05 | SHALL NOT | A single SDK jog exceeds 5 degrees, or a speed outside 1 to 20 is accepted. | test: `pytest tests/test_arm_control.py -k test_jog_ceiling_cannot_be_raised_past_five_degrees` |
-| R06 | SHALL NOT | `home()` runs without `start_position_confirmed=True`, with motors disabled, or with a home-switch byte of 32 or more. | test: `pytest tests/test_python_api.py -k test_home_refuses_switch_byte_the_legacy_decoder_misreads` |
+| R06 | SHALL NOT | `home()` runs without `start_position_confirmed=True`, with motors disabled, or with a home-switch byte of 32 or more. | removed 2026-12-31 with `home()`; `vendor_home()` refuses disabled motors and such a switch byte: `pytest tests/test_vendor_home_robot.py -k GateTests` |
 | R07 | SHALL NOT | Real and simulated data share one session. | test: `pytest tests/test_session.py -k rejected_in` |
 | R08 | SHALL NOT | Calibration is built from vendor-display (SCORBASE) readings. | test: `pytest tests/test_arm_control.py -k test_vendor_display_cannot_validate_calibration` |
 | R09 | SHALL NOT | A packet is built or sent whose bytes or sequence the legacy code never sent without a capture or recorded vendor-DLL evidence (`CONTRIBUTING.md`, second invariant). | review: for any change under `openScorbot/` or the vendor-home bytes, a reviewer compares the hash from `scorbot/provenance.py:motion_source_sha256` before and after and reads the cited evidence |
@@ -58,7 +58,7 @@ Rows are drawn from the safety invariants in `CONTRIBUTING.md` and the hazards i
 
 ## Assumptions
 - The physical emergency stop is the only authoritative stop (`SAFETY_CASE.md` A3).
-- The arm starts near its legacy home pose and the base is secured (A5).
+- The arm starts near its home pose and the base is secured (A5).
 - Exactly one program owns the controller; Intelitek software is closed (A4).
 - Manual values and vendor-DLL numbers are priors, not measurements of this arm.
 - The legacy bytes are accepted by the controller (one idle run, 2026-09-29).

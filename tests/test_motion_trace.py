@@ -151,17 +151,13 @@ class KeepLastTests(unittest.TestCase):
 
 
 class _TracingController(SimulatedController):
-    """Adds one OUT and one IN packet per jog to the robot's trace, like the real proxies.
-
-    ``traced`` is the set of command codes that add packets; add 18 to trace the home.
-    """
+    """Adds one OUT and one IN packet per jog to the robot's trace, like the real proxies."""
 
     trace = None
-    traced = range(4, 14)
 
     def _apply(self, payload):
         code = super()._apply(payload)
-        if self.trace is not None and payload[0] in self.traced:
+        if self.trace is not None and payload[0] in range(4, 14):
             self.trace.add("out", bytes(64))
             self.trace.add("in", encode_packet(self.counts))
         return code
@@ -200,7 +196,7 @@ class JogTraceTests(unittest.TestCase):
         self.assertEqual(traces[0]["dropped_packets"], 0)
 
     def jog_traces(self):
-        return [row for row in self.events("motion_trace") if row["joint"] not in ("home", "vendor_home")]
+        return [row for row in self.events("motion_trace") if row["joint"] != "vendor_home"]
 
     def test_failed_jog_still_logs_its_trace(self):
         from scorbot import ScorbotError
@@ -212,88 +208,6 @@ class JogTraceTests(unittest.TestCase):
         finally:
             robot.disconnect()
         self.assertEqual(len(self.jog_traces()), 1)
-
-    def test_home_logs_the_packets_it_exchanged(self):
-        controller = _TracingController()
-        controller.traced = (18,)
-        robot = SimulatedScorbot(controller=controller, log_path=self.log).connect()
-        robot._trace = controller.trace = PacketTrace()
-        try:
-            robot.enable()
-            robot.home(start_position_confirmed=True)
-        finally:
-            robot.disconnect()
-        home = [row for row in self.events("motion_trace") if row["joint"] == "home"]
-        self.assertEqual(len(home), 1)
-        self.assertEqual(home[0]["failed_calls"], [])
-        self.assertEqual([p["direction"] for p in home[0]["packets"]], ["out", "in"])
-        self.assertEqual(home[0]["dropped_packets"], 0)
-        self.assertEqual(home[0]["kept"], "last")       # a failure is at the end of the search
-        order =[row["event"] for row in map(json.loads, self.log.read_text(
-            encoding="utf-8").splitlines())]
-        self.assertLess(order.index("home_start"), order.index("motion_trace"))
-        self.assertLess(order.index("motion_trace"), order.index("home_complete"))
-
-    def test_failed_home_still_logs_its_trace(self):
-        from scorbot import ScorbotError
-        controller = _TracingController()
-        controller.traced = (18,)
-        robot = SimulatedScorbot(controller=controller, log_path=self.log).connect()
-        robot._trace = controller.trace = PacketTrace()
-        try:
-            robot.enable()
-            robot.sim.inject("controller_error")
-            with self.assertRaises(ScorbotError):
-                robot.home(start_position_confirmed=True)
-        finally:
-            robot.disconnect()
-        home = [row for row in self.events("motion_trace") if row["joint"] == "home"]
-        self.assertEqual(len(home), 1)
-
-    def failing_trace_write(self, robot):
-        original = robot._record
-
-        def record(event, **fields):
-            if event == "motion_trace":
-                raise OSError("disk full")
-            return original(event, **fields)
-
-        robot._record = record
-
-    def test_a_log_failure_cannot_replace_the_error_of_a_failed_home(self):
-        from scorbot import ScorbotError
-        controller = _TracingController()
-        robot = SimulatedScorbot(controller=controller, log_path=self.log).connect()
-        robot._trace = controller.trace = PacketTrace()
-        try:
-            robot.enable()
-            robot.sim.inject("controller_error")
-            self.failing_trace_write(robot)
-            with self.assertRaises(ScorbotError):         # not the OSError from the log write
-                robot.home(start_position_confirmed=True)
-        finally:
-            robot.disconnect()
-
-    def test_a_log_failure_after_a_good_home_still_raises_like_any_other_log_write(self):
-        controller = _TracingController()
-        robot = SimulatedScorbot(controller=controller, log_path=self.log).connect()
-        robot._trace = controller.trace = PacketTrace()
-        try:
-            robot.enable()
-            self.failing_trace_write(robot)
-            with self.assertRaises(OSError):
-                robot.home(start_position_confirmed=True)
-        finally:
-            robot.disconnect()
-
-    def test_home_without_a_trace_logs_none(self):
-        robot = SimulatedScorbot(log_path=self.log).connect()
-        try:
-            robot.enable()
-            robot.home(start_position_confirmed=True)
-        finally:
-            robot.disconnect()
-        self.assertEqual(self.events("motion_trace"), [])
 
     def test_simulator_without_trace_logs_none(self):
         robot = SimulatedScorbot(log_path=self.log).connect()

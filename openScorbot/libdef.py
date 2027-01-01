@@ -26,16 +26,6 @@ from numpy import *
 #############################################################
 
 
-# Program shutdown identifier
-EXIT		= 528
-# Delay before starting the next message after a read request
-SLEEP = conf.readData("general","READ")
-# Identifier used when no errors occurred during the action
-DONE = conf.readData("general", "DONE")
-# Minimum value of the upper valid range
-LIM_SUP = conf.readData("general", "upLimit")
-# Maximum value of the lower valid range
-LIM_INF = conf.readData("general", "downLimit")
 # Positions of each motor's data bytes within the buffer
 # [base, shoulder, elbow, wrist motor 1, wrist motor 2, gripper]
 VEC_POS = conf.readData("general", "VEC_POS")
@@ -43,9 +33,6 @@ VEC_POS = conf.readData("general", "VEC_POS")
 MAX_COUNT = conf.readData("general", "MAX_COUNT")
 MSG_LEN = conf.readData("general", "MSG_LEN")
 TIME_OUT_W = conf.readData("general", "TIME_OUT_W")
-# Reference angle, the starting point after home.
-angRef = conf.readData("general", "angRef")
-posRef = []
 # Setpoint region (bytes, the get_encoder layout) the last movement ended on: closeMov's last
 # message, stopMov's hold, or the measured snapshot motors_on takes. libcomm.execute clears it
 # before every order and hands it on after the order (docs/protocol/LEDGER.md PL98).
@@ -181,38 +168,6 @@ def countField(low, signo):
 	return slotHex(128 if signo == '0000' else 127, low)
 
 
-# Message library shown in the graphical interface after successful actions.
-#
-# cont   -> Message identifier to look up
-#
-def info_text(cont):
-	switcher = {
-		1 : 'Motion complete. Ready for the next command',
-		2 : 'Closing robot connections',
-		3 : 'Motors off. Motion disabled',
-		4 : 'Motors on',
-		5 : 'Homing in progress',
-		6 : 'Base motion in progress',
-		7 : 'Shoulder motion in progress',
-		8 : 'Elbow motion in progress',
-		9 : 'Wrist pitch motion in progress',
-		10 : 'Wrist roll motion in progress',
-		11 : 'Opening gripper',
-		12 : 'Closing gripper',
-		13 : 'Homing complete',
-		14 : 'Motion in progress',
-		15 : 'Device found',
-		16 : 'Establishing connection',
-		17 : 'Connection established',
-		18 : 'Shoulder homed',
-		19 : 'Elbow homed',
-		20 : 'Wrist pitch homed',
-		21 : 'Wrist roll homed',
-		22 : 'Base homed'
-		}
-	return switcher.get(cont,"Invalid request")
-
-
 # Message library shown in the graphical interface when an error occurs.
 #
 # cont   -> Message identifier to look up
@@ -235,47 +190,6 @@ def error_msg(cont):
 		14: 'INFO: Motion stopped on request'
 		}
 	return switcher.get(cont, "Invalid request")
-
-
-# Detects a limit switch. Looks up the value associated with the argument art within
-# the argument lectura_sw.
-# Active switch code by joint:
-#   Base   : 1
-#   Shoulder: 2
-#   Elbow  : 4
-#   Pitch  : 8
-#   Roll   : 16
-#
-# art          -> Identifier of the switch of interest
-# lectura_sw   -> Byte 6 in the buffer containing limit-switch information
-#
-def get_switch(art, lectura_sw):
-	state = False
-	if art == 1:
-		if lectura_sw % 2 != 0:
-			state = True
-		else:
-			state = False
-	elif art != 1 and lectura_sw != 0:
-		vect_sw = []
-		if lectura_sw % 2 != 0:
-			lectura_sw -= 1
-		if lectura_sw >= 16:
-			lectura_sw -= 16
-			vect_sw.append(16)
-		if lectura_sw >= 8:
-			lectura_sw -= 8
-			vect_sw.append(8)
-		if lectura_sw >= 4:
-			lectura_sw -= 4
-			vect_sw.append(4)
-		if lectura_sw == 2:
-			vect_sw.append(2)
-
-		for i in range(len(vect_sw)):
-			if vect_sw[i] == art:
-				state = True
-	return state
 
 
 # Start sequence for a joint movement.
@@ -437,38 +351,6 @@ def builder(b_1, dato_in, i, ite, orden, vel, media, buffer, step=None):
 
 	return [b_1, cadena, signal_out, dato_in]
 
-# Checks the error bytes in the buffer.
-#
-# buffer  -> Vector storing the most recent read data
-# pos     -> Position of the byte to inspect
-#
-def getError(buffer, pos):
-	x = transform([buffer[pos],buffer[pos+1]])
-	if x >= 65500:
-		x = abs(65535 - x)
-	return x
-
-
-# Function for inspecting write/read messages between the controller and the program.
-#
-# msg   -> Message to export
-# setup -> Indicator of the source and destination of the message
-#
-def filter(msg, setup):
-	result = []
-	if(setup == "escritura"):
-		result.append("Write")
-		for i in range(64):
-			str_hex = msg[2*i] + msg[2*i+1]
-			result.append(int(str_hex, 16))
-	else:
-		result.append("Read")
-		for i in range(len(msg)):
-			result.append(msg[i])
-
-	print(result)
-
-
 # Applies the final message format before sending it.
 #
 # cadena    -> Pre-format message string
@@ -501,10 +383,9 @@ def pace_reset():
 
 def set_msg(cadena, epout, epin, buffer, write,read, *, stop_check=None, queue_target=None):
 	cadena = fill_msg(cadena, MSG_LEN)
-	#filter(cadena, 'write')
 	x = bytes.fromhex(cadena)
 	check(x, epout, epin, buffer, write,read, stop_check=stop_check, queue_target=queue_target)
-	#filter(buffer, 'read') # Communicates with the controller by sending and receiving messages.
+# Communicates with the controller by sending and receiving messages.
 ## NOTE: The sleeps are essential to allow the controller time to generate the
 ## correct response.
 # If an error occurs, a warning message is triggered.
@@ -588,17 +469,6 @@ def transform(vect_int):
 	str_hex = format(vect_int[1], '02x')
 	str_hex += format(vect_int[0], '02x')
 	return int(str_hex, 16)
-
-
-# Converts an integer into its 4-digit hexadecimal equivalent.
-# If the hex value does not have the required length, zeros are appended on the right.
-#
-# dato -> Integer to convert to hexadecimal
-#
-def detrans(dato):
-	str = format(dato, '04x')
-	str_hex = str[2] + str[3] + str[0] + str[1]
-	return str_hex
 
 
 # Converts the sign value associated with each encoder to its hexadecimal equivalent.
@@ -742,22 +612,6 @@ def matrizT(d, tita, a, alfa):
 			   [0, 0, 0, 1]])
 	return T
 
-# Converts an angle to encoder values and vice versa according to the joint.
-# Joint codes:
-#  Base  : 1
-#  Shoulder: 2
-#  Elbow : 3
-#  Pitch : 4
-#  Roll  : 5
-#
-# Conversion codes:
-#  0 -> Encoder to angle
-#  1 -> Angle to encoder
-#
-# arti  -> Joint identifier
-# con   -> Conversion identifier
-# value -> Value to transform
-#
 # The controller's collision flag: IN byte 59, one bit per motor (0x01 base, 0x02 shoulder,
 # 0x04 elbow, 0x18 the two wrist motors, 0x20 gripper; ULPGC thesis p. 57). A jog stops only on
 # the bits of the motors it moves: the gripper's move ends against a stop, so its bit may stay set.
@@ -770,7 +624,6 @@ COLLISION_BYTE = 59
 IMPACT_DETECT = [70, 70, 70, 70, 70, 300]
 
 # The error word at `pos` as a signed 16-bit value (the DLL sign-extends it, MOVSX at 0x1003db4d).
-# getError, which legacy homing still uses, reads 0xFFBA as 65466.
 def getErrorWord(buffer, pos):
 	x = transform([buffer[pos],buffer[pos+1]])
 	return x - 0x10000 if x >= 0x8000 else x
@@ -778,78 +631,3 @@ def getErrorWord(buffer, pos):
 # Whether a signed error word is an impact for motor `motor` (index as IMPACT_DETECT).
 def impacto(valor, motor):
 	return abs(valor) > IMPACT_DETECT[motor]
-
-
-def conversorAngEnc(arti, conv, value):
-	if arti == 1:
-		if conv == 0:
-			x = (20*value)/2837
-		elif conv == 1:
-			x = (value*2837)/20
-			if x < 0:
-				x = 65535 - abs(x)
-	elif arti == 2:
-		if  conv == 0:
-			x = (20*value)/2300
-		elif conv == 1:
-			x = (2300*value)/20
-			if x < 0:
-				x = 65535 - abs(x)
-	elif arti == 3:
-		if conv == 0:
-			x = (20*value)/2252
-		elif conv == 1:
-			x = (2252*value)/20
-			if x < 0:
-				x = 65535 - abs(x)
-	elif arti == 4:
-		if conv == 0:
-			x = (90*value)/2511
-		elif conv == 1:
-			x = (2511*value)/90
-			if x < 0:
-				x = 65535 - abs(x)
-	elif arti == 5:
-		if conv == 0:
-			x = (20*value)/558
-		elif conv == 1:
-			x = (558*value)/20
-			if x < 0:
-				x = 65535 - abs(x)
-
-	return round(x,2)
-
-# Calculates the number of iterations based on the speed and the distance to travel.
-#
-# enc  -> Distance to travel
-# vel  -> Motion speed
-#
-def numIte(enc, vel):
-	ite = 0
-	enc = abs(enc)
-	for i in range(12):
-		if enc >= vel/12:
-			enc -= vel/12
-			ite += 1
-		elif enc < 12 and enc >=0:
-			ite += 1
-			break
-		else:
-			break
-
-	while enc >= vel/12:
-		enc -= vel
-		ite += 1
-
-	for i in range(12):
-		if enc >= vel/12:
-			enc -= vel/12
-			ite += 1
-		elif enc < 12 and enc >=0:
-			ite += 1
-			break
-		else:
-			break
-
-
-	return ite

@@ -314,9 +314,6 @@ class SdkGripperTests(SimulatedRobotCase):
                 call()                                         # not homed
             self.assertIn("Home the arm before moving the gripper", str(caught.exception))
         self.assertEqual(robot.sim.commands, queued, "a refused move queues nothing")
-        robot.home(start_position_confirmed=True)              # the legacy Home does not zero the gripper
-        with self.assertRaises(ScorbotError):
-            robot.open_gripper()
         robot.vendor_home()
         self.assertTrue(robot.open_gripper().full_travel)
         with self.assertRaises(ValueError):

@@ -37,7 +37,7 @@ low, on both sides of zero: sign byte 128 is count `L + 1` and was sent as `L`; 
 | CT05 | SHALL NOT | This work opens USB, moves hardware, touches the `lab-2026-11-04` tag, adds dependencies, or changes `moveXYZ.py`/`setHome.py`. | review: fake endpoint tests, commands and final diff |
 
 ## Out of scope
-- `moveXYZ.py` and `setHome.py` build their moving fields with `detrans` and the sign word, so those
+- `moveXYZ.py` and `setHome.py` (both removed 2026-12-31) build their moving fields with `detrans` and the sign word, so those
   fields stay one count low (and `detrans` cannot write a low word past 65535); their echoed fields
   use `get_encoder` and are fixed.
 - `libcomm.clamp` (the gripper) still calls `get_signo` after its first messages; it already sends the
@@ -47,20 +47,20 @@ low, on both sides of zero: sign byte 128 is count `L + 1` and was sent as `L`; 
 ## Checks with 65535 wrap logic (CT09 and after)
 | Check | Status |
 |---|---|
-| `calibration.signed_count_delta` | Fixed: modulus 65536 (CT09). Every caller passes low words and stays as it is: `scripts/bring_up.py` (3), `homing.py`, `streaming.py`, `stream_control.py`, `robot.py`, `policy_arm.py`, `gripper.py`, `lab/session.py`, `session/analysis.py`, `scripts/fit_calibration.py`, `home_trace_report.py`, `hand_sweep_report.py`, `lab_day.py`. Exact for moves under 32767 counts between the two samples. |
+| `calibration.signed_count_delta` | Fixed: modulus 65536 (CT09). Every caller passes low words and stays as it is: `scripts/bring_up.py` (3), `homing.py`, `streaming.py`, `stream_control.py`, `robot.py`, `policy_arm.py`, `gripper.py`, `lab/session.py`, `session/analysis.py`, `scripts/fit_calibration.py`, `home_trace_report.py` (removed 2026-12-31), `hand_sweep_report.py`, `lab_day.py`. Exact for moves under 32767 counts between the two samples. |
 | `streaming.py` absolute setpoint range | Fixed: the 24-bit range (CT08). |
 | `robot.preview_jog` starting counts | Fixed to -65535..65536 (CT11): the legacy jog pair's range, not the controller's. |
 | `simulated.py` count range | Fixed: 24-bit (CT12). |
 | `codec.step_count` input 0..65535 | Fixed: takes any target it returns (CT18). |
 | `motion_profile.count_distance` (modulus 65535) | Fixed: modulus 65536, so it agrees with `signed_count_delta` (`tests/test_settle_seam.py`). `openScorbot/motion_profile.py` is outside #128's files (flagged for w3). |
 | `calibration` `home_count` 0..65535, `fit_calibration.py` 0..65535 | Unchanged: they hold low words, which are 0..65535 by definition. |
-| `scripts/home_trace_report.py` error-word fold at 65500 | Unchanged: an error word, not a count. |
+| `scripts/home_trace_report.py` error-word fold at 65500 | Unchanged: an error word, not a count. Removed 2026-12-31. |
 | `signed_count_delta(home, 0)` as an absolute count (`policy_arm.py`, `stream_control.py`, `scripts/lab_day.py`) | Unchanged and now exact: `encoder_counts` is the count's low word (CT13). `robot.py`'s jog vendor check reads `signed_encoder_counts` instead (CT14). |
 | `scripts/review_lab_logs.py` sign bytes other than 127/128 flagged invalid | Fixed: any top byte is a count (test: `tests/test_lab_log_review.py::LabLogReviewTests::test_a_count_past_65535_is_not_an_invalid_sign_byte`). |
 | `scripts/usb_trace.py` `setpoint_stats` | Unchanged and now exact: it compares a slot's low 16 bits with `encoder_counts`, both the count's low word (CT13); a slot past +/-65535 is counted under "unexpected sign words". |
-| `libdef.getError` fold at 65500 | Unchanged: an error word, not a count. |
-| `libdef.conversorAngEnc`, `libdef.joint` (65535 wraps with `LIM_SUP`; `joint` removed with the GUI in #290) | Unchanged: GUI-only angle display and reference, not sent; outside the count functions this issue names. |
-| `setHome.py`, `moveXYZ.py` `get_signo` on their moving joints | Unchanged: a legacy home or XYZ move with such a joint outside -65535..65536 still raises in the worker; neither file is in #128's list. |
+| `libdef.getError` fold at 65500 | Unchanged: an error word, not a count. Removed 2026-12-31 with the legacy Home. |
+| `libdef.conversorAngEnc`, `libdef.joint` (65535 wraps with `LIM_SUP`; `joint` removed with the GUI in #290) | Unchanged: GUI-only angle display and reference, not sent; outside the count functions this issue names. `conversorAngEnc` removed 2026-12-31. |
+| `setHome.py`, `moveXYZ.py` `get_signo` on their moving joints | Unchanged: a legacy home or XYZ move with such a joint outside -65535..65536 still raises in the worker; neither file is in #128's list. Both removed 2026-12-31. |
 
 ## Low words recorded before 2026-11-04
 Logs and calibration files written before CT13 hold the raw low word, one less than the count's.

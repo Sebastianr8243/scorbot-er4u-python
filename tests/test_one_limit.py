@@ -83,18 +83,6 @@ def test_jog_vendor_check_latches_on_a_reply_without_signed_counts(robot):
     assert not robot._homed
 
 
-def test_legacy_home_is_not_vendor_zero():
-    with SimulatedScorbot() as robot:
-        robot.enable()
-        robot.home(start_position_confirmed=True)
-        queued = list(robot.sim.commands)
-        with pytest.raises(ScorbotError, match="vendor Home"):
-            robot.jog_joint("base", 1)
-        with pytest.raises(ScorbotError, match="vendor Home"):
-            robot.start_stream(travel_cap_deg=2)
-        assert robot.sim.commands == queued
-
-
 def test_vendor_move_target_outside_vendor_window(robot):
     target = list(vendor_move.home_joints())
     target[0] = 4.0

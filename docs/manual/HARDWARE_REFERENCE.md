@@ -73,7 +73,7 @@ The SDK reports `enabled` from its own command history, not from the controller.
 
 ### Homing (p. 8)
 
-The manual's procedure: move each axis until its switch activates, then move slightly until the switch **turns off**; that point is home. The manual gives no search direction, axis order, back-off distance or speed. The legacy `openScorbot/setHome.py` instead continues 12 full-speed packets past the switch and stops (review finding H3). The Python home pose therefore differs from the vendor home pose, and a vendor-style back-off is the reference for fixing it after hardware traces.
+The manual's procedure: move each axis until its switch activates, then move slightly until the switch **turns off**; that point is home. The manual gives no search direction, axis order, back-off distance or speed. The removed legacy Home (`openScorbot/setHome.py`, in git history) instead continued 12 full-speed packets past the switch and stopped (review finding H3), so its home pose differed from the vendor's. `vendor_home()` backs off as the vendor does.
 
 The vendor parameter files home in the order shoulder, elbow, roll, pitch, base, gripper, with per-axis offsets after the switch (shoulder -190, elbow +45, pitch +850, roll -690 counts). The legacy code homes pitch before roll and does not home the gripper; SCORBASE homes the gripper with the five axes (SCORBASE manual p. 24). The captures should show the vendor sequence.
 

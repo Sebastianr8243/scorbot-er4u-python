@@ -544,7 +544,7 @@ class Scorbot(HomingMixin, GripperMixin, IoMixin, TorqueMixin, StreamMixin, Manu
             self._worker_failed = True
             self._latch_fault("USB worker is not running; motor state is unverified; use the physical stop")
             raise _WorkerCrashed(self._fault)
-        if payload[0] in (16, 18, 22, 528):  # motors-off, either Home, disconnect (including the simulator)
+        if payload[0] in (16, 22, 528):  # motors-off, Home, disconnect (including the simulator)
             self._stream_resume_from = None
         if payload[0] in (*range(4, 19), 22, 23, 528):
             self._vendor_joint_target = None

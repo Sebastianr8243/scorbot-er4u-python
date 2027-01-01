@@ -1,8 +1,8 @@
 # Stack 2: our own USB protocol (`scorbot.Scorbot`)
 
-> **The main path since 2026-10-31.** Its legacy home failed on the arm (2026-10-06); its vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming not yet run on the arm. Start the arm with `python scripts/arm.py --transport device_file` (or `--simulate` with no arm); see [lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md). The vendor-DLL path stays as the backup, in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. The rest of this page moved here from the old README with only link paths changed.
+> **The main path since 2026-10-31.** The removed legacy Home failed on the arm (2026-10-06); the vendor Home completed on the real arm once, 2026-12-10 03:00Z (stack2 c525617, `logs/arm-real-20261210T030026.jsonl` on branch `lab-2026-12-09`). Jogs and streaming not yet run on the arm. Start the arm with `python scripts/arm.py --transport device_file` (or `--simulate` with no arm); see [lab/LAB_CHECKLIST.md](lab/LAB_CHECKLIST.md). The vendor-DLL path stays as the backup, in its own repository: `git clone -b stack1 https://github.com/Sebastianr8243/scorbot-er4u-stack1`. The rest of this page moved here from the old README with only link paths changed.
 
-This repository contains the original OpenScorbot USB controller code and a small Python adapter for the **Intelitek ScorBot ER-4U**. The current milestone is supervised Python control through the original controller. The adapter exposes fresh raw USB responses, legacy homing, and small **relative** joint jogs. Calibrated absolute base/shoulder/elbow moves are gated behind per-arm physical measurements and a validated calibration file. It does not provide Cartesian motion, a verified software stop, or autonomous control.
+This repository contains the original OpenScorbot USB controller code and a small Python adapter for the **Intelitek ScorBot ER-4U**. The current milestone is supervised Python control through the original controller. The adapter exposes fresh raw USB responses, the vendor Home, and small **relative** joint jogs. Calibrated absolute base/shoulder/elbow moves are gated behind per-arm physical measurements and a validated calibration file. It does not provide Cartesian motion, a verified software stop, or autonomous control.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ The preflight only enumerates USB; it does not reset or command the robot. The o
 
 ## First Python session
 
-Use the robot's known legacy homing start pose. Keep the physical emergency stop accessible. The legacy USB handshake sends motor-on packets; `connect()` queues a motor-disable command immediately afterward. This transition has not been measured on this lab's hardware.
+Keep the physical emergency stop accessible. The legacy USB handshake sends motor-on packets; `connect()` queues a motor-disable command immediately afterward. This transition has not been measured on this lab's hardware.
 
 ```python
 from dataclasses import asdict
@@ -59,7 +59,7 @@ To record an experiment (commands, controller state, camera frames, operator dec
 
 `disable()` is a queued controller command. It cannot interrupt a stalled command and is **not** an emergency stop. `request_stop()` asks a jog in progress to end early (`jog_joint` then raises `MotionStopped`); it needs a working USB link, the arm coasts, and it has not been tried on the arm, so it is **not** an emergency stop either. The physical emergency stop remains authoritative. If a command times out, the SDK faults and rejects more motion; it cannot guarantee motor shutdown after USB loss or a Python crash.
 
-Legacy homing switch searches now have a provisional 30-second deadline per axis and check a cancellation signal. That deadline has not been tuned on the physical arm. An error or `homed: true` from the SDK is not independent proof of motor state or home calibration.
+`vendor_home()` is the only Home. A stop during it switches the motors off and latches a fault: create a new `Scorbot` before going on. An error or `homed: true` from the SDK is not independent proof of motor state or home calibration.
 
 ## PolicyArm binary gripper (desk-only)
 

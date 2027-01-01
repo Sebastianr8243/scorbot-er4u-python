@@ -307,12 +307,6 @@ class LegacyStopTests(unittest.TestCase):
                 self.assertEqual(controller.commands(), plain.commands())
                 self.assertEqual(results, plain_results)
 
-    def test_pitch_conversion_matches_the_vendor_scale(self):
-        convert = self.comm.libdef.conversorAngEnc
-        self.assertEqual(convert(4, 1, 1), 27.9)
-        self.assertEqual(convert(4, 0, 2511), 90)
-        self.assertEqual(convert(4, 1, -1), 65507.1)
-
     def test_stop_moves_the_joint_less_than_the_full_jog(self):
         mover, order, index, region = MOVERS[0]
         full, _ = self.jog(mover, order)

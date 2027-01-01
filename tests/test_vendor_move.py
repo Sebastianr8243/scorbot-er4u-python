@@ -254,7 +254,7 @@ class Wiring(unittest.TestCase):
             Scorbot().move_joint_vendor(vm.home_joints(), total_ms=3000)
         self.refused()  # no Home
         self.robot._homed, self.robot._gripper_homed = True, False
-        self.refused()  # legacy Home
+        self.refused()  # the gripper not homed
         self.home()
         self.robot._enabled = False
         self.refused()
