@@ -26,7 +26,7 @@ Close SCORBASE first: only one program can talk to the controller. Teach pendant
 
 Before Home, `scripts/arm.py` asks you to confirm the MOTORS and POWER LEDs are green and press Enter. `--stream` then has two more Enter prompts. On an error it prints what it probably means and what to do. Start Home with the arm as SCORBASE leaves it (shoulder switch off). A Home that starts with the shoulder on its switch stalled on 2026-12-09 and 2026-12-10 (fix pending, unverified).
 
-For `--stream`, `--motor` selects base (default), shoulder or elbow. `--delta` sets the signed displacement in degrees (default +1). Both endpoints must fit the vendor encoder and `ROB_4u.INI` joint windows. `--speed PCT` sets 1–100% of the vendor `MaxSpeed` (default 25%) and the run log records the selection. `--travel-cap-deg` adds an optional operator-selected bound. A supervised +1° shoulder stream passed on the arm at the default speed. Larger deltas and speeds are unverified on the arm (PL140).
+For `--stream`, `--motor` selects base (default), shoulder or elbow. `--delta` sets the signed displacement in degrees (default +1). Both endpoints must fit the vendor encoder and `ROB_4u.INI` joint windows. `--speed PCT` sets 1–100% of the vendor `MaxSpeed` (default 25%) and the run log records the selection. `--travel-cap-deg` adds an optional operator-selected bound. A supervised +1° shoulder stream passed on the arm at the default speed. Larger deltas and speeds are unverified on the arm (PL143).
 
 The red physical stop is the only emergency stop. Ctrl+C in LeRobot sends stop.
 
@@ -36,7 +36,7 @@ The red physical stop is the only emergency stop. Ctrl+C in LeRobot sends stop.
 .\.venv\Scripts\python.exe scripts\keys.py --transport device_file
 ```
 
-Use an interactive Windows console. Press Enter at the Home prompt, then keep the console focused. Add `--simulate` for a run without USB. The Q/W/E jogs and Esc passed on the arm in the PL140 run. The new starting speed was checked in simulation.
+Use an interactive Windows console. Press Enter at the Home prompt, then keep the console focused. Add `--simulate` for a run without USB. The Q/W/E jogs and Esc passed on the arm in the PL143 run. The new starting speed was checked in simulation.
 
 | Key | Action |
 |---|---|

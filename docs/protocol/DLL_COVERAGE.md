@@ -40,7 +40,7 @@ These are desk/code gaps. Pendant stop behavior, I/O lines, jaw width and torque
 | `WaitUSBCCommunication`, `MyPumpMessages` | Windows message pumping for the DLL's threads | nothing | none needed | skip: Windows plumbing |
 | `USBDeviceArrival`, `USBDeviceRemoved`, `USBDeviceQueryRemove` | Plug and unplug notices from the host program | nothing | link loss is detected from read errors (PL53) | skip: host plumbing |
 | `GetUSBDeviceNumber`, `GetDeviceLinkName` | Which device or pipe the DLL opened | nothing | `transport/device_file.py` path | skip: host side |
-| `GetVersion` | Firmware version word | nothing during the call (the `72` is sent in the handshake); returned 0 on the fake | handshake sends `72`; the answer is not decoded | skip: informational |
+| `GetVersion` | Firmware version word | nothing during the call (the `72` is sent in the handshake); returned 0 on the fake | `Scorbot.controller_version`, read from the handshake's `72` reply; Home's ending steps depend on it (PL123, PL127) | match |
 | `GetConfig`, `ChangeConfig`, `EnumPeriph` | Configuration struct, device IDs | nothing | INI files loaded by Stack 2 | skip: host side |
 | `SetParameter`, `SetParameterFolder`, `GetParameterFolder` | Set one parameter; which INI folder to load | folder calls: nothing. `SetParameter` was not run (I: a `53` download) | `vendor_home_source`, `streaming` read the INI values | skip: host side |
 | `GetMode` | DLL mode (1 = online on the fake) | nothing | none | skip: host state |

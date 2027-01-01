@@ -27,7 +27,7 @@ Every error code the lab `USBC.dll` (532,576 bytes, SHA-256 `6118465d...bd821`) 
 | 522 | `ERR_PF_NF` | "File path is not found." | `BuildPositForWrite` | | n/a |
 | 533 | `ERR_INVPAR` | "Invalid parameter" | `Initialization`, `SetParameterFolder` | | n/a: Stack 2 reads its own copies of the parameter files |
 | 561 | `ERR_HT` | "Time of homing elapsed" | homing `0x10007f04`, `0x1000823d`, `0x10009f22`, `0x1000ad0c` | | handled: vendor Home `ERR_TIMEOUT` |
-| 563 | `ERR_HNF` | none | no raise site in the lab build | | Stack 2 uses 563 for its own "home switch not found" (vendor Home `ERR_NOT_FOUND`) |
+| 563 | `ERR_HNF` | none | no raise site in the lab build | | Stack 2 used 563 for its own "home switch not found" (`ERR_NOT_FOUND`, removed) |
 | 568 | `ERR_NOT_CONNECT` | "Peripheral axis is not connected" | `Velocity` path `0x100100d7` | Stop | n/a: no peripherals |
 | 569 | `ERR_HOME_ABORTED` | "Homing aborted by user" | homing `0x1000805b`, `0x1000823d`, `0x10009f22`, `0x1000ad0c` | | different number: Stack 2 reports an outside stop of Home as 14 (`ERR_STOPPED`, PL60) |
 | 580 | `ERR_A_BIG` | none | jog set-up `0x1000ec6e` (code outside every axis range) | | n/a: Stack 2 checks axis names itself |
@@ -87,14 +87,14 @@ Not in the table: the other `ERROR.H` numbers (fatal 1 to 7, power-box 511 to 51
 |---|---|---|---|
 | 1, 2, 3 | legacy worker results (`PROTOCOL.md` section 7) | 1: joint error past the limit, homing failure, or gripper time-out; 2: did not settle, homing cancelled or timed out; 3: XYZ target unreachable | 1 to 3 are vendor fatal numbers, but they never meet: legacy results are not DLL errors |
 | 14 | `vendor_home.ERR_STOPPED` | a Home stopped from outside (`request_stop`, cancel) | none (PL60); the vendor uses 569 for this |
-| 570 | `ERR_STALL` | homing drive stalled | none (570 to 579 are unused in `ERROR.H`) |
-| 571 | `ERR_DIRECTION` | homing moved the wrong way | none |
+| 570 | `ERR_STALL` (removed, old logs only) | homing drive stalled | none (570 to 579 are unused in `ERROR.H`) |
+| 571 | `ERR_DIRECTION` (removed, old logs only) | homing moved the wrong way | none |
 | 572 | `ERR_TRAVEL` | homing travelled too far | none |
-| 574 | `ERR_GRIPPER` | gripper drive ran out of cycles | none |
+| 574 | `ERR_GRIPPER` (removed, old logs only) | gripper drive ran out of cycles | none |
 | 575 | `ERR_BAD_REPLY` | unreadable reply during Home | none |
 | 576 | `ERR_REPLAY` | echo jumps back at least 20 IDs within 50 messages of a `48` zero during Home, triggering the jog stop (PL140) | none |
 | 577 | `ERR_USB` | USB link failed during Home | none |
-| 578 | `ERR_LAG` | controller more than `MAX_LAG` messages behind | none |
+| 578 | `ERR_LAG` (removed, old logs only) | controller more than `MAX_LAG` messages behind | none |
 
 ## Gaps (for a later code issue; nothing is built here)
 

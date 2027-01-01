@@ -33,8 +33,8 @@ Zeroed by `0x1003e7fc`, numbered when queued (`0x1003ed99`), setpoints filled in
 |---|---|---|---|
 | 0 | 1 | Message ID, +1 per queued message | The sequence byte |
 | 1 | 1 | Zero | Zero |
-| 2 | 1 | Zero, or one byte taken from a small queue in the link object when the message is a setpoint `0D` (`0x1003fdf3`). What fills that queue was not traced | Zero, except `get_msg2(84)`, a `0D` message where it is `0C` |
-| 3 | 1 | Same, from a second queue | Zero |
+| 2 | 1 | Zero, or one byte taken from a small queue in the link object when the message is a setpoint `0D` (`0x1003fdf3`). The queue holds text for the teach pendant's display (inferred; `LEDGER.md` PL144) | Zero, except `get_msg2(84)`, a `0D` message where it is `0C` |
+| 3 | 1 | Same, from a second queue that nothing found fills (PL144) | Zero |
 | 4 | 1 | Command, an ASCII letter (section 4) | "Command byte at offset 4" |
 | 5 | 1 | Axis bitmask, bit N = axis N | The `3F`, `20`, `FF` values |
 | 6-7 | 2 | 16-bit argument (on/off flag, sub-mode, parameter index) | e.g. the `01` in `42 FF 01` |

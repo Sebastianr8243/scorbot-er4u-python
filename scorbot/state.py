@@ -26,7 +26,7 @@ HOME_SWITCH_BITS = {"base": 1, "shoulder": 2, "elbow": 4, "wrist_pitch": 8, "wri
 # 4 and 5, 0x20 gripper; bits 6 and 7 are the external motors 7 and 8). It is nonzero when an
 # axis hits its mechanical limit; ULPGC thesis p. 57. A legacy jog (openScorbot/libcomm.py) ends
 # through the clear-buffer stop on the bits of the motors it moves, like its error limit; the
-# stream only records it. Not yet seen on the arm.
+# stream faults on the bits of its own motors. Seen on the arm in failed Homes (LEDGER.md PL146).
 COLLISION_OFFSET = 59
 # The controller's inputs: byte 6 is the digital input word, bytes 7-10 are four analog inputs, one byte
 # each. The vendor DLL's GetDigitalInputs and GetAnalogInput return these, with no command sent

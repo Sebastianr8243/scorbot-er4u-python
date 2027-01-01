@@ -26,7 +26,7 @@ Which moves have been compared with Intelitek's DLL: [LAB_COVERAGE.md](../protoc
    & $vpy scripts\arm.py --transport device_file --jog --stream --acknowledge-supervised-motion
    ```
    **Pass:** Probe reads 200 of 200 replies (gap median 14 to 25 ms, no `None` echo, worst lag at most 60, repeats at most 4); Home completes and every joint lines up with its tape mark within about 2 degrees; `--jog` and `--stream` finish cleanly.
-   **Stop if:** Error 574 (gripper too slow; do not raise the limit), or a joint off its mark.
+   **Stop if:** The gripper does not open and close fully during Home (Home gives no error for it), or a joint off its mark.
 
 2. **LeRobot (moves the arm)**: gripper and policy runs go through LeRobot teleop/recording via [plugins/lerobot_robot_scorbot/README.md](../../plugins/lerobot_robot_scorbot/README.md). The separate `bench_gripper.py` and `policy_loop.py` trials were removed in #290.
    **Pass:** Each run completes, stays inside travel bounds, and creates its log.

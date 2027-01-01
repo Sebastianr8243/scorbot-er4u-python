@@ -78,7 +78,7 @@ On success `Home` returns 1. The arm motors are still on from the opening `Contr
 
 **What "wait N cycles" means (I, from `0x1004004b` and `0x1004008e`).** The DLL waits until the echoed message ID has moved N past the last echoed ID. It polls every 5 ms and gives up after 1000 polls (about 5 s), but returns success either way. One cycle is one reply: 24 ms with the shipped INI (VENDOR_DLL_PROTOCOL.md section 11.6). "Drain" (`0x100401bb`) waits the same way until the last queued message is echoed.
 
-The version is the 32-bit result of `72`, stored at `link+0xC0` from reply bytes 11-14 (V, `0x1003ce38`, read by `GetVersion`). Our arm's version is unknown: the 2026-09-29 log does not record it.
+The version is the 32-bit result of `72`, stored at `link+0xC0` from reply bytes 11-14 (V, `0x1003ce38`, read by `GetVersion`). Our arm's version is 14 (PL123, PL127).
 
 ## 2. Parameter download at the start of `Home`
 
