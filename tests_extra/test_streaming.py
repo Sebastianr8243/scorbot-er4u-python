@@ -185,6 +185,61 @@ class LegacyStreamTests(unittest.TestCase):
             packets.append(controller.packets)
         self.assertEqual(packets[1], packets[0])
 
+    @unittest.skipUnless(HAS_RUCKIG, "needs the planning extra")
+    def test_a_replay_stops_the_stream_where_the_arm_is(self):
+        from scorbot.streaming import Stream, StreamCore
+
+        class Replaying(Controller):
+            """The arm lags at START while setpoints advance; reply ``jump_at`` echoes 47 messages back."""
+
+            failed = False
+
+            def write(self, data, timeout):
+                if fail_stop and len(self.packets) == 1 + steps and not self.failed:
+                    self.failed = True
+                    raise OSError("write failed")
+                self.packets.append(bytes(data))
+                n = len(self.packets)
+                self.reply[0] = data[0] - 47 if n >= jump_at else data[0]
+                return len(data)
+
+        class Unqueued:
+            """The stream without its queue_limit: the link's queue pacing is not the subject."""
+
+            def __init__(self, stream):
+                self.stream = stream
+
+            def __call__(self, reply):
+                return self.stream.source(reply)
+
+            def __getattr__(self, name):
+                if name == "queue_limit":
+                    raise AttributeError(name)
+                return getattr(self.stream, name)
+
+        # On the opening CLEAR, mid-stream, and mid-stream with the stop's first write failing.
+        for jump_at, steps, fail_stop in ((1, 0, False), (6, 5, False), (6, 5, True)):
+            with self.subTest(jump_at=jump_at, fail_stop=fail_stop):
+                controller = Replaying()
+                controller.reply[0] = 100
+                buffer = bytearray(controller.reply)
+                reads, results = queue.Queue(), queue.Queue()
+                reads.put([START_LOW] * len(JOINTS))
+                zero = dict.fromkeys(("base", "shoulder", "elbow"), 0)
+                core = StreamCore(zero, travel_cap=dict.fromkeys(zero, 1400), lead_limit=dict.fromkeys(zero, 300))
+                stream = Stream(Scorbot(), core, dict.fromkeys(JOINTS, START), None,
+                                home_signed=dict.fromkeys(JOINTS, START))
+                core.set_target({"base": 500}, time.monotonic())
+                self.comm.stream_targets(100, controller, controller, buffer, reads, results, Unqueued(stream))
+                self.assertIn("re-running old messages", core.fault)
+                self.assertEqual(controller.commands()[:5 + steps],
+                                 [OPEN] + [STEP] * steps + [OPEN, MODE, CONTROL_OFF, MOTOR])
+                if steps:
+                    self.assertGreater(field(controller.packets[steps], 0), START)
+                for packet in controller.packets[1 + steps:]:
+                    self.assertEqual([field(packet, i) for i in range(6)], [START] * 6)
+                self.assertEqual(stream.robot._stream_fault_hold, bytes(controller.packets[-1][12:36]))
+
     def test_ending_before_anything_was_sent_closes_on_the_measured_position(self):
         controller, results, _ = self.stream([("end",)])
         self.assertEqual(controller.commands(), [OPEN, OPEN, MODE, CONTROL_OFF, MOTOR])
