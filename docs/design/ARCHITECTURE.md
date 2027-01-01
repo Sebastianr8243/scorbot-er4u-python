@@ -304,7 +304,7 @@ Gaps found in code:
 | Handshake energises motors before the SDK can disable | `libsync.send_pkt3` |
 | One fault ends the session; no in-place recovery | `Scorbot.connect` |
 | No CLI daemon: a process exit disconnects | none |
-| Legacy math mixes UI, protocol and kinematics; `moveXYZ.controlXYZ` (order 19) unvalidated and unexposed | `openScorbot/libdef.py`, `moveXYZ.py` |
+| Legacy math mixes UI, protocol and kinematics | `openScorbot/libdef.py` |
 
 Roadmap (previous list, updated):
 

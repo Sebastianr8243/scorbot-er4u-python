@@ -9,7 +9,6 @@ import libdef
 import time
 import conf
 import setHome
-import moveXYZ
 import log
 import logging
 import motion_profile
@@ -478,7 +477,7 @@ def scorbotoff(b_1,epout,epin,buffer,cola_read):
 #
 # Opens a movement like every jog, then sends one ordinary setpoint message
 # (mov_comm(1)) per step. The joints' fields are placed with
-# getStruct(20, ...), the layout moveXYZ already uses; two more fields fill the
+# getStruct(20, ...), three signed counts; two more fields fill the
 # wrist motors' slots, where the wrist jog puts them. The steps come from
 # `source`, which is called with a copy of the last reply and returns:
 #   ("send", (base, shoulder, elbow))  signed counts to send, or five with
@@ -722,10 +721,6 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 	# separate result queue so they cannot consume their own command.
 	if cola_result is None:
 		cola_result = cola_orden
-	#Inicializamos el home en false, esto cambiara una vez se realice el home
-	home = False
-	# Se corresponde con el angulo inicial respecto a la vertical
-	posRef = conf.readData("general", "posRef")
 	default_result = cola_result
 	stream_hold = None
 	while 1:
@@ -734,9 +729,8 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 		orden = select[0]
 		if orden not in (STREAM, 16, EXIT):
 			stream_hold = None
-		if orden != 19:
-			vel = select[1]
-			ite = select[2]
+		vel = select[1]
+		ite = select[2]
 		if command_waiting is not None:
 			command_waiting.set()	# syncro holds off until this worker has the byte (see libsync.syncro)
 		cola_sync.put(MAX_COUNT)
@@ -751,9 +745,6 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 			else:
 				if command_waiting is not None:
 					command_waiting.clear()
-				if orden != 19 and orden != 16 and orden != 17:
-					home = False
-					posRef = conf.readData("general", "posRef")
 				libdef.ultimo_hold = None
 				# A fault may arrive after the caller queued motion, while sync still owns the byte.
 				if cancel_event is not None and cancel_event.is_set() and orden not in (16, EXIT):
@@ -783,24 +774,14 @@ def execute(cola_sync, cola_orden, cola_read, epout, epin, buffer,
 				elif orden == 18:
 					[b_1, status] = setHome.homing(b_1, epout, epin, buffer,
 						cola_read, cola_result, cancel_event, stop_event)
-					if status == 0:
-						home = True
-					elif status == STOPPED:
-						pass  # a stop request ended the search; result 14 is queued, the motors stay on
-					else:
+					# STOPPED: a stop request ended the search; result 14 is queued, the motors stay on
+					if status not in (0, STOPPED):
 						try:
 							b_1 = motors_off(b_1, epout, epin, buffer, cola_read)
 						except Exception:
 							logging.exception("Could not disable motors after homing failure")
 							cola_result.put(2)
 						cola_result.put(1)
-				elif orden == 19:
-					if home == True:
-						[b_1, posRef] = moveXYZ.controlXYZ(select[1], select[2], posRef, b_1, epout, epin, buffer, cola_read, cola_result)
-					else:
-						cola_result.put(5)
-						print("Robot has not been homed")
-						logging.warning(libdef.error_msg(5))
 				elif orden == EXIT:
 					b_1= motors_off(b_1,epout,epin,buffer,cola_read,
 						hold=stream_hold.hex() if stream_hold is not None else None)

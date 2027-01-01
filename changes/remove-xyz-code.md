@@ -1,0 +1,1 @@
+- Removed: the legacy XYZ move (`openScorbot/moveXYZ.py` and command order 19). Nothing sent it, and it was never checked on the arm.
