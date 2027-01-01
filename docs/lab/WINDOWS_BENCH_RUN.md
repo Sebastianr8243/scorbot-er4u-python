@@ -35,4 +35,4 @@ If the ZIP did not include Zadig, download it from the official site above on th
 
 Follow [RUN_THE_ARM.md](RUN_THE_ARM.md) or [BRING_UP_RUNBOOK.md](BRING_UP_RUNBOOK.md). Use `record_raw_state.py` for the idle capture and `python scripts/arm.py --transport device_file --jog` (or `--simulate` without hardware) for Home and 1-degree jogs.
 
-The [offline log reviewer](../../scripts/review_lab_logs.py) reports packet freshness, source fingerprint consistency, and planned versus observed motor-count changes. It does not establish physical angle accuracy or safety. Keep the controller event JSONL files and all operator observations.
+The [offline log reviewer](../../scripts/review_lab_logs.py) reports idle packet freshness, rest count variation, and source fingerprint consistency. It does not establish physical angle accuracy or safety. Keep the controller event JSONL files and all operator observations.
