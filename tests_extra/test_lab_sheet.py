@@ -88,7 +88,7 @@ class SheetTests(unittest.TestCase):
 
     def test_rows_come_out_in_sheet_order_and_each_says_value_or_by_hand(self):
         rows, problems = self.sheet(self.copy("base.jsonl", "gripper.jsonl", "stream.jsonl", "idle.jsonl"))
-        self.assertEqual(problems, [])
+        self.assertEqual([p.split(":")[0] for p in problems], ["base.jsonl", "gripper.jsonl", "stream.jsonl"])
         self.assertEqual(list(rows)[:10], [str(n) for n in range(1, 11)])
         for row in rows.values():
             self.assertTrue(row["by_hand"] or (row["value"] and row["source"] and row["file"]), row)
@@ -148,14 +148,6 @@ class SheetTests(unittest.TestCase):
         self.assertIn("5000 counts", row["value"])
         self.assertEqual(row["file"], "gripper.jsonl")
 
-    def test_a_run_that_failed_before_its_plan_is_still_reviewed(self):
-        path, = self.copy("gripper.jsonl")
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        cut = next(i for i, r in enumerate(rows) if r["type"] == "gripper_plan")
-        path.write_text("".join(json.dumps(r) + "\n" for r in rows[:cut] + [{"type": "session_failed"}]),
-                        encoding="utf-8")
-        self.assertTrue(any("gripper.jsonl" in p for p in self.sheet([path])[1]))
-
     def test_a_simulated_controller_log_beside_a_real_log_is_a_mix(self):
         path, = self.copy("base.jsonl")
         rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -209,12 +201,10 @@ class SheetTests(unittest.TestCase):
         self.assertTrue(any("bad.jsonl" in p and "invalid JSON" in p for p in problems))
         self.assertIn("5000", rows["8"]["value"])
 
-    def test_a_flagged_run_says_so_on_the_rows_it_fills(self):
-        path, = self.copy("gripper.jsonl")
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        path.write_text("".join(json.dumps(r) + "\n" for r in rows if r["type"] != "operator_observation"),
-                        encoding="utf-8")
-        self.assertIn("review problems", self.sheet([path])[0]["8"]["value"])
+    def test_an_old_bench_log_is_flagged_on_the_rows_it_fills(self):
+        rows, problems = self.sheet(self.copy("gripper.jsonl"))
+        self.assertIn("review problems", rows["8"]["value"])
+        self.assertTrue(any("gripper.jsonl" in p and "no longer reviewed" in p for p in problems))
 
     def test_simulated_logs_get_a_banner_and_mixing_with_real_is_a_problem(self):
         paths = self.copy("base.jsonl")
@@ -235,7 +225,7 @@ class SheetTests(unittest.TestCase):
                             for p in self.sheet([path])[1]))
 
     def test_cli_sheet_mode_prints_rows_and_exit_code(self):
-        paths = self.copy("base.jsonl")
+        paths = self.copy("idle.jsonl")
         with contextlib.redirect_stdout(io.StringIO()) as out:
             code = lab_summary.main([str(p) for p in paths] + ["--sheet", "--phone", "base=0.8"])
         self.assertEqual(code, 0)

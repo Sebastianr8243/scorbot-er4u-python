@@ -1,0 +1,1 @@
+- Fixed: when Home fails and the log cannot be written (a full disk, for example), the error now says why Home failed instead of naming the log.

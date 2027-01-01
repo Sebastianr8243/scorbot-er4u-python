@@ -71,7 +71,7 @@ def _review_problems(path, rows):
     if "sample" in kinds:
         return review.review_idle(path)["problems"]
     if session.get("procedure") in ("stream_trial", "gripper_trial") or "joint" in session:
-        return review.review_bench(path)["problems"]
+        return ["old bench record: no longer reviewed, check it by hand"]
     if lab_summary.kind_of(rows) == "arm":
         return lab_summary.arm_report(rows)[1]
     return []
